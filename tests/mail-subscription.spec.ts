@@ -104,9 +104,9 @@ for (const [name, width, height] of [['phone', 390, 844], ['small-phone', 320, 5
     await page.screenshot({ path: `${proof}/ask-${name}.png`, fullPage: true });
   });
 
-test('the rules page is a marked draft until the owner fills it in', async ({ page }) => {
+test('registration does not expose the legal page while operator details are incomplete', async ({ page }) => {
   await page.goto('/legal.html');
   await expect(page.locator('.page-draft')).toBeVisible();
   await page.screenshot({ path: proof + '/legal.png', fullPage: true });
-  await page.goto('/'); await expect(page.locator('.entry-footer')).toHaveCount(0);
+  await page.goto('/'); await expect(page.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
 });

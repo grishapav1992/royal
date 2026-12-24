@@ -1,12 +1,15 @@
 import '../i18n/mailEn';
+import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
+import { activateInvitation, clearInvitation, invitationMessage, readInvitation, type InvitationReward } from '../network/PromoInvitation';
 import type { Account } from '../../server/accounts';
 import {
   entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
 } from './EntryModes';
 import { mountEntryRecovery } from './EntryRecovery';
-import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { bindLoginForm, loginFormMarkup, type LoginCredentials } from './LoginForm';
+import { mountSignupCode, needsSignupCode } from './SignupCode';
 import { loadMailSubscription, setMailSubscription } from '../network/MailClient';
 import type { MailSubscription } from '../shared/mailContract';
 
@@ -24,6 +27,7 @@ const continueLabels: Record<EntryMode, string> = { casino: 'Открыть иг
  * Tiles select a mode. The player opens it by signing in or continuing an existing session.
  */
 export function openEntry(): Promise<EntryMode> {
+  let invitation = readInvitation();
   let selected: EntryMode = linkedEntryMode() ?? 'casino';
   let account: Account | null | undefined;
   // The account's own 18+ statement; without it the club asks before opening.
@@ -53,6 +57,7 @@ export function openEntry(): Promise<EntryMode> {
 
   return new Promise<EntryMode>(resolve => {
     const finish = (mode: EntryMode) => {
+      window.removeEventListener('hashchange', onInvitation);
       stopPreviewMotion();
       for (const tile of tiles) tile.disabled = true;
       card.setAttribute('aria-busy', 'true');
@@ -65,7 +70,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'letters', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'signup-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -73,12 +78,46 @@ export function openEntry(): Promise<EntryMode> {
 
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
 
-    /** Opens the chosen mode. The age is asked once; letters are a separate question, asked once, when the club can send them. */
+    /** Opens the chosen mode. The age is asked once; a name the club had to change and the letters are separate questions after it. */
     const proceed = async () => {
-      const mail = await letters, offer = mail?.available && mail.state === 'none' ? mail : undefined;
-      if (!adult) showAge(offer);
-      else if (offer) showLetters(offer);
+      if (!adult) { showAge(); return; }
+      if (account?.nameReview) { showNameReview(account); return; }
+      const mail = await letters;
+      if (mail?.available && mail.state === 'none') showLetters(mail);
       else finish(selected);
+    };
+
+    const showNameReview = (current: Account) => {
+      show('name', `
+        <h2 id="join-title">${t('Выбери игровое имя')}</h2>
+        <p class="entry-login-hint">${t('Теперь имена в клубе уникальны. Прежнее имя недоступно. Оставь предложенное или введи своё.')}</p>
+        <form id="review-name-form">
+          <label for="review-name">${t('Игровое имя')}</label>${playerNameField('review-name')}
+          <p id="join-error" role="alert" hidden></p>
+          <button type="submit" class="entry-primary">${t('Сохранить и продолжить')}</button>
+        </form>`);
+      const form = panel.querySelector<HTMLFormElement>('#review-name-form')!;
+      const error = form.querySelector<HTMLElement>('#join-error')!;
+      const field = bindPlayerName(form, 'review-name', error);
+      field.reset(current.name);
+      const save = form.querySelector('button')!;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        error.hidden = true;
+        try {
+          const name = field.read();
+          save.disabled = true;
+          account = (await requestAuth('/profile', { name })).account;
+          if (!account) return showLogin();
+          await proceed();
+        } catch (reason) {
+          if (reason instanceof AuthRequestError && reason.status === 401) return showLogin();
+          error.textContent = reason instanceof Error && !save.disabled ? reason.message : failureText(reason);
+          error.hidden = false;
+          save.disabled = false;
+        }
+      };
     };
 
     /** After the answer about letters. A failure never holds back the game, but the player is told about it. */
@@ -114,7 +153,7 @@ export function openEntry(): Promise<EntryMode> {
       panel.querySelector<HTMLElement>('#join-title')!.focus({ preventScroll: true });
     };
 
-    const showAge = (offer?: MailSubscription) => {
+    const showAge = () => {
       show('age', `
         <h2 id="join-title">${t('Тебе есть 18 лет?')}</h2>
         <p class="entry-login-hint">${t('Рояль только для взрослых. Подтверди, что тебе исполнилось 18 лет.')}</p>
@@ -129,8 +168,7 @@ export function openEntry(): Promise<EntryMode> {
         try {
           await confirmAdult();
           adult = true;
-          if (offer) showLetters(offer);
-          else finish(selected);
+          await proceed();
         } catch (error) {
           feedback.textContent = failureText(error);
           feedback.hidden = false;
@@ -159,7 +197,7 @@ export function openEntry(): Promise<EntryMode> {
       retry.focus({ preventScroll: true });
     };
 
-    const showReturning = (current: Account) => {
+    const showReturning = (current: Account, reward?: InvitationReward | null) => {
       show('returning', `
         <h2 id="join-title">${t('С возвращением')}</h2>
         <p class="entry-login-hint">${t('Вход уже выполнен. Выбери режим и продолжай.')}</p>
@@ -175,6 +213,10 @@ export function openEntry(): Promise<EntryMode> {
       panel.querySelector('.entry-account-text strong')!.textContent = name;
       panel.querySelector('.entry-account-text span')!.textContent = current.email;
       const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!;
+      if (reward !== undefined) {
+        panel.querySelector('.entry-login-hint')!.textContent = invitationMessage(reward);
+        if (reward) { invitation = undefined; clearInvitation(); }
+      }
       setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
       setModeLabel(selected);
       go.onclick = () => { go.disabled = true; void proceed(); };
@@ -195,11 +237,28 @@ export function openEntry(): Promise<EntryMode> {
       };
     };
 
+    const signIn = async (credentials: LoginCredentials, code?: string) => {
+      const { account: signedIn, adult: confirmed, reward } = await requestAuth('/login', { ...credentials, code, invitation });
+      if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
+      account = signedIn;
+      adult = confirmed;
+      letters = loadMailSubscription();
+      if (reward !== undefined) showReturning(signedIn, reward);
+      else await proceed();
+    };
+
+    /** A new address: the server has sent a code and creates the account only with it. */
+    const showSignupCode = (credentials: LoginCredentials, resendIn: number) => {
+      const email = emailDraft = credentials.email.trim();
+      show('signup-code', '');
+      mountSignupCode(panel, { email, resendIn, signIn: code => signIn(credentials, code), back: () => showLogin() });
+    };
+
     const showLogin = (notice?: string) => {
       show('login', `
         <div class="entry-login-form" id="login-step">
           <h2 id="join-title">${t('Вход в Рояль')}</h2>
-          <p class="entry-login-hint">${t('Введи почту и пароль для входа или регистрации.')}</p>
+          <p class="entry-login-hint">${t(invitation ? 'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».' : 'Введи почту и пароль для входа или регистрации.')}</p>
           ${loginFormMarkup({ variant: 'entry', submitLabel: signInLabels[selected] })}
           <p id="join-error" role="alert" hidden></p>
         </div>`);
@@ -208,15 +267,10 @@ export function openEntry(): Promise<EntryMode> {
         form.setAttribute('aria-busy', 'true');
         panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
         try {
-          const { account: signedIn, adult: confirmed } = await requestAuth('/login', credentials);
-          if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
-          password.value = '';
-          account = signedIn;
-          adult = confirmed;
-          letters = loadMailSubscription();
-          await proceed();
+          await signIn(credentials);
         } catch (error) {
-          showFailure(error);
+          if (needsSignupCode(error)) showSignupCode(credentials, error.retryIn);
+          else showFailure(error);
         } finally {
           form.removeAttribute('aria-busy');
           setBusy(false);
@@ -257,10 +311,19 @@ export function openEntry(): Promise<EntryMode> {
         if (!(error instanceof AuthRequestError && error.status === 401)) { showError(error); return; }
         account = null;
       }
-      if (account) { letters = loadMailSubscription(); showReturning(account); }
+      if (account) {
+        letters = loadMailSubscription();
+        showReturning(account, invitation ? await activateInvitation(account.id, invitation) : undefined);
+      }
       else showLogin();
     };
 
+    const onInvitation = () => {
+      if (!card.isConnected || !location.hash.startsWith('#promo=')) return;
+      invitation = readInvitation();
+      if (invitation) void checkSession();
+    };
+    window.addEventListener('hashchange', onInvitation);
     for (const tile of tiles) {
       tile.onclick = () => {
         const mode = tile.dataset.entryMode;

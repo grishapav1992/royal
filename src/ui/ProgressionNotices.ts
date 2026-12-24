@@ -132,7 +132,8 @@ export class ProgressionNotices {
     if (snapshot.level > level && !this.bannerTimer && !this.dialog.open) {
       this.level = snapshot.level;
       if (reward !== undefined) this.lockStakes(true);
-      this.showBanner(snapshot.level);
+      const extras = snapshot.bonusTrack?.earned.filter(b => b.level > level) ?? [];
+      this.showBanner(snapshot.level, extras.length, extras.some(b => b.choice === null));
       return;
     }
     if (this.bannerTimer || this.ok.disabled) return;
@@ -148,8 +149,14 @@ export class ProgressionNotices {
     }
   }
 
-  private showBanner(level: number) {
+  private showBanner(level: number, extras: number, choice: boolean) {
     this.banner.textContent = `${levelText(level)}!`;
+    if (extras) {
+      const detail = document.createElement('small');
+      detail.textContent = choice ? (en ? 'Choose a pack in My rewards' : 'Выбери пакет в «Моих наградах»')
+        : (en ? 'New spins in My rewards' : 'Новые спины в «Моих наградах»');
+      this.banner.append(detail);
+    }
     // Putting it inside the active dialog also keeps the announcement accessible.
     const open = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
     (open[open.length - 1] ?? document.body).append(this.banner);

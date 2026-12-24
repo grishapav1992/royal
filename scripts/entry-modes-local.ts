@@ -77,7 +77,7 @@ try {
   const login = await fetch(api + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'guest@royal.local', password: 'RoyalLocal2026!' }) });
   if (!login.ok) throw Error('Local preview account could not be created');
   const { account } = await login.json();
-  const character = await fetch(api + '/api/auth/character', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: login.headers.get('set-cookie')!.split(';')[0] }, body: JSON.stringify({ skin: 0, name: 'Гость Royal' }) });
+  const character = await fetch(api + '/api/auth/character', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: login.headers.get('set-cookie')!.split(';')[0] }, body: JSON.stringify({ skin: 0, name: 'RoyalGuest' }) });
   if (!character.ok) throw Error('Local preview character could not be created');
   await credit(account.id);
   await vite.listen();

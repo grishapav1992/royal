@@ -103,7 +103,7 @@ export class CryptoWalletUI {
   private lastPending = ''; private acceptedId = '';
   constructor(private scene: Pick<RoomScene, 'setLocked'>) {
     this.button.id = 'crypto-wallet-button'; this.button.type = 'button'; this.button.className = 'wallet-button'; this.button.hidden = true;
-    this.button.textContent = translateText('Денежный баланс'); this.button.onclick = () => this.show();
+    this.button.textContent = translateText('Пополнить'); this.button.onclick = () => this.show();
     (document.querySelector('.header-wallets') ?? document.querySelector('.profile')!).append(this.button);
     this.dialog.id = 'crypto-wallet-dialog'; this.dialog.className = 'wallet-dialog cashier'; this.dialog.setAttribute('aria-labelledby', 'crypto-wallet-title');
     this.dialog.innerHTML = translateText(`<div class="cashier-shell"><aside class="cashier-side">
@@ -364,11 +364,11 @@ export class CryptoWalletUI {
     this.$('#cashier-quick').hidden = off; this.$('#cashier-reserve').hidden = off;
     // With the money of the cashier in the games there is one balance: the link opens the history of stakes and wins on it.
     const inGames = walletOn && wallet.gamesUnits !== undefined;
-    this.button.textContent = translateText(inGames ? 'Касса' : 'Денежный баланс');
+    this.button.textContent = translateText(inGames ? 'Касса' : 'Пополнить');
     this.$('#cashier-games-link').textContent = translateText(inGames ? 'Ставки и выигрыши' : 'Игровой баланс');
     this.$('#cashier-off-link').textContent = translateText(inGames ? 'Ставки и выигрыши' : 'Открыть игровой баланс');
     this.$('#cashier-off-note').textContent = translateText(inGames ? 'Деньги на балансе остаются твоими: на них можно играть.'
-      : 'Денежный баланс хранится отдельно от игрового. Ставки на реальные средства пока недоступны.');
+      : 'Баланс кассы хранится отдельно от игрового. Ставки на деньги кассы пока недоступны.');
     this.dialog.querySelectorAll<HTMLButtonElement>('.cashier-nav [data-tab]').forEach(button => {
       button.setAttribute('aria-current', String(button.dataset.tab === this.tab)); button.hidden = off && button.dataset.tab === 'withdraw';
     });

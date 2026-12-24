@@ -3,7 +3,7 @@ import { locale, t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError } from '../network/AccountClient';
 import { showPasswordRecovery } from './PasswordRecovery';
 
-type LoginCredentials = { email: string; password: string };
+export type LoginCredentials = { email: string; password: string };
 
 /** `dialog` keeps the club dialog markup; `entry` is the entry page card with an icon reveal, rule chips and an inline recovery link. */
 export type LoginFormOptions = { variant?: 'dialog' | 'entry'; submitLabel?: string };
@@ -110,10 +110,6 @@ export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCrede
     refresh();
   };
   const showFailure = (error: unknown) => {
-    if (error instanceof AuthRequestError && error.code === 'signup_link_required') {
-      showFeedback(translateMessage(error.message), true);
-      return;
-    }
     if (!onRecover) recover.hidden = !(error instanceof AuthRequestError && error.canRecover);
     if (entry) password.toggleAttribute('aria-invalid', error instanceof AuthRequestError && error.status === 401);
     if (error instanceof AuthRequestError && error.code === 'login_locked' && error.retryIn > 0) {

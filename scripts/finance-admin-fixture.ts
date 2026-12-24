@@ -25,7 +25,7 @@ await accounts.ready;
 // Two owners: the server takes ten confirmed actions a minute from each, and the first test alone makes six.
 const cashOwner=await accounts.login('cash-owner@admin-fixture.test','Fixture-admin-password-42!');
 const owner=await accounts.login('owner@admin-fixture.test','Fixture-admin-password-42!'),player=await accounts.login('player@admin-fixture.test','Fixture-player-password-42!');
-await accounts.rename(owner.account.id,'Владелец');await accounts.rename(player.account.id,'Мария Волкова');
+await accounts.rename(owner.account.id,'Orion');await accounts.rename(player.account.id,'Maria_Volkova');
 process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id+','+cashOwner.account.id;
 // The cashier itself, on test coins: the player's deposit, twelve games of the released ledger format and 500 USDC in the casino wallet.
 const cashDb=new PostgresDatabase(':memory:');await cashDb.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await cashDb.prepare('INSERT INTO accounts VALUES(?)').run(player.account.id);

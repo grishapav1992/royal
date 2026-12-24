@@ -65,3 +65,30 @@ test('authenticated progression HTTP ignores client scope, starts at one, grants
     } finally { accounts.financeAdmin.assertAllowed = check; }
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+
+test('bonus choice is scoped to the logged-in owner and accepts no client terms', async () => {
+  const app = express(); installProgression(app);
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); assert(address && typeof address !== 'string');
+  const url = `http://127.0.0.1:${address.port}/api/progression/bonus-choice`;
+  const login = () => accounts.login('choice-' + randomUUID() + '@example.test', 'Progression-http-test-42!');
+  try {
+    const owner = await login(), stranger = await login(), accountId = owner.account.id;
+    const post = (player: typeof owner, body: unknown) => fetch(url, { method: 'POST',
+      headers: { Cookie: 'royal_session=' + player.token, 'X-Royal-Account-Id': player.account.id,
+        'Content-Type': 'application/json', Origin: 'http://localhost:5392', 'Sec-Fetch-Site': 'cross-site' },
+      body: JSON.stringify(body) });
+    await accounts.wallet.operate(accountId, { id: randomUUID(), kind: 'deposit', amount: 1000 });
+    await accounts.wallet.operate(accountId, { id: randomUUID(), kind: 'play', amount: 500, gameId: 'royal-coins', rulesVersion: 1, input: {} });
+    const offer = (await accounts.progression.snapshot(accountId)).bonusTrack!.earned.find(row => row.level === 7)!;
+    const request = { id: offer.id, choice: 1 };
+    assert.equal((await post(stranger, request)).status, 409);
+    for (const bad of [{ ...request, choice: '1' }, { ...request, stakeUnits: '10000000' }, { ...request, accountId }])
+      assert.equal((await post(owner, bad)).status, 400);
+    assert.equal((await post(owner, request)).status, 204);
+    assert.equal((await post(owner, request)).status, 204);
+    assert.equal((await post(owner, { ...request, choice: 0 })).status, 409);
+    const after = await accounts.progression.snapshot(accountId);
+    assert.equal(after.bonusTrack!.earned.find(row => row.id === offer.id)!.grant!.count, 5);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});

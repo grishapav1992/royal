@@ -1,16 +1,13 @@
 import '../i18n/entryModesEn';
 import { t, translateMessage } from '../i18n/index';
-import { AuthRequestError, requestAuth, requestPasswordRecovery } from '../network/AccountClient';
+import { AuthRequestError, requestPasswordRecovery } from '../network/AccountClient';
 
 /** An email preview must never consume the link. Only an explicit submission sends the token. */
-export function showAccountLink(app: HTMLElement, action: 'signup' | 'reset', token: string) {
-  const signup = action === 'signup';
+export function showPasswordReset(app: HTMLElement, token: string) {
   app.innerHTML = `<a class="page-brand" href="/">♛ ${t('РОЯЛЬ')}</a>
     <section class="page-card">
-      <h1>${t(signup ? 'Подтверждение почты' : 'Восстановление пароля')}</h1>
-      <p role="status">${t(signup
-        ? 'Укажи почту, на которую пришло письмо. Для входа будет использоваться пароль, который ты задашь здесь.'
-        : 'Укажи почту, на которую пришло письмо, и задай новый пароль. После смены пароля нужно будет войти заново.')}</p>
+      <h1>${t('Восстановление пароля')}</h1>
+      <p role="status">${t('Укажи почту, на которую пришло письмо, и задай новый пароль. После смены пароля нужно будет войти заново.')}</p>
       <form class="account-link" method="post">
         <label for="email">${t('Почта')}</label>
         <input id="email" type="email" autocomplete="username" maxlength="254" required>
@@ -19,7 +16,7 @@ export function showAccountLink(app: HTMLElement, action: 'signup' | 'reset', to
         <small id="hint">${t('От 8 символов, с прописной и строчной буквами, цифрой и спецсимволом.')}</small>
         <label for="repeat">${t('Повтори новый пароль')}</label>
         <input id="repeat" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
-        <button type="submit">${t(signup ? 'Подтвердить почту и создать аккаунт' : 'Сохранить новый пароль')}</button>
+        <button type="submit">${t('Сохранить новый пароль')}</button>
       </form>
       <p role="alert" hidden></p>
       <a href="/">${t('Открыть клуб «Рояль»')}</a>
@@ -41,14 +38,11 @@ export function showAccountLink(app: HTMLElement, action: 'signup' | 'reset', to
       return;
     }
     button.disabled = true;
-    const credentials = { email: email.value.trim(), password: password.value };
     try {
-      if (signup) await requestAuth('/signup/confirm', { ...credentials, token });
-      else await requestPasswordRecovery('/reset', { ...credentials, resetToken: token });
+      await requestPasswordRecovery('/reset', { email: email.value.trim(), password: password.value, resetToken: token });
       form.reset();
       form.remove();
-      app.querySelector('[role=status]')!.textContent = t(signup
-        ? 'Почта подтверждена. Аккаунт создан.' : 'Пароль изменён. Войди с новым паролем.');
+      app.querySelector('[role=status]')!.textContent = t('Пароль изменён. Войди с новым паролем.');
       app.querySelector<HTMLAnchorElement>('.page-card a')!.focus();
     } catch (reason) {
       error.textContent = reason instanceof AuthRequestError ? translateMessage(reason.message) : t('Не удалось подключиться. Попробуй ещё раз.');

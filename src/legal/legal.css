@@ -1,0 +1,82 @@
+#legal-app { width: min(1060px, 100%); padding-top: clamp(16px, 4vh, 42px); }
+.guide-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.guide-header .page-brand { color: #332936; }
+.guide-header .page-brand span { margin-right: 8px; color: #876331; font-size: 30px; }
+.guide-header .language-caption { display: none; }
+.guide-header select {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #c1ae95;
+  border-radius: 8px;
+  color: #332936;
+  background: #faf6ee;
+  font: 500 14px system-ui, sans-serif;
+}
+#legal-app .page-card {
+  display: grid;
+  grid-template-columns: 252px 1fr;
+  padding: 0;
+  box-shadow: 0 14px 36px #503e2d10;
+}
+#legal-app nav {
+  padding: 30px 16px;
+  border-right: 1px solid #e4d7c1;
+  background: #f7f1e7;
+  border-radius: 16px 0 0 16px;
+}
+#legal-app nav strong {
+  display: block;
+  padding: 0 12px 14px;
+  color: #75562f;
+  font-size: 13px;
+  letter-spacing: .04em;
+}
+#legal-app nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  color: #463c36;
+  text-decoration: none;
+  border-radius: 8px;
+  font: 500 15px/1.35 system-ui, sans-serif;
+}
+#legal-app nav a:hover { background: #ede3d2; }
+#legal-app nav a[aria-current] { background: #304a3d; color: #fffaf1; }
+#legal-app article { min-width: 0; padding: clamp(22px, 4vw, 48px); }
+#legal-app h1:focus { outline: none; }
+#legal-app h2 { color: #304a3d; }
+#legal-app h1 + #guide-content > h2:first-child { margin-top: 20px; }
+#legal-app .page-draft {
+  padding: 10px 14px;
+  background: #f4ecdf;
+  color: #68523d;
+  font-size: 14px;
+}
+#legal-app article a { color: #295840; text-underline-offset: 3px; }
+#legal-app li + li { margin-top: 6px; }
+#legal-app footer {
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px solid #e4d7c1;
+  color: #685d52;
+  font-size: 13px;
+}
+#legal-app time { display: inline-block; }
+@media (max-width: 760px) {
+  #legal-app { padding-inline: 12px; }
+  #legal-app .page-card { margin-top: 12px; display: block; }
+  #legal-app nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 10px;
+    border: 0;
+    border-bottom: 1px solid #e4d7c1;
+    border-radius: 16px 16px 0 0;
+  }
+  #legal-app nav strong { grid-column: 1 / -1; padding: 4px 8px; }
+  #legal-app nav a { padding-inline: 8px; font-size: 14px; }
+  #legal-app article { padding: 22px 18px; }
+}

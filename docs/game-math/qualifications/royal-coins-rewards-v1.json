@@ -3,29 +3,31 @@
   "gameId": "royal-coins",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-12-10T18:43:14.192Z",
-  "completedAt": "2026-12-10T18:43:14.238Z",
+  "startedAt": "2026-12-15T07:58:13.249Z",
+  "completedAt": "2026-12-15T07:58:13.301Z",
   "sourceHashes": {
     "src/shared/gameCore.ts": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
     "src/shared/originalGames.ts": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0",
     "src/shared/demoWallet.ts": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
-    "src/shared/progression.ts": "a95b51753171f6c2e504a2b19869c04bad0ba18e35f3c512f175295947516d77",
+    "src/shared/progression.ts": "5a17afc1ea2de807071df5962b68e35ad76e1cc5a57171369166cc6227ce1ce0",
+    "src/shared/levelBonuses.ts": "f5b26a79aa410318a7e83244b5cca5fe4608ef37762196f05c4482b509b00502",
+    "server/progression/levelBonuses.ts": "72911e83048fb205f0cf57fd7a4c8473eac19271f947487ab907769405a2a8b1",
     "server/games/core.ts": "e7120245e02b5777eb6aff660c5f1f154a8e0f6b14ae80fbfed09656c9c425b9",
     "server/games/types.ts": "c866ed8a8a19a66f4210caae41e25becf8c6d169871da1934a7b152d0f2aedc0",
     "server/games/coins.ts": "727e6a62b098f0591525a4dfd646c78568e3a04ff554364f2c157d41cbbba5da",
     "server/games/fruits.ts": "3880e46cb2cacd41cf855eb69ef2edda956b39209caf7bb4b73fdca16a8aea05",
     "server/progression/freeSpins.ts": "7b7cdda7a23c921071e2a28366f00488f5e31bfc2bad5b178b5a254e235056c4",
-    "server/progression/store.ts": "6fdfab6a120c5cf88e607e7a42ac4255771c2842c990d8900d69b41cdd5d8697",
+    "server/progression/store.ts": "c394b9fd2c1e88c3f007cea034de3242f35a4165a19fc9815f353ddbd7b2d684",
     "server/progression/sources.ts": "6640ff15833378a077ca7ef19a502414fab6f99bf6ccb63db30f8ceb8cdd9674",
-    "server/accounts.ts": "26dc22ac24d75566dbc8adb950724e63a29a15128d0dd488b887310e7d88ba39",
+    "server/accounts.ts": "35978dcce36085e38929021f81726e349c7344dd43bd45de411f0b8f61f899cb",
     "server/progression/handlers.ts": "afed32a614f614ea72e68ad2d87de8025462d42d21bb1d71241379c9d34c4edf",
     "server/progression/skinGenerations.ts": "2568618606c98d8a36ee777fb50fcfd3cc1f0eeafeda0113db18975bedd1395f",
     "server/skinStudio.ts": "e9ced1b70c239af8c1619f7e8b7683dad6fb724cdddf82720021d9e864bc2a80",
     "src/shared/rewardFruitsPresentation.ts": "4792cfca98e464feed67e263ab75e07880acba4dfe4f2b4746373ee8e33d1a51",
     "src/shared/rewardSpinCatalog.ts": "df633494f99d6fcf81b5c8a0aa87ed69e8fd3d1cb907617007124bbf8ead6429",
-    "scripts/game-math/rtp-reward-slots.mjs": "8207b6792cfab6309de3a43e32d9a3dcb07c39e795c42fc26aa12bd223598204"
+    "scripts/game-math/rtp-reward-slots.mjs": "5a03a27a393dbd6215e8af8eb47818ac9f65c12ee7811473ea528f4d71836ec4"
   },
-  "policySha256": "5215a75546658ef496e3148ef0ab4d59351c52d78e502cbd70e4b9492f442dcc",
+  "policySha256": "df1ae20ce1947a40f99ea6b990c4815cd2280e133885e6ac017c5ac8a7e25374",
   "serverReplayChecks": 3792,
   "method": "exact-paid-and-reward-slots-v1",
   "analysis": {
@@ -351,6 +353,1788 @@
   "program": {
     "version": "location-levels-v3",
     "maxPromotionCostBasisPoints": 400,
+    "combined": {
+      "version": "level-bonuses-v1",
+      "intervalMs": 86400000,
+      "poolId": "royal-slots-v1",
+      "offers": [
+        {
+          "level": 3,
+          "options": [
+            {
+              "stakeUnits": "100000",
+              "days": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 6,
+          "options": [
+            {
+              "stakeUnits": "200000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 7,
+          "options": [
+            {
+              "stakeUnits": "100000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "200000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 8,
+          "options": [
+            {
+              "stakeUnits": "100000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 9,
+          "options": [
+            {
+              "stakeUnits": "100000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 11,
+          "options": [
+            {
+              "stakeUnits": "200000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 12,
+          "options": [
+            {
+              "stakeUnits": "200000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "500000",
+              "days": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 13,
+          "options": [
+            {
+              "stakeUnits": "200000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 14,
+          "options": [
+            {
+              "stakeUnits": "200000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 16,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 17,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 18,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 19,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 21,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 22,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 23,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 24,
+          "options": [
+            {
+              "stakeUnits": "500000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 26,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 27,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 28,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 29,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 31,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 32,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 33,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 34,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 36,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 37,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 38,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 39,
+          "options": [
+            {
+              "stakeUnits": "1000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 41,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 42,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 43,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 44,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 46,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 47,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 48,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 49,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 51,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 52,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 53,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 54,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 56,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 57,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 58,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 59,
+          "options": [
+            {
+              "stakeUnits": "2000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 61,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 62,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 63,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 64,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 66,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 67,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 68,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 69,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 71,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 72,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 73,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 74,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 76,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 77,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 78,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 79,
+          "options": [
+            {
+              "stakeUnits": "5000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 81,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 82,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 83,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 84,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 86,
+          "options": [
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 87,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 88,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 89,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 91,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 92,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 93,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 94,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "level": 96,
+          "options": [
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "level": 97,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                10
+              ]
+            },
+            {
+              "stakeUnits": "20000000",
+              "days": [
+                5
+              ]
+            }
+          ]
+        },
+        {
+          "level": 98,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "level": 99,
+          "options": [
+            {
+              "stakeUnits": "10000000",
+              "days": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      ],
+      "prefixes": [
+        {
+          "level": 1,
+          "minimum": 0,
+          "maximum": 0,
+          "nominalUnits": "0",
+          "expectedPayoutUnits": "0"
+        },
+        {
+          "level": 2,
+          "minimum": 0,
+          "maximum": 0,
+          "nominalUnits": "0",
+          "expectedPayoutUnits": "0"
+        },
+        {
+          "level": 3,
+          "minimum": 2,
+          "maximum": 2,
+          "nominalUnits": "200000",
+          "expectedPayoutUnits": "194000"
+        },
+        {
+          "level": 4,
+          "minimum": 2,
+          "maximum": 2,
+          "nominalUnits": "200000",
+          "expectedPayoutUnits": "194000"
+        },
+        {
+          "level": 5,
+          "minimum": 7,
+          "maximum": 7,
+          "nominalUnits": "2700000",
+          "expectedPayoutUnits": "2619000"
+        },
+        {
+          "level": 6,
+          "minimum": 10,
+          "maximum": 10,
+          "nominalUnits": "3300000",
+          "expectedPayoutUnits": "3201000"
+        },
+        {
+          "level": 7,
+          "minimum": 15,
+          "maximum": 20,
+          "nominalUnits": "4300000",
+          "expectedPayoutUnits": "4171000"
+        },
+        {
+          "level": 8,
+          "minimum": 21,
+          "maximum": 26,
+          "nominalUnits": "4900000",
+          "expectedPayoutUnits": "4753000"
+        },
+        {
+          "level": 9,
+          "minimum": 27,
+          "maximum": 32,
+          "nominalUnits": "5500000",
+          "expectedPayoutUnits": "5335000"
+        },
+        {
+          "level": 10,
+          "minimum": 32,
+          "maximum": 37,
+          "nominalUnits": "10500000",
+          "expectedPayoutUnits": "10185000"
+        },
+        {
+          "level": 11,
+          "minimum": 37,
+          "maximum": 42,
+          "nominalUnits": "11500000",
+          "expectedPayoutUnits": "11155000"
+        },
+        {
+          "level": 12,
+          "minimum": 41,
+          "maximum": 52,
+          "nominalUnits": "13500000",
+          "expectedPayoutUnits": "13095000"
+        },
+        {
+          "level": 13,
+          "minimum": 53,
+          "maximum": 64,
+          "nominalUnits": "15900000",
+          "expectedPayoutUnits": "15423000"
+        },
+        {
+          "level": 14,
+          "minimum": 63,
+          "maximum": 74,
+          "nominalUnits": "17900000",
+          "expectedPayoutUnits": "17363000"
+        },
+        {
+          "level": 15,
+          "minimum": 68,
+          "maximum": 79,
+          "nominalUnits": "27900000",
+          "expectedPayoutUnits": "27063000"
+        },
+        {
+          "level": 16,
+          "minimum": 71,
+          "maximum": 82,
+          "nominalUnits": "30900000",
+          "expectedPayoutUnits": "29973000"
+        },
+        {
+          "level": 17,
+          "minimum": 76,
+          "maximum": 92,
+          "nominalUnits": "35900000",
+          "expectedPayoutUnits": "34823000"
+        },
+        {
+          "level": 18,
+          "minimum": 82,
+          "maximum": 98,
+          "nominalUnits": "38900000",
+          "expectedPayoutUnits": "37733000"
+        },
+        {
+          "level": 19,
+          "minimum": 88,
+          "maximum": 104,
+          "nominalUnits": "41900000",
+          "expectedPayoutUnits": "40643000"
+        },
+        {
+          "level": 20,
+          "minimum": 93,
+          "maximum": 109,
+          "nominalUnits": "56900000",
+          "expectedPayoutUnits": "55193000"
+        },
+        {
+          "level": 21,
+          "minimum": 98,
+          "maximum": 114,
+          "nominalUnits": "59400000",
+          "expectedPayoutUnits": "57618000"
+        },
+        {
+          "level": 22,
+          "minimum": 103,
+          "maximum": 124,
+          "nominalUnits": "64400000",
+          "expectedPayoutUnits": "62468000"
+        },
+        {
+          "level": 23,
+          "minimum": 115,
+          "maximum": 136,
+          "nominalUnits": "70400000",
+          "expectedPayoutUnits": "68288000"
+        },
+        {
+          "level": 24,
+          "minimum": 125,
+          "maximum": 146,
+          "nominalUnits": "75400000",
+          "expectedPayoutUnits": "73138000"
+        },
+        {
+          "level": 25,
+          "minimum": 133,
+          "maximum": 154,
+          "nominalUnits": "115400000",
+          "expectedPayoutUnits": "111938000"
+        },
+        {
+          "level": 26,
+          "minimum": 136,
+          "maximum": 157,
+          "nominalUnits": "121400000",
+          "expectedPayoutUnits": "117758000"
+        },
+        {
+          "level": 27,
+          "minimum": 141,
+          "maximum": 167,
+          "nominalUnits": "131400000",
+          "expectedPayoutUnits": "127458000"
+        },
+        {
+          "level": 28,
+          "minimum": 147,
+          "maximum": 173,
+          "nominalUnits": "137400000",
+          "expectedPayoutUnits": "133278000"
+        },
+        {
+          "level": 29,
+          "minimum": 153,
+          "maximum": 179,
+          "nominalUnits": "143400000",
+          "expectedPayoutUnits": "139098000"
+        },
+        {
+          "level": 30,
+          "minimum": 161,
+          "maximum": 187,
+          "nominalUnits": "183400000",
+          "expectedPayoutUnits": "177898000"
+        },
+        {
+          "level": 31,
+          "minimum": 166,
+          "maximum": 192,
+          "nominalUnits": "188400000",
+          "expectedPayoutUnits": "182748000"
+        },
+        {
+          "level": 32,
+          "minimum": 171,
+          "maximum": 202,
+          "nominalUnits": "198400000",
+          "expectedPayoutUnits": "192448000"
+        },
+        {
+          "level": 33,
+          "minimum": 183,
+          "maximum": 214,
+          "nominalUnits": "210400000",
+          "expectedPayoutUnits": "204088000"
+        },
+        {
+          "level": 34,
+          "minimum": 193,
+          "maximum": 224,
+          "nominalUnits": "220400000",
+          "expectedPayoutUnits": "213788000"
+        },
+        {
+          "level": 35,
+          "minimum": 201,
+          "maximum": 232,
+          "nominalUnits": "260400000",
+          "expectedPayoutUnits": "252588000"
+        },
+        {
+          "level": 36,
+          "minimum": 204,
+          "maximum": 235,
+          "nominalUnits": "266400000",
+          "expectedPayoutUnits": "258408000"
+        },
+        {
+          "level": 37,
+          "minimum": 209,
+          "maximum": 245,
+          "nominalUnits": "276400000",
+          "expectedPayoutUnits": "268108000"
+        },
+        {
+          "level": 38,
+          "minimum": 215,
+          "maximum": 251,
+          "nominalUnits": "282400000",
+          "expectedPayoutUnits": "273928000"
+        },
+        {
+          "level": 39,
+          "minimum": 221,
+          "maximum": 257,
+          "nominalUnits": "288400000",
+          "expectedPayoutUnits": "279748000"
+        },
+        {
+          "level": 40,
+          "minimum": 229,
+          "maximum": 265,
+          "nominalUnits": "328400000",
+          "expectedPayoutUnits": "318548000"
+        },
+        {
+          "level": 41,
+          "minimum": 234,
+          "maximum": 270,
+          "nominalUnits": "338400000",
+          "expectedPayoutUnits": "328248000"
+        },
+        {
+          "level": 42,
+          "minimum": 238,
+          "maximum": 280,
+          "nominalUnits": "358400000",
+          "expectedPayoutUnits": "347648000"
+        },
+        {
+          "level": 43,
+          "minimum": 250,
+          "maximum": 292,
+          "nominalUnits": "382400000",
+          "expectedPayoutUnits": "370928000"
+        },
+        {
+          "level": 44,
+          "minimum": 260,
+          "maximum": 302,
+          "nominalUnits": "402400000",
+          "expectedPayoutUnits": "390328000"
+        },
+        {
+          "level": 45,
+          "minimum": 268,
+          "maximum": 310,
+          "nominalUnits": "442400000",
+          "expectedPayoutUnits": "429128000"
+        },
+        {
+          "level": 46,
+          "minimum": 271,
+          "maximum": 313,
+          "nominalUnits": "457400000",
+          "expectedPayoutUnits": "443678000"
+        },
+        {
+          "level": 47,
+          "minimum": 275,
+          "maximum": 323,
+          "nominalUnits": "477400000",
+          "expectedPayoutUnits": "463078000"
+        },
+        {
+          "level": 48,
+          "minimum": 281,
+          "maximum": 329,
+          "nominalUnits": "489400000",
+          "expectedPayoutUnits": "474718000"
+        },
+        {
+          "level": 49,
+          "minimum": 287,
+          "maximum": 335,
+          "nominalUnits": "501400000",
+          "expectedPayoutUnits": "486358000"
+        },
+        {
+          "level": 50,
+          "minimum": 299,
+          "maximum": 347,
+          "nominalUnits": "621400000",
+          "expectedPayoutUnits": "602758000"
+        },
+        {
+          "level": 51,
+          "minimum": 304,
+          "maximum": 352,
+          "nominalUnits": "631400000",
+          "expectedPayoutUnits": "612458000"
+        },
+        {
+          "level": 52,
+          "minimum": 308,
+          "maximum": 362,
+          "nominalUnits": "651400000",
+          "expectedPayoutUnits": "631858000"
+        },
+        {
+          "level": 53,
+          "minimum": 320,
+          "maximum": 374,
+          "nominalUnits": "675400000",
+          "expectedPayoutUnits": "655138000"
+        },
+        {
+          "level": 54,
+          "minimum": 330,
+          "maximum": 384,
+          "nominalUnits": "695400000",
+          "expectedPayoutUnits": "674538000"
+        },
+        {
+          "level": 55,
+          "minimum": 342,
+          "maximum": 396,
+          "nominalUnits": "815400000",
+          "expectedPayoutUnits": "790938000"
+        },
+        {
+          "level": 56,
+          "minimum": 345,
+          "maximum": 399,
+          "nominalUnits": "830400000",
+          "expectedPayoutUnits": "805488000"
+        },
+        {
+          "level": 57,
+          "minimum": 349,
+          "maximum": 409,
+          "nominalUnits": "850400000",
+          "expectedPayoutUnits": "824888000"
+        },
+        {
+          "level": 58,
+          "minimum": 355,
+          "maximum": 415,
+          "nominalUnits": "862400000",
+          "expectedPayoutUnits": "836528000"
+        },
+        {
+          "level": 59,
+          "minimum": 361,
+          "maximum": 421,
+          "nominalUnits": "874400000",
+          "expectedPayoutUnits": "848168000"
+        },
+        {
+          "level": 60,
+          "minimum": 373,
+          "maximum": 433,
+          "nominalUnits": "994400000",
+          "expectedPayoutUnits": "964568000"
+        },
+        {
+          "level": 61,
+          "minimum": 378,
+          "maximum": 438,
+          "nominalUnits": "1019400000",
+          "expectedPayoutUnits": "988818000"
+        },
+        {
+          "level": 62,
+          "minimum": 383,
+          "maximum": 448,
+          "nominalUnits": "1069400000",
+          "expectedPayoutUnits": "1037318000"
+        },
+        {
+          "level": 63,
+          "minimum": 395,
+          "maximum": 460,
+          "nominalUnits": "1129400000",
+          "expectedPayoutUnits": "1095518000"
+        },
+        {
+          "level": 64,
+          "minimum": 405,
+          "maximum": 470,
+          "nominalUnits": "1179400000",
+          "expectedPayoutUnits": "1144018000"
+        },
+        {
+          "level": 65,
+          "minimum": 417,
+          "maximum": 482,
+          "nominalUnits": "1299400000",
+          "expectedPayoutUnits": "1260418000"
+        },
+        {
+          "level": 66,
+          "minimum": 420,
+          "maximum": 485,
+          "nominalUnits": "1329400000",
+          "expectedPayoutUnits": "1289518000"
+        },
+        {
+          "level": 67,
+          "minimum": 425,
+          "maximum": 495,
+          "nominalUnits": "1379400000",
+          "expectedPayoutUnits": "1338018000"
+        },
+        {
+          "level": 68,
+          "minimum": 431,
+          "maximum": 501,
+          "nominalUnits": "1409400000",
+          "expectedPayoutUnits": "1367118000"
+        },
+        {
+          "level": 69,
+          "minimum": 437,
+          "maximum": 507,
+          "nominalUnits": "1439400000",
+          "expectedPayoutUnits": "1396218000"
+        },
+        {
+          "level": 70,
+          "minimum": 449,
+          "maximum": 519,
+          "nominalUnits": "1559400000",
+          "expectedPayoutUnits": "1512618000"
+        },
+        {
+          "level": 71,
+          "minimum": 454,
+          "maximum": 524,
+          "nominalUnits": "1584400000",
+          "expectedPayoutUnits": "1536868000"
+        },
+        {
+          "level": 72,
+          "minimum": 459,
+          "maximum": 534,
+          "nominalUnits": "1634400000",
+          "expectedPayoutUnits": "1585368000"
+        },
+        {
+          "level": 73,
+          "minimum": 471,
+          "maximum": 546,
+          "nominalUnits": "1694400000",
+          "expectedPayoutUnits": "1643568000"
+        },
+        {
+          "level": 74,
+          "minimum": 481,
+          "maximum": 556,
+          "nominalUnits": "1744400000",
+          "expectedPayoutUnits": "1692068000"
+        },
+        {
+          "level": 75,
+          "minimum": 501,
+          "maximum": 576,
+          "nominalUnits": "2144400000",
+          "expectedPayoutUnits": "2080068000"
+        },
+        {
+          "level": 76,
+          "minimum": 504,
+          "maximum": 579,
+          "nominalUnits": "2174400000",
+          "expectedPayoutUnits": "2109168000"
+        },
+        {
+          "level": 77,
+          "minimum": 509,
+          "maximum": 589,
+          "nominalUnits": "2224400000",
+          "expectedPayoutUnits": "2157668000"
+        },
+        {
+          "level": 78,
+          "minimum": 515,
+          "maximum": 595,
+          "nominalUnits": "2254400000",
+          "expectedPayoutUnits": "2186768000"
+        },
+        {
+          "level": 79,
+          "minimum": 521,
+          "maximum": 601,
+          "nominalUnits": "2284400000",
+          "expectedPayoutUnits": "2215868000"
+        },
+        {
+          "level": 80,
+          "minimum": 541,
+          "maximum": 621,
+          "nominalUnits": "2684400000",
+          "expectedPayoutUnits": "2603868000"
+        },
+        {
+          "level": 81,
+          "minimum": 546,
+          "maximum": 626,
+          "nominalUnits": "2734400000",
+          "expectedPayoutUnits": "2652368000"
+        },
+        {
+          "level": 82,
+          "minimum": 551,
+          "maximum": 636,
+          "nominalUnits": "2834400000",
+          "expectedPayoutUnits": "2749368000"
+        },
+        {
+          "level": 83,
+          "minimum": 563,
+          "maximum": 648,
+          "nominalUnits": "2954400000",
+          "expectedPayoutUnits": "2865768000"
+        },
+        {
+          "level": 84,
+          "minimum": 573,
+          "maximum": 658,
+          "nominalUnits": "3054400000",
+          "expectedPayoutUnits": "2962768000"
+        },
+        {
+          "level": 85,
+          "minimum": 593,
+          "maximum": 678,
+          "nominalUnits": "3454400000",
+          "expectedPayoutUnits": "3350768000"
+        },
+        {
+          "level": 86,
+          "minimum": 596,
+          "maximum": 681,
+          "nominalUnits": "3514400000",
+          "expectedPayoutUnits": "3408968000"
+        },
+        {
+          "level": 87,
+          "minimum": 601,
+          "maximum": 691,
+          "nominalUnits": "3614400000",
+          "expectedPayoutUnits": "3505968000"
+        },
+        {
+          "level": 88,
+          "minimum": 607,
+          "maximum": 697,
+          "nominalUnits": "3674400000",
+          "expectedPayoutUnits": "3564168000"
+        },
+        {
+          "level": 89,
+          "minimum": 613,
+          "maximum": 703,
+          "nominalUnits": "3734400000",
+          "expectedPayoutUnits": "3622368000"
+        },
+        {
+          "level": 90,
+          "minimum": 633,
+          "maximum": 723,
+          "nominalUnits": "4134400000",
+          "expectedPayoutUnits": "4010368000"
+        },
+        {
+          "level": 91,
+          "minimum": 638,
+          "maximum": 728,
+          "nominalUnits": "4184400000",
+          "expectedPayoutUnits": "4058868000"
+        },
+        {
+          "level": 92,
+          "minimum": 643,
+          "maximum": 738,
+          "nominalUnits": "4284400000",
+          "expectedPayoutUnits": "4155868000"
+        },
+        {
+          "level": 93,
+          "minimum": 655,
+          "maximum": 750,
+          "nominalUnits": "4404400000",
+          "expectedPayoutUnits": "4272268000"
+        },
+        {
+          "level": 94,
+          "minimum": 665,
+          "maximum": 760,
+          "nominalUnits": "4504400000",
+          "expectedPayoutUnits": "4369268000"
+        },
+        {
+          "level": 95,
+          "minimum": 685,
+          "maximum": 780,
+          "nominalUnits": "4904400000",
+          "expectedPayoutUnits": "4757268000"
+        },
+        {
+          "level": 96,
+          "minimum": 688,
+          "maximum": 783,
+          "nominalUnits": "4964400000",
+          "expectedPayoutUnits": "4815468000"
+        },
+        {
+          "level": 97,
+          "minimum": 693,
+          "maximum": 793,
+          "nominalUnits": "5064400000",
+          "expectedPayoutUnits": "4912468000"
+        },
+        {
+          "level": 98,
+          "minimum": 699,
+          "maximum": 799,
+          "nominalUnits": "5124400000",
+          "expectedPayoutUnits": "4970668000"
+        },
+        {
+          "level": 99,
+          "minimum": 705,
+          "maximum": 805,
+          "nominalUnits": "5184400000",
+          "expectedPayoutUnits": "5028868000"
+        },
+        {
+          "level": 100,
+          "minimum": 745,
+          "maximum": 845,
+          "nominalUnits": "7184400000",
+          "expectedPayoutUnits": "6968868000"
+        }
+      ]
+    },
     "scope": "Maximum expected full redemption payout over every eligible game choice, for spins only from level 1, divided by qualified turnover. Skin generation provider costs are excluded and must be measured separately. This budget is not casino profit or combined RTP.",
     "definition": {
       "version": "location-levels-v3",

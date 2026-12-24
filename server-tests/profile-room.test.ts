@@ -20,7 +20,7 @@ async function drained(...stores: AccountStore[]) {
 }
 async function login(remote: AccountStore) {
   const result = await accounts.login(`profile-room-${randomUUID()}@example.test`, 'Profile-test-password-42!');
-  await accounts.select(result.account.id, 0, 'Первое имя');
+  await accounts.select(result.account.id, 0, 'InitialName');
   await drained(accounts, remote);
   return { ...result, auth: (await accounts.session(result.token))! };
 }
@@ -66,12 +66,12 @@ test('room profile refresh preserves account events across join and reconnect da
     await Promise.all([accounts.events.connect(presence), remote.events.connect(presence)]);
     await context.test('joining uses the current profile instead of the reservation auth snapshot', async context => {
       const session = await login(remote);
-      await remote.select(session.account.id, 4, 'Имя после брони'); await drained(accounts, remote);
+      await remote.select(session.account.id, 4, 'AfterReserve'); await drained(accounts, remote);
       assert.equal(session.auth.account.skin, 0);
       const fixture = roomFixture(context, session.auth);
       try {
         await fixture.room.onJoin(fixture.client, {}, session.auth);
-        assertProfile(fixture, 'Имя после брони', 4);
+        assertProfile(fixture, 'AfterReserve', 4);
       } finally { await fixture.close(); await accounts.logout(session.token); }
     });
     await context.test('a delayed join snapshot cannot overwrite newer remote name and skin events', async context => {
@@ -80,12 +80,12 @@ test('room profile refresh preserves account events across join and reconnect da
       try {
         joining = fixture.room.onJoin(fixture.client, {}, session.auth);
         await held.read.promise;
-        await remote.select(session.account.id, 4, 'Имя во время входа'); await drained(accounts, remote);
+        await remote.select(session.account.id, 4, 'DuringJoin'); await drained(accounts, remote);
         assert.equal(fixture.room.state.players.has(fixture.client.sessionId), false);
-        assert.equal(fixture.client.auth.account.name, 'Имя во время входа');
+        assert.equal(fixture.client.auth.account.name, 'DuringJoin');
         assert.equal(fixture.client.auth.account.skin, 4);
         held.release.resolve(); await joining;
-        assertProfile(fixture, 'Имя во время входа', 4);
+        assertProfile(fixture, 'DuringJoin', 4);
       } finally { held.release.resolve(); await joining?.catch(() => {}); await fixture.close(); await accounts.logout(session.token); }
     });
     await context.test('reconnect retains profile events while another access query is pending', async context => {
@@ -100,10 +100,10 @@ test('room profile refresh preserves account events across join and reconnect da
         const player = fixture.room.state.players.get(fixture.client.sessionId)!;
         player.connected = false; fixture.client.state = ClientState.RECONNECTING;
         reconnecting = fixture.room.onReconnect(fixture.client); await profileRead.promise;
-        await remote.select(session.account.id, 4, 'Имя при возврате'); await drained(accounts, remote);
-        assertProfile(fixture, 'Имя при возврате', 4); assert.equal(player.connected, false);
+        await remote.select(session.account.id, 4, 'OnResume'); await drained(accounts, remote);
+        assertProfile(fixture, 'OnResume', 4); assert.equal(player.connected, false);
         held.resolve(); await reconnecting;
-        assertProfile(fixture, 'Имя при возврате', 4); assert.equal(player.connected, true);
+        assertProfile(fixture, 'OnResume', 4); assert.equal(player.connected, true);
       } finally { held.resolve(); await reconnecting?.catch(() => {}); await fixture.close(); await accounts.logout(session.token); }
     });
     await context.test('a delayed join snapshot retains a custom appearance changed by another process', async context => {
@@ -112,9 +112,9 @@ test('room profile refresh preserves account events across join and reconnect da
       const appearance = { ...DEFAULT_APPEARANCE, body: 2, hat: 6, tattoo: 5 };
       try {
         joining = fixture.room.onJoin(fixture.client, {}, session.auth); await held.read.promise;
-        await remote.select(session.account.id, undefined, 'Кастомный игрок', appearance); await drained(accounts, remote);
+        await remote.select(session.account.id, undefined, 'CustomPlayer', appearance); await drained(accounts, remote);
         held.release.resolve(); await joining;
-        assertProfile(fixture, 'Кастомный игрок', 0);
+        assertProfile(fixture, 'CustomPlayer', 0);
         assert.equal(fixture.room.state.players.get(fixture.client.sessionId)!.appearance, serializeAppearance(appearance));
         assert.deepEqual(fixture.client.auth.account.appearance, appearance);
       } finally { held.release.resolve(); await joining?.catch(() => {}); await fixture.close(); await accounts.logout(session.token); }
@@ -122,16 +122,16 @@ test('room profile refresh preserves account events across join and reconnect da
     for (const changedField of ['name', 'skin'] as const) {
       await context.test(`a ${changedField} event preserves itself without discarding the other current profile field`, async context => {
         const session = await login(remote);
-        await remote.select(session.account.id, 3, 'Имя без события'); await drained(accounts, remote);
+        await remote.select(session.account.id, 3, 'NoEvent'); await drained(accounts, remote);
         const fixture = roomFixture(context, session.auth), held = delayedProfile(context);
         let joining: Promise<unknown> | undefined;
         try {
           joining = fixture.room.onJoin(fixture.client, {}, session.auth); await held.read.promise;
-          if (changedField === 'name') await remote.rename(session.account.id, 'Новое имя');
+          if (changedField === 'name') await remote.rename(session.account.id, 'NewName');
           else await remote.select(session.account.id, 4);
           await drained(accounts, remote);
           held.release.resolve(); await joining;
-          assertProfile(fixture, changedField === 'name' ? 'Новое имя' : 'Имя без события', changedField === 'name' ? 3 : 4);
+          assertProfile(fixture, changedField === 'name' ? 'NewName' : 'NoEvent', changedField === 'name' ? 3 : 4);
         } finally { held.release.resolve(); await joining?.catch(() => {}); await fixture.close(); await accounts.logout(session.token); }
       });
     }

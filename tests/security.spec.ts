@@ -11,7 +11,7 @@ const network = (page: Page) => page.evaluate(() => (window as any).royalDemo?.g
 async function register(page: Page) {
   const login = await page.request.post('/api/auth/login', { data: { email: `security-${crypto.randomUUID()}@example.test`, password: 'Royal-test-123!' } });
   expect(login.ok()).toBe(true);
-  expect((await page.request.post('/api/auth/character', { data: { skin: 4, name: 'Тест охраны' } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/character', { data: { skin: 4 } })).ok()).toBe(true);
 }
 
 test('an observer sees masked profanity and the first confirmed spam capture while the offender stays connected', async ({ browser, request }) => {

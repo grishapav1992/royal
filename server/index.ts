@@ -23,12 +23,13 @@ import { resolve } from 'node:path';
 import { appendFile } from 'node:fs/promises';
 import { LobbyRoom } from './LobbyRoom';
 import { AuthLinks } from './mail/authLinks';
+import { emailApiFromEnv } from './mail/emailApi';
 import { authMailFromEnv } from './mail/authApi';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { installRiskLimits } from './risk/routes';
-import { cashGames, startCashWorker } from './cash';
+import { assertPlayMoney, cashGames, startCashWorker } from './cash';
 import { startAutoWriteOff } from './cash/autoWriteOff';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
@@ -66,29 +67,32 @@ const server = defineServer({
     });
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
+    // The balance of the games is chosen before anything that reads, limits or fills it: the promo codes below too.
+    installCashWallet(app, accounts, cashGames);
+    installPlayOnly(app, accounts, cashGames);
+    const mail = installMailSubscriptions(app);
+    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+      inviteApi: links ? emailApiFromEnv() : undefined,
+      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });
+    stopPromo = promos.stop;
     installAuth(app, {
       links,
+      // The spins of an invitation belong to the test balance, like every other promo code.
+      promo: { redeemInvitation: async (accountId, token) => { await assertPlayMoney(accountId); return promos.promo.redeemInvitation(accountId, token); } },
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {
         await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
       } : undefined,
     });
-    const mail = installMailSubscriptions(app);
     installCaribbeanCrew(app);
     installStarSpinCollection(app);
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
-    // The balance of the games is chosen before anything that reads or limits it.
-    installCashWallet(app, accounts, cashGames);
-    installPlayOnly(app, accounts, cashGames);
     stopCash = startCashWorker();
     // Lost deposits with nothing to choose are written off without the owner (docs/crypto-gateway.md, «Автоматическое списание»).
     if (accounts.cryptoWallet.config.url) stopAutoWriteOff = startAutoWriteOff(accounts.cryptoWallet, cashGames, accounts.financeAdmin);
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames });
-    // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
-    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
-      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames });
     installDemoWallet(app);
     installClubFineRoutes(app);
