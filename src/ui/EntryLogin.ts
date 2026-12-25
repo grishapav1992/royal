@@ -2,7 +2,7 @@ import '../i18n/mailEn';
 import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
-import { promoAnswer, promoFormatHint, redeemPromo } from '../network/PromoCode';
+import { promoAnswer, promoFormatHint, redeemPromoSurely } from '../network/PromoCode';
 import { normalizePromoCode, type PromoRedeemResult } from '../shared/promoContract';
 import { requestRewards } from './rewardsRequest';
 import { activateInvitation, clearInvitation, invitationMessage, keepInvitation, readInvitation, type InvitationAnswer } from '../network/PromoInvitation';
@@ -209,15 +209,16 @@ export function openEntry(): Promise<EntryMode> {
     const spendMarkup = () => `
         <button type="button" class="entry-primary" id="entry-spend">${t('Потратить фриспины')}</button>
         <button type="button" class="entry-secondary" id="entry-continue"></button>`;
+    /** One way on at a time: a session that is being closed must not open the club, and the other way round. */
+    const lockPanel = (locked: boolean) => { panel.querySelectorAll('button').forEach(button => { button.disabled = locked; }); };
     /** The ways on from a signed-in panel: into the chosen mode, or there with the rewards open. */
     const bindContinue = (label?: string) => {
       const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!, spend = panel.querySelector<HTMLButtonElement>('#entry-spend');
       setModeLabel = mode => { go.textContent = t(label ?? continueLabels[mode]); };
       setModeLabel(selected);
-      const leave = () => { go.disabled = true; if (spend) spend.disabled = true; void proceed(); };
+      const leave = () => { lockPanel(true); void proceed(); };
       go.onclick = leave;
       if (spend) spend.onclick = () => { requestRewards(); leave(); };
-      return go;
     };
 
     const showPromoApplied = (result: PromoRedeemResult) => {
@@ -245,7 +246,8 @@ export function openEntry(): Promise<EntryMode> {
         </form>`);
       const form = panel.querySelector<HTMLFormElement>('#entry-promo-form')!;
       const input = form.querySelector<HTMLInputElement>('#entry-promo')!, feedback = form.querySelector<HTMLElement>('#join-error')!;
-      const apply = form.querySelector<HTMLButtonElement>('[type="submit"]')!, go = bindContinue('Продолжить без промокода');
+      const apply = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+      bindContinue('Продолжить без промокода');
       input.value = code;
       feedback.textContent = reason;
       input.oninput = () => { feedback.hidden = true; };
@@ -254,7 +256,8 @@ export function openEntry(): Promise<EntryMode> {
         if (apply.disabled) return;
         const word = normalizePromoCode(input.value);
         if (!word) { feedback.textContent = promoFormatHint(); feedback.hidden = false; input.focus(); return; }
-        apply.disabled = go.disabled = input.readOnly = true;
+        lockPanel(true);
+        input.readOnly = true;
         await applyPromo(current, word);
       };
       input.focus({ preventScroll: true });
@@ -263,7 +266,7 @@ export function openEntry(): Promise<EntryMode> {
 
     const applyPromo = async (current: Account, code: string) => {
       try {
-        const result = await redeemPromo(current.id, code);
+        const result = await redeemPromoSurely(current.id, code);
         promoDraft = '';
         showPromoApplied(result);
       } catch (error) { showPromoRefused(current, code, (error as Error).message); }
@@ -284,7 +287,7 @@ export function openEntry(): Promise<EntryMode> {
       panel.querySelector('.entry-account-mark')!.textContent = [...name.trim()][0]?.toUpperCase() ?? '';
       panel.querySelector('.entry-account-text strong')!.textContent = name;
       panel.querySelector('.entry-account-text span')!.textContent = current.email;
-      const go = bindContinue();
+      bindContinue();
       if (answer) {
         panel.querySelector('.entry-login-hint')!.textContent = invitationMessage(answer);
         // After a refusal the link still works on this page for another account, but a reload does not try it again.
@@ -294,7 +297,7 @@ export function openEntry(): Promise<EntryMode> {
       }
       const other = panel.querySelector<HTMLButtonElement>('.entry-switch-account')!;
       other.onclick = async () => {
-        other.disabled = go.disabled = true;
+        lockPanel(true);
         try {
           await requestAuth('/logout', {});
           account = null;
@@ -304,7 +307,7 @@ export function openEntry(): Promise<EntryMode> {
           const feedback = panel.querySelector<HTMLElement>('#join-error')!;
           feedback.textContent = failureText(error);
           feedback.hidden = false;
-          other.disabled = go.disabled = false;
+          lockPanel(false);
         }
       };
     };
