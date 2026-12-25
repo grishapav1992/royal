@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { PostgresDatabase } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
 import { CryptoError } from '../crypto/config';
+import { logFailure } from './failure';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import type { FinanceReport } from '../../src/shared/financeAdmin';
 
@@ -49,7 +51,7 @@ export class FinanceAdminStore {
     await this.ready;
     if(query.length>254)throw new CryptoError(400,'Слишком длинный поиск.');
     return this.db.prepare(`SELECT a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id
-      WHERE position(lower(?) in lower(a.id||' '||a.name||' '||a.email))>0 ORDER BY a.created_at DESC,a.id LIMIT 101`).all(query.trim());
+      WHERE position(lower(?) in lower(a.id||' '||a.name||' '||a.email))>0 ORDER BY lower(?) IN (lower(a.id),lower(a.email)) DESC,a.created_at DESC,a.id LIMIT 101`).all(query.trim(),query.trim());
   }
   async player(id:string){
     await this.ready;if(!gameAccountId(id))throw new CryptoError(400,'Некорректный игрок.');
@@ -64,10 +66,10 @@ export class FinanceAdminStore {
     return new Map(rows.map(r=>[String(r.id),{name:String(r.name),email:String(r.email)}]));
   }
   async enrich(report:FinanceReport){
-    const ids=[...new Set([...report.rows.flatMap(r=>[r.playerId,r.opponentId]),...report.players.map(r=>r.id)])].filter(Boolean);
+    const ids=[...new Set([...report.rows.flatMap(r=>[r.playerId,r.opponentId,r.actorId]),...report.players.map(r=>r.id)])].filter(Boolean);
     const rows=ids.length?await this.db.prepare(`SELECT a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id WHERE a.id=ANY(?::text[])`).all(ids):[];
     const players=new Map(rows.map(r=>[r.id,r]));
-    report.rows=report.rows.map(r=>({...r,playerName:players.get(r.playerId)?.name,playerEmail:players.get(r.playerId)?.email,opponentName:players.get(r.opponentId)?.name,blocked:players.get(r.playerId)?.blocked}));
+    report.rows=report.rows.map(r=>({...r,playerName:players.get(r.playerId)?.name,playerEmail:players.get(r.playerId)?.email,opponentName:players.get(r.opponentId)?.name,actorName:players.get(r.actorId)?.name,blocked:players.get(r.playerId)?.blocked}));
     report.players=report.players.map(r=>({...r,name:players.get(r.id)?.name,email:players.get(r.id)?.email,blocked:players.get(r.id)?.blocked}));
     return report;
   }
@@ -114,14 +116,21 @@ export class FinanceAdminStore {
       throw error;
     }
   }
+  /** A line about something already done in another store. Its failure is logged and does not hide the result of the action. */
+  async note(actorId:string,source:string,action:string,reason:string,id:string=randomUUID()){
+    try{await this.command({id,actorId,playerId:actorId,source,action,reason:reason.slice(0,500)},async()=>({}));}
+    catch(error){logFailure('admin-journal',error,action);}
+  }
   async history(filters:{playerId?:string;from?:number;to?:number;page:number}){
     await this.ready;const args:unknown[]=[],clauses:string[]=[];
     for(const [clause,value]of [['player_id=?',filters.playerId],['created_at>=?',filters.from],['created_at<?',filters.to]] as const)
       if(value!==undefined){clauses.push(clause);args.push(value);}
-    const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
+    // These lines are written together with the action or after it, so «started» says nothing there.
+    clauses.push("NOT (source IN ('access','promo') AND state='pending')");
+    const where=' WHERE '+clauses.join(' AND ');
     return this.db.transaction(async()=>({
       count:Number((await this.db.prepare('SELECT count(*)::int AS n FROM finance_admin_audit'+where).get(...args))!.n),
-      rows:await this.db.prepare('SELECT * FROM finance_admin_audit'+where+' ORDER BY seq DESC LIMIT 25 OFFSET ?').all(...args,(filters.page-1)*25),
+      rows:await this.db.prepare('SELECT j.*,w.name AS actor_name,p.name AS player_name FROM (SELECT * FROM finance_admin_audit'+where+' ORDER BY seq DESC LIMIT 25 OFFSET ?) j LEFT JOIN accounts w ON w.id=j.actor_id LEFT JOIN accounts p ON p.id=j.player_id ORDER BY j.seq DESC').all(...args,(filters.page-1)*25),
     }),{readOnly:true});
   }
 }

@@ -10,10 +10,10 @@ export const money=(value:string|null|undefined)=>{
 /** With a plus above zero: a change of a balance or the result of the casino. */
 export const signed=(value:string)=>(BigInt(value)>0n?'+':'')+money(value);
 export const tone=(value:string)=>BigInt(value)>0n?'positive':BigInt(value)<0n?'negative':'';
-/** The amount as the owner types it: no spaces between thousands. */
-export const plain=(value:string)=>money(value).replace(/\s/g,'');
+/** The amount as the owner types it and a spreadsheet reads it: no spaces between thousands, an ordinary minus. */
+export const plain=(value:string)=>money(value).replace(/\s/g,'').replace('−','-');
 export const units=(raw:string)=>{
-  const v=raw.trim().replace(',','.');if(!/^\d{1,7}(\.\d{1,6})?$/.test(v))throw new Error('Укажи сумму с точностью до шести знаков.');
+  const v=raw.replace(/\s/g,'').replace(',','.');if(!/^\d{1,7}(\.\d{1,6})?$/.test(v))throw new Error('Укажи сумму с точностью до шести знаков.');
   const[a,b='']=v.split('.');return(BigInt(a)*1000000n+BigInt(b.padEnd(6,'0'))).toString();
 };
 const MOSCOW={timeZone:'Europe/Moscow'} as const;

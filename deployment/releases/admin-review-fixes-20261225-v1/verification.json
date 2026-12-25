@@ -1,0 +1,133 @@
+{
+  "release": "admin-review-fixes-20261225-v1",
+  "releasedAt": "2026-12-25T19:59:00Z",
+  "sourceCommit": "ddb9254ffd4f7909273b1795a67e34b7186f96c9",
+  "baseCommit": "698b4532583462708fdf779e6a84bbbb83b05384",
+  "mergeCommits": {
+    "138": "ddb9254ffd4f7909273b1795a67e34b7186f96c9"
+  },
+  "githubActions": {
+    "pullRequests": [
+      138
+    ],
+    "pr138": "all checks passed on 4c44c8cb",
+    "mainChecks": [
+      51839692592,
+      51839692534
+    ],
+    "mainConclusion": "success"
+  },
+  "scope": "backend",
+  "image": "sha256:514da006005984d396d9698d2d68012497a7fe9a572fd6aade627b6e3194528c",
+  "rollbackImage": "sha256:5cea88189aabb2852ad21ea9f42c05ab0b6337a02ed1bf05dbc9f05db775118e",
+  "rollbackTag": "royal-game:before-admin-review-fixes-20261225-v1",
+  "backupDirectory": "/opt/royal-backups/admin-review-fixes-20261225-v1",
+  "sha256": {
+    "releaseManifest": "ad97492e3c470dab359077a351d101ee4b69173017de53cd678933d13effb8af",
+    "backendProjection": "c202e8daf0688eef38c5b86402a92a9b5236885e7e6be75d9bd31e6eda0690f5",
+    "distServer": {
+      "index.js": "52811b99fa1e09719b37eef9194fc8610eace02a0cc3c6ba73c2aecc1c9a3f1d"
+    },
+    "sourceArchive": "0824688e7d32a6ec36fb3ed78d4fdb10e7d5aff58f15f842d466e7c580e60bb4",
+    "financialBackup": "d1a28435b25caee0ebd9fd3921273d4e40fa5f46722a405df6b601b96a2612b2"
+  },
+  "sources": {
+    "server/admin/access.ts": "ab71dac590c0342762c07c9dc43b3f4f212661f3b409bed0dd607dcab28448a1",
+    "server/admin/failure.ts": "1759e5c2c5f69dec751c7f61412f8eee6080fbe5b6fa381bd50f6260bec3b273",
+    "server/admin/routes.ts": "a0d4efabf8fe2395f0e338fd9c1a25d2012a46735692c942eafe65c4d7d100ba",
+    "server/admin/store.ts": "523b0376309426b16d15f91b84daa78ae2f17ffee4af23b7a56ca9a3f0c984d0",
+    "server/cash/play.ts": "329c3146885511cfe713a4ca0d394aae6fa4591de50c56932fc1c20397f677e2",
+    "server/promo/mailing.ts": "ec646d0658fa70ca2c8400b530728fb9b21636c475ac93bb3abee4a7ac93d40d",
+    "server/promo/routes.ts": "7998cef8382696ec9b54f5f6911d6e2ce528bc0a83c7e8f4050041ea9fdd40a7",
+    "server/promo/store.ts": "fba4acfbd7e8ab2b1ae52f4c800a3516217f3de2108ad7559607fd87f78a970a"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "mirror": {
+    "commit": "ddb9254ffd4f7909273b1795a67e34b7186f96c9",
+    "run": 51840200250,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed for main and for the changed folders of the projection",
+    "rtpProofs": "43 verified by hash",
+    "adminBrowser": "17 of 17",
+    "serverSuites": "access, promo codes, mailings, limits: 24 of 24; cabinet and cash games: 77 of 78, the failure also happens without this release",
+    "exactProgram": "52811b99: old server, new server, old, new over one database with a software key: entry by the key, the promo confirmation, the last key stays, the journal, rollback, a recovery code"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cabinetWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "earlierCabinetAddresses": 404,
+    "cabinetPage": "the sign-in page opens on 1440 and 390 px, no script errors, the new code is served",
+    "retention": "completed",
+    "freeBytes": 19627470848
+  },
+  "notVerified": [
+    "real Touch ID and Face ID",
+    "the cabinet under the owner account in production",
+    "the promo and access screens in a browser against a real server",
+    "Safari and real phones"
+  ]
+}

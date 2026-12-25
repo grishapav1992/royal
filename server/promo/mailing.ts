@@ -35,15 +35,23 @@ async function activeCampaign(db: PostgresDatabase, campaignId: unknown, now: nu
   return campaign;
 }
 
-/** Stores recipients only. Nothing is sent until the owner starts the mailing. A repeated upload corrects the time of those still waiting. */
-export async function addRecipients(db: PostgresDatabase, value: Record<string, unknown>, now: number) {
+const running = async (db: PostgresDatabase, campaignId: unknown) =>
+  !!await db.prepare("SELECT 1 FROM promo_mailings WHERE campaign_id=? AND state='active'").get(promoUuid(campaignId) ? campaignId : '');
+/**
+ * Stores recipients. Nothing is sent until the owner starts the mailing; a mailing already going sends to them by itself, so then the upload
+ * is confirmed like the start. A repeated upload corrects the time of those still waiting.
+ */
+export async function addRecipients(db: PostgresDatabase, value: Record<string, unknown>, now: number, confirm?: () => Promise<void>) {
   const { campaignId, rows } = value;
   if (!Array.isArray(rows) || !rows.length || rows.length > PROMO_MAILING_ROWS || !rows.every(row => Array.isArray(row) && row.length === 2 &&
       inviteAddress(row[0]) && Number.isSafeInteger(row[1]) && row[1] > 0))
     throw new PromoError(400, 'Проверь список: в каждой строке нужны почта и время отправки.');
   const recipients = new Map<string, number>(rows.map(([email, at]) => [email.trim().toLowerCase(), at]));
+  const confirmed = await running(db, campaignId);
+  if (confirmed) await confirm?.();
   return db.transaction(async () => {
     const campaign = await activeCampaign(db, campaignId, now);
+    if (!confirmed && await running(db, campaignId)) throw new PromoError(409, 'Рассылка только что запущена. Загрузи список ещё раз.');
     const result = { saved: 0, already: 0, late: 0 };
     for (const [email, sendAt] of recipients) {
       if (sendAt >= Number(campaign.valid_until)) { result.late++; continue; }

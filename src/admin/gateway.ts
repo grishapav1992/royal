@@ -135,15 +135,15 @@ function payoutChecks(c:ChainPayoutChecks,review:string[]){
   return`<ul class="payout-checks"><li class="${level(c.blacklist)}"><span>1. Чёрный список эмитента:</span> <strong>${h(word(c.blacklist))}</strong></li><li class="${level(c.sanctions)}"><span>2. Санкционный список:</span> <strong>${h(word(c.sanctions))}</strong></li><li class="${riskLevel}"><span>3. Оценка риска:</span> <strong>${h(risk)}</strong></li></ul>`;
 }
 /** How much of the player's deposits came from the very address of the payout: another address can be the player's own or a thief's. */
-function payoutSender(d?:ChainPayoutRow['deposited']){
-  if(!d)return'';
-  if(d.total==='0')return'<span class="warning">Пополнений переводом у игрока нет.</span>';
-  if(d.from===d.total)return`<span>Все пополнения игрока пришли с этого адреса: ${money(d.total)} USD.</span>`;
+function payoutSender(d?:ChainPayoutRow['deposited']):{text:string;warning:boolean}|undefined{
+  if(!d)return;const warn=(text:string)=>({text,warning:true});
+  if(d.total==='0')return warn('Пополнений переводом у игрока нет.');
+  if(d.from===d.total)return{text:`Все пополнения игрока пришли с этого адреса: ${money(d.total)} USD.`,warning:false};
   // Deposits without a known sender may have come from this very address: the owner must not read them as someone else's.
-  if(d.unknown===d.total)return'<span class="warning">Отправитель пополнений неизвестен, сверить адрес нельзя.</span>';
+  if(d.unknown===d.total)return warn('Отправитель пополнений неизвестен, сверить адрес нельзя.');
   const known=d.unknown==='0';
-  return`<span class="warning">${d.from==='0'?known?'С этого адреса игрок не пополнял.':'Среди пополнений с известным отправителем этого адреса нет.'
-    :`С этого адреса пришло ${money(d.from)} из ${money(d.total)} USD пополнений.`}${known?'':` Из всей суммы у ${money(d.unknown)} USD отправитель неизвестен.`}</span>`;
+  return warn(`${d.from==='0'?known?'С этого адреса игрок не пополнял.':'Среди пополнений с известным отправителем этого адреса нет.'
+    :`С этого адреса пришло ${money(d.from)} из ${money(d.total)} USD пополнений.`}${known?'':` Из всей суммы у ${money(d.unknown)} USD отправитель неизвестен.`}`);
 }
 /** Where deposits of a network are credited and, for the safe block, what is not final yet or rolled back. */
 function finalityText(f:NonNullable<ChainNetworkStatus['finality']>){
@@ -181,6 +181,8 @@ function payoutNote(r:ChainPayoutRow):{note:string;tone:Tone}{
   if([c.blacklist,c.sanctions,risk].some(x=>x===undefined||x==='failed'))return{note:'Проверки не завершены',tone:'warn'};
   return{note:review.includes('amount')?'Проверки пройдены, крупная сумма':'Проверки пройдены',tone:'good'};
 }
+/** What the row warns about, repeated where the payout is approved. */
+export const payoutWarning=(r:ChainPayoutRow)=>{const from=payoutSender(r.deposited);return{...payoutNote(r),hint:from?.warning?from.text:''};};
 function payoutRows(s:ChainGatewayStatus,name:(id:string)=>string):Row[]{
   const p=s.payouts;if(!p)return[];const now=Date.now();
   // A stuck transaction comes with its own row from the network, so it is here however many newer payouts the latest list holds.
@@ -200,9 +202,9 @@ function payoutRows(s:ChainGatewayStatus,name:(id:string)=>string):Row[]{
     const actions=found?button('mark-paid','Отметить выплаченным','primary')
       :waiting?button('approve','Одобрить',tone==='good'?'primary':'secondary')+button('reject','Отклонить')+(markable?button('mark-paid','Отметить выплаченным'):'')
       :r.cancelRequestedAt===null?button('cancel-stuck','Отменить вывод'):`<span class="muted">Отмена запрошена ${h(date(r.cancelRequestedAt))}</span>`;
-    const sender=waiting?payoutSender(r.deposited):'';
+    const from=waiting?payoutSender(r.deposited):undefined,sender=from?`<span${from.warning?' class="warning"':''}>${h(from.text)}</span>`:'';
     return{id:r.id,kind:'payout',amount:`${money(r.units)} ${h(r.token)}`,what:`Вывод, ${h(name(r.network))}`,player:playerLink(r.playerId,r.playerName),note,tone,
-      hint:!found&&sender.includes('"warning"')?`<small class="decision-hint">${sender}</small>`:'',actions,
+      hint:!found&&from?.warning?`<small class="decision-hint">${sender}</small>`:'',actions,
       facts:fact('Адрес',`<code class="full-address">${h(r.address)}</code>${sender}`)+fact('Почему ждёт',why.map(t=>`<span>${t}</span>`).join(''))+fact('Проверки',payoutChecks(r.checks,r.review))
         +fact('Заявка',`${h(shortPayout(r.id))}, ${h(date(r.createdAt))}${r.playerEmail?`<span>${h(r.playerEmail)}</span>`:''}`)};
   });

@@ -50,6 +50,16 @@ test('promo HTTP: owner-only administration with a confirmation, personal redemp
     assert.deepEqual(await sendPromoMail(promo, mailer, 'https://club.test'), { sent: 1, failed: 0 });
     assert.equal(mailer.sent[0].to, player.account.email); assert.match(mailer.sent[0].subject, /PROMO/);
 
+    // A pause stops the codes at once; switching them on again is confirmed. Both leave a line with the owner's name in the journal.
+    const state = (value: string) => post(`/api/admin/promo/campaigns/${campaignId}/state`, as(owner, true), { state: value });
+    await accounts.financeAdmin.db.prepare('UPDATE session_families SET admin_until=0').run();
+    assert.equal((await state('paused')).status, 200); assert.equal((await state('active')).status, 403); assert.equal((await state('closed')).status, 400);
+    assert.equal((await promo.campaigns())[0].state, 'paused');
+    await accounts.confirmAdmin((await accounts.session(owner.token))!.hash);
+    assert.equal((await state('active')).status, 200);
+    const journal = (await accounts.financeAdmin.history({ page: 1 })).rows.filter(row => row.source === 'promo');
+    assert.deepEqual(journal.map(row => [row.action, row.reason, row.state, row.actor_name]), ['promo-active', 'promo-paused'].map(action => [action, 'Промокод PROMO', 'completed', owner.account.name]));
+
     assert.equal((await fetch(base + '/api/promo')).status, 401);
     assert.equal((await fetch(base + '/api/promo', { headers: { ...as(player), 'X-Royal-Account-Id': randomUUID() } })).status, 401);
     const before = await (await fetch(base + '/api/promo', { headers: as(player) })).json();

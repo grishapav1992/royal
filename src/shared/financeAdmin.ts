@@ -11,7 +11,7 @@ export type FinanceOperation = {
   id: string; playerId: string; opponentId: string; kind: FinanceKind; mode: string; game: string; roundId: string;
   status: FinanceStatus; providerStatus: string; amountUnits: string; deltaUnits: string; stakeUnits: string;
   payoutUnits: string; txId: string; currency: string; address: string; createdAt: number | null;
-  actorId: string; reason: string; feeUnits:string; playerName?: string; playerEmail?: string; opponentName?:string; blocked?: boolean;
+  actorId: string; reason: string; feeUnits:string; playerName?: string; playerEmail?: string; opponentName?:string; actorName?: string; blocked?: boolean;
 };
 export type FinanceTotals = { count: number; rounds:number; deposits: string; withdrawals: string; stakes: string; payouts: string;
   ggr: string; adjustments: string; fees:string; purchases:string; pending: number; undated: number };

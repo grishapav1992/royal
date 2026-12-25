@@ -35,18 +35,35 @@ export async function cashPlay(db: PostgresDatabase, f: Partial<FinanceFilters>)
     players: rows.filter(r => !Number(r.no_player)).map(r => group(r.account_id, r)) };
 }
 
-/** Players who only played in the period: the payment service knows no operation of theirs, so they are not in its list. */
-export const onlyPlayed = (report: FinanceReport, play: CashPlay) => report.playerCount > report.players.length ? []
-  : play.players.filter(p => !report.players.some(r => r.id === p.id)).sort((a, b) => b.rounds - a.rounds).slice(0, 100 - Math.min(100, report.players.length));
+const PAID_PAGES = 10;
+/**
+ * Everyone in the payment service's own list. A longer list than one page is read whole only for the page of players (everyone);
+ * undefined when it was not read, and then the list keeps its own players only.
+ */
+export async function paidPlayers(report: FinanceReport, everyone: boolean, read: (page: number) => Promise<FinanceReport>): Promise<Set<string> | undefined> {
+  if (report.playerCount <= report.players.length) return new Set(report.players.map(p => p.id));
+  const pages = Math.ceil(report.playerCount / 100);
+  if (!everyone || pages > PAID_PAGES) return;
+  const seen = new Set<string>();
+  for (let page = 1; page <= pages; page++) for (const p of (await read(page)).players) seen.add(p.id);
+  return seen;
+}
+/** Players who only played in the period: the payment service knows no operation of theirs, so they follow its own players, page after page. */
+export function onlyPlayed(report: FinanceReport, play: CashPlay, paid: Set<string> | undefined): { rows: FinanceGroup[]; count: number } {
+  if (!paid) return { rows: [], count: 0 };
+  const rest = play.players.filter(p => !paid.has(p.id)).sort((a, b) => b.rounds - a.rounds || (a.id < b.id ? -1 : 1));
+  const from = Math.max(0, (report.page - 1) * report.size - report.playerCount);
+  return { rows: rest.slice(from, from + Math.max(0, report.size - report.players.length)), count: rest.length };
+}
 
-/** The report of the cashier with these games in its totals, games and players. A list longer than one page keeps its own players. */
-export function withCashPlay(report: FinanceReport, play: CashPlay): FinanceReport {
+/** The report of the cashier with these games in its totals, games and players. */
+export function withCashPlay(report: FinanceReport, play: CashPlay, paid: Set<string> | undefined): FinanceReport {
   const sum = (a: string, b: string) => String(BigInt(a) + BigInt(b));
   const plus = <T extends { rounds: number; stakes: string; payouts: string; ggr: string }>(r: T, p?: FinanceGroup): T => p
     ? { ...r, rounds: r.rounds + p.rounds, stakes: sum(r.stakes, p.stakes), payouts: sum(r.payouts, p.payouts), ggr: sum(r.ggr, p.ggr) } : r;
-  const games = new Map(play.games.map(g => [g.id, g])), players = new Map(play.players.map(p => [p.id, p])), added = onlyPlayed(report, play);
+  const games = new Map(play.games.map(g => [g.id, g])), players = new Map(play.players.map(p => [p.id, p])), added = onlyPlayed(report, play, paid);
   const own = report.games.map(g => plus(g, games.get(g.id))), more = play.games.filter(g => !report.games.some(r => r.id === g.id));
   return { ...report, cashPlay: true, totals: plus(report.totals, play.totals),
     games: [...own, ...more], gameCount: report.gameCount + more.length,
-    players: [...report.players.map(p => plus(p, players.get(p.id))), ...added], playerCount: report.playerCount + added.length };
+    players: [...report.players.map(p => plus(p, players.get(p.id))), ...added.rows], playerCount: report.playerCount + added.count };
 }
