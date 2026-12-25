@@ -2,6 +2,7 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
+import { inNetworkWords, isTronNetwork } from './chainTron';
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
 
@@ -198,13 +199,13 @@ export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 
  * MISTTRACK_API_KEY_FILE), sanctions (no list, an unreadable or an empty one on a production chain id), stopped (a transaction of the
  * casino wallet that is not ours, or a refusal of the remote signer; the owner resumes), safe (Safe mode: the module, the Safe or the payout key on
  * chain do not fit together, blockDetail is the ChainPayoutSafeCause; it lifts by itself once the check passes), mainnet (everything is in order
- * on Base and the owner has not opened its payouts: CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED; a choice, not a fault, so nothing alarms).
+ * on a production network and the owner has not opened its payouts: CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED; a choice, not a fault, so nothing alarms).
  */
 export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe' | 'mainnet';
 /**
- * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v2 of this
+ * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v3 of this
  * Safe, token and build), safe (the module belongs to another Safe than payout.treasury), token (it pays another token than the network's
- * USDC), safe-code (no Safe at payout.treasury), delay (the module's delay is not payout.safe.delay), module (the Safe has not enabled the
+ * payout token), safe-code (no Safe at payout.treasury), delay (the module's delay is not payout.safe.delay), module (the Safe has not enabled the
  * module), payer (the module's payer is not the payout key), owner (the payout key is an owner of the Safe), limits (the module lets out more
  * a day than payout.casinoDailyUnits), paused (the module is paused).
  */
@@ -219,11 +220,13 @@ export type ChainPayoutSafePause = { state: 'signing' | 'sent' | 'paused' | 'fai
 /**
  * The Safe part of a network's card in Safe mode: the Safe (the treasury), the module, the payout key (sender, its address; null without a
  * signer), the last check (status unchecked, ok, mismatch or outage, with its cause and time, and the next one), and what the module showed
- * last (view, read with the balances): its payer, pause, limits (USDC units with six decimals and shares in hundredths of a percent) and
+ * last (view, read with the balances): its payer, pause, limits (ledger units and shares in hundredths of a percent) and
  * what is left now for the whole casino: one payout at most (maximum), the casino's day (casinoDay and casinoLeft) and above the reserve
  * (surplus). Null on a network without Safe mode.
  */
 export type ChainPayoutSafeStatus = {
+  /** The symbol of the coin the module pays; absent from an older payment service, which had USDC only. */
+  token?: string;
   safe: string; module: string; sender: string | null;
   check: { status: 'unchecked' | 'ok' | 'mismatch' | 'outage'; cause: ChainPayoutSafeCause | null; at: number | null; nextAt: number | null };
   view: { payer: string | null; paused: boolean | null; at: number;
@@ -290,16 +293,17 @@ export type ChainPayoutSignerStatus = {
  */
 export type ChainPayoutStandbyStatus = { kind: 'server'; address: string;
   probe: { at: number; ok: boolean; chainId: number | null; cause: ChainSignerRefusal | ChainSignerOutage | null } | null;
-  gas: { network: string; wei: string; lowWei: string }[] };
+  gas: { network: string; wei: string; lowWei: string; address?: string }[] };
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
-export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
+/** absent: the coin keeps no blacklist, so there is nothing to ask. */
+export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'absent' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
   risk?: { score: number; level: string } | 'skipped' | 'failed'; riskError?: string; checkedAt?: number };
 /**
  * Why a payout waits for the owner: manual approval required, amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
  * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), a
- * check hit of a payout with signed transactions (address, sanctions, blacklist), or a payout sent by a payout key the owner has replaced
- * since, which did not get into a block before its deadline and can pay nothing any more (expired).
+ * check hit of a payout with signed transactions (address, sanctions, blacklist), or a payout sent and not in a block before its end, which can
+ * pay nothing any more (expired): by a payout key the owner has replaced since, or on TRON one the vault would refuse now.
  */
 export type ChainPayoutReview = 'manual' | 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist'
   | 'expired';
@@ -716,8 +720,12 @@ export function shortDeposit(key: unknown) {
   return log ? `${hash}, запись ${log}` : hash;
 }
 
-/** Title and advice of one saved alert, in Russian, from its code and parameters. */
+/** Title and advice of one saved alert, in Russian, from its code and parameters, in the words of its network. */
 export function chainAlertText(alert: ChainAlertRow, networkName: string, money: (units: string) => string): { title: string; advice: string } {
+  const { title, advice } = alertText(alert, networkName, money);
+  return { title: inNetworkWords(alert.network, title), advice: inNetworkWords(alert.network, advice) };
+}
+function alertText(alert: ChainAlertRow, networkName: string, money: (units: string) => string): { title: string; advice: string } {
   const p = alert.params ?? {}, name = networkName || alert.network;
   const text = (key: string) => String(p[key] ?? '');
   const role = CHAIN_ROLE_TEXT[text('role') as ChainProviderRole] ?? 'провайдера', node = text('role') === 'primary' ? 'основной узел' : 'второй узел';
@@ -1018,11 +1026,11 @@ export const SAFE_OLD_KEY_TEXT = 'вывод, отправленный преж�
 /** Safe mode: what the check found and what the owner does about it (network card, alert payout-safe). */
 export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: string; fix: string }> = {
   code: { title: 'по адресу payout.safe.module нет модуля вывода этой сборки для этого Safe и этой монеты.', fix: 'Сверь адрес модуля в настройках сети '
-    + 'с адресом развёрнутого модуля версии 2. Модуль другой сборки или другой контракт платёжный сервис не вызывает.' },
+    + 'с адресом развёрнутого модуля версии 3. Модуль другой сборки или другой контракт платёжный сервис не вызывает.' },
   safe: { title: 'модуль привязан к другому Safe.', fix: 'В payout.treasury и sweep.treasury должен быть адрес того Safe, для которого развёрнут модуль. '
     + 'Сверь адреса в настройках сети.' },
-  token: { title: 'модуль выплачивает другую монету.', fix: 'Монета вывода в настройках сети должна быть той USDC, для которой развёрнут модуль. '
-    + 'Сверь адрес USDC в настройках сети.' },
+  token: { title: 'модуль выплачивает другую монету.', fix: 'Монета вывода в настройках сети должна быть той, для которой развёрнут модуль. '
+    + 'Сверь адрес монеты в настройках сети.' },
   'safe-code': { title: 'по адресу payout.treasury нет Safe.', fix: 'Сверь адрес Safe в payout.treasury с адресом из приложения Safe.' },
   module: { title: 'Safe не включил модуль вывода.', fix: 'Включи модуль транзакцией Safe (enableModule) с телефона владельца.' },
   delay: { title: 'задержка модуля не совпадает с payout.safe.delay.', fix: 'Модуль развёрнут с другой задержкой изменений, чем записано в настройках. '
@@ -1212,7 +1220,7 @@ export function chainSafePauseText(name: string, p: { state: ChainPayoutSafePaus
     advice: `${SAFE_PAUSE_NOW} Вывод в сети остановлен, платёжный сервис паузу больше не подписывает. ${SAFE_PAUSE_AFTER}` };
 }
 /**
- * Safe mode: the most a thief holding the payout key could take from the Safe within 24 hours, from what the module showed (USDC units).
+ * Safe mode: the most a thief holding the payout key could take from the Safe within 24 hours, from what the module showed (ledger units).
  * Each payment of the thief can name a new invented player, so the limits of a player do not hold; every payment within one 24 hours falls
  * into one window of the casino day, so together they stay within the casino's day at this balance (casinoDay, its whole day: payments
  * older than 24 hours leave the window meanwhile), and the Safe never goes below the reserve (surplus, zero while paused). The balance
@@ -1226,10 +1234,11 @@ export const safeWorstDay = (left: { casinoDay: string; surplus: string }) => {
 const percent = (bps: number) => (bps / 100).toString().replace('.', ',') + '%';
 /**
  * The Safe part of a network's card in Safe mode, as lines of a title, a value and a level (critical, warning or none): the Safe, the
- * module and the payout key, the module's state and limits, what is left today and the last check with what to do. `money` writes USDC
- * units (six decimals, like ledger units) and `date` a time.
+ * module and the payout key, the module's state and limits, what is left today and the last check with what to do. `money` writes ledger
+ * units, `date` a time and `coin` is the symbol of the coin the module pays.
  */
 export function chainSafeLines(s: ChainPayoutSafeStatus, money: (units: string) => string, date: (ms: number) => string) {
+  const coin = s.token ?? 'USDC';
   const lines: { title: string; value: string; level: '' | 'warning' | 'critical' }[] = [];
   const add = (title: string, value: string, level: '' | 'warning' | 'critical' = '') => lines.push({ title, value, level });
   const v = s.view, c = s.check;
@@ -1241,15 +1250,15 @@ export function chainSafeLines(s: ChainPayoutSafeStatus, money: (units: string) 
     v?.paused ? 'critical' : '');
   if (v?.limits) {
     const l = v.limits;
-    add('Лимиты модуля', `одна выплата от ${money(l.minimum)} до ${money(l.maximum)} USDC и не больше ${percent(l.singleBps)} баланса Safe; игрок за 24 часа `
-      + `до ${money(l.playerDay)} USDC (${percent(l.playerBps)}) и не больше ${l.withdrawals} ${l.withdrawals === 1 ? 'вывода' : 'выводов'}; казино за 24 часа `
-      + `до ${money(l.casinoDay)} USDC (${percent(l.casinoBps)}); неприкосновенный остаток ${money(l.reserve)} USDC`);
+    add('Лимиты модуля', `одна выплата от ${money(l.minimum)} до ${money(l.maximum)} ${coin} и не больше ${percent(l.singleBps)} баланса Safe; игрок за 24 часа `
+      + `до ${money(l.playerDay)} ${coin} (${percent(l.playerBps)}) и не больше ${l.withdrawals} ${l.withdrawals === 1 ? 'вывода' : 'выводов'}; казино за 24 часа `
+      + `до ${money(l.casinoDay)} ${coin} (${percent(l.casinoBps)}); неприкосновенный остаток ${money(l.reserve)} ${coin}`);
   }
   if (v?.left) {
     const left = v.left, empty = BigInt(left.casinoLeft) === 0n || BigInt(left.surplus) === 0n;
-    add('Осталось сейчас', `казино за 24 часа ${money(left.casinoLeft)} из ${money(left.casinoDay)} USDC, сверх остатка ${money(left.surplus)} USDC, `
-      + `одна выплата до ${money(left.maximum)} USDC`, empty ? 'warning' : '');
-    add('Если ключ выводов украдут', `за 24 часа можно потерять не больше ${money(safeWorstDay(left))} USDC: так устроены лимиты модуля. Лимиты `
+    add('Осталось сейчас', `казино за 24 часа ${money(left.casinoLeft)} из ${money(left.casinoDay)} ${coin}, сверх остатка ${money(left.surplus)} ${coin}, `
+      + `одна выплата до ${money(left.maximum)} ${coin}`, empty ? 'warning' : '');
+    add('Если ключ выводов украдут', `за 24 часа можно потерять не больше ${money(safeWorstDay(left))} ${coin}: так устроены лимиты модуля. Лимиты `
       + 'игрока не защищают, вор может придумать сколько угодно игроков; держат суточный лимит казино и неприкосновенный остаток. Расчёт '
       + 'по нынешнему балансу Safe: пополнения его увеличивают.');
   }
@@ -1288,7 +1297,8 @@ export function chainStandbyLine(standby: ChainPayoutStandbyStatus | null | unde
   coin: (wei: string) => string): { text: string; level: '' | 'warning' } | null {
   if (!standby) return null;
   const { probe } = standby, gas = standby.gas.find(g => g.network === network), low = !!gas && BigInt(gas.wei) < BigInt(gas.lowWei);
-  const key = `Ключ ${standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
+  // The key has its own form of address on TRON, told with its balance: until then none is shown, for nobody to pay to the other one.
+  const key = !gas && isTronNetwork(network) ? '' : `Ключ ${gas?.address ?? standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
   if (!probe) return { text: `ещё не проверялся. ${key}`, level: '' };
   if (probe.ok) return { text: `готов, проверен ${date(probe.at)}. ${key}`, level: low ? 'warning' : '' };
   const refusal = chainSignerRefusal('server', probe.cause);
@@ -1320,7 +1330,7 @@ const REVIEW_TEXT: Record<string, string> = {
   hold: 'на кошельке игрока стоит ограничение', foreign: 'номер транзакции занят чужой транзакцией',
   transfer: 'в сети найден перевод на этот адрес на эту сумму, которого нет в базе', log: 'транзакция прошла, но перевода на адрес вывода в ней нет',
   address: 'адрес стал адресом шлюза или пополнения', sanctions: 'адрес попал в санкционный список', blacklist: 'адрес попал в чёрный список эмитента монеты',
-  expired: 'вывод отправлен прежним ключом, не попал в блок за сутки и больше пройти не может',
+  expired: 'отправленный вывод не попал в блок, пока действовал, и больше пройти не может',
 };
 /** Why a payout waits for the owner, joined for the cabinet. */
 export const chainPayoutReviewText = (reasons: unknown) => String(reasons ?? '').split(',').filter(Boolean).map(r => REVIEW_TEXT[r] ?? r).join(', ');
@@ -1407,15 +1417,15 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       advice: `Настоящий откат окончательного блока бывает очень редко, скорее неисправны провайдеры сети или её настройки. Сам сервис эти пополнения `
         + `не списывает, ждут разбора: ${text('count')}. Проверь провайдеров сети и транзакции в обозревателе блоков, потом разбери каждое пополнение `
         + 'на «Главной» кабинета.' };
-    case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} USDC.`,
+    case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} ${text('token') || 'USDC'}.`,
       advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от своей почты `
         + 'и отмени заявку во вкладке «Деньги казино».' };
-    case 'casino-cancelled': return { title: `Сеть ${name}: вывод денег казино отменён, ${money(text('units') || '0')} USDC.`,
+    case 'casino-cancelled': return { title: `Сеть ${name}: вывод денег казино отменён, ${money(text('units') || '0')} ${text('token') || 'USDC'}.`,
       advice: `Адрес: ${text('address')}. Если отменил не ты, смени пароль от своей почты.` };
-    case 'casino-slow': return { title: `Сеть ${name}: вывод денег казино, ${money(text('units') || '0')} USDC, давно не попадает в блок.`,
-      advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ETH или узлы сети `
+    case 'casino-slow': return { title: `Сеть ${name}: вывод денег казино, ${money(text('units') || '0')} ${text('token') || 'USDC'}, давно не попадает в блок.`,
+      advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ${text('native') || 'ETH'} или узлы сети `
         + 'отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет. Посмотри вкладку «Деньги казино».' };
-    case 'casino-paid': return { title: `Сеть ${name}: деньги казино выведены, ${money(text('units') || '0')} USDC.`,
+    case 'casino-paid': return { title: `Сеть ${name}: деньги казино выведены, ${money(text('units') || '0')} ${text('token') || 'USDC'}.`,
       advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Делать ничего не нужно.` };
     case 'balance-credit': return {
       title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
@@ -1538,7 +1548,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
 export function chainAttention(status: ChainGatewayStatus, now: number): { level: 'critical' | 'warning'; network: string; text: string }[] {
   const items: { level: 'critical' | 'warning'; network: string; text: string }[] = [];
   for (const n of status.networks) {
-    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
+    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text: inNetworkWords(n.id, text) });
     if (n.halt) add('critical', `Сеть ${n.name} остановлена, пополнения в ней не зачисляются.`);
     if (n.skipped.stuck > 0) add('critical', `Сеть ${n.name}: отложенные блоки не читаются (${n.skipped.stuck}).`);
     if (n.review.recent > 0) add('critical', `Сеть ${n.name}: пополнения на ручном разборе за 7 дней: ${n.review.recent}.`);
@@ -1587,7 +1597,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (wait === 'reverted') add('warning', `Сеть ${n.name}: транзакция сбора откатилась, повтор через 6 часов.`);
   }
   for (const n of status.payouts?.networks ?? []) {
-    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
+    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text: inNetworkWords(n.id, text) });
     if (n.stop?.pause && (n.stop.pause.state === 'failed' || n.stop.pause.state === 'late')) {
       add('critical', `Сеть ${n.name}: ключ выводов использован не через платёжный сервис, поставить модуль на паузу им не вышло. Поставь модуль на паузу `
         + 'из Safe немедленно.');

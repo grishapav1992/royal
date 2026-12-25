@@ -12,6 +12,7 @@ import type { ChainSweeper } from '../chain-gateway/sweeps';
 import type { ChainPayouts } from '../chain-gateway/payouts';
 import type { OwnerNotices } from '../chain-gateway/notices';
 import type { ChainCasino } from '../chain-gateway/casino';
+import { withShownAddresses } from '../chain-gateway/family';
 import { ChainWriteOff } from '../chain-gateway/writeoff';
 import { creditNotice } from '../chain-gateway/reserve';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
@@ -73,7 +74,7 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
         const status=chain?await chain.status():chainStatusDisabled(Date.now());
         const swept=sweeper?await sweeper.decorate(status):status;
         const paid=payouts?await payouts.decorate(swept):swept;
-        res.json(notices?await notices.decorate(paid):paid);
+        res.json(withShownAddresses(notices?await notices.decorate(paid):paid));
       } else if(req.params.action==='chain-resume'){
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resumeHalt(req.body.actorId,req.body.value));
@@ -125,7 +126,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
         if(!v||typeof v!=='object'||Array.isArray(v)) throw new CryptoError(400,'Некорректный запрос.');
         const {gamesWonUnits,...request}=v as Record<string,unknown>,won=creditWonUnits(gamesWonUnits),keys=Object.keys(request).join(',');
         if(req.params.action==='chain-casino-request') res.json(await casino.request(req.body.actorId,request,won));
-        else if(keys!==(req.params.action==='chain-casino'?'':'id')) throw new CryptoError(400,'Некорректный запрос.');
+        // On TRON the signature of the owner comes with the button.
+        else if(keys!==(req.params.action==='chain-casino'?'':'id')&&!(req.params.action==='chain-casino-send'&&Object.keys(request).sort().join(',')==='id,signature')) throw new CryptoError(400,'Некорректный запрос.');
         else res.json(req.params.action==='chain-casino'?await casino.report(won):req.params.action==='chain-casino-send'?await casino.send(request,won,req.body.actorId):await casino.cancel(request,req.body.actorId));
       } else throw new CryptoError(404,'Действие не найдено.');
     }catch(error){fail(error,res);}

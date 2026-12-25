@@ -1,5 +1,7 @@
 import { ChainRpcError, JsonRpcReader, parseLog, type ChainBlock, type ChainLog, type ChainReceipt, type LogFilter } from './rpc';
 import { DEPLOYED_TOPIC, SWEPT_TOPIC } from './transaction';
+import type { TronReference } from './tron';
+import type { ChainSweepSettings } from './config';
 
 // JSON-RPC calls of the sweeper: reads for its decisions and eth_sendRawTransaction of bytes signed and saved before sending.
 // Nothing here signs. As in the reader, errors carry neither the provider URL nor the provider's text.
@@ -26,7 +28,8 @@ export interface SweepRpc {
   code(address: string): Promise<string>;
   /** eth_call from PROBE_FROM, or from `from` (the treasury, to see whether it can move one unit of a token). */
   call(to: string, data: string, from?: string): Promise<string>;
-  fees(type: 'eip1559' | 'legacy'): Promise<SweepFees>;
+  fees(type: ChainSweepSettings['txType']): Promise<SweepFees>;
+  /** The transactions `address` has sent; on TRON the work it has numbered (tron-rpc.ts), so there it is a contract. */
   nonce(address: string, tag: 'latest' | 'finalized' | 'pending'): Promise<bigint>;
   balance(address: string): Promise<bigint>;
   estimateGas(from: string, to: string, data: string): Promise<bigint>;
@@ -35,6 +38,12 @@ export interface SweepRpc {
   transaction(hash: string): Promise<boolean>;
   /** Logs of `contract` with the given first topics only: Swept and DepositAddressDeployed of the factory by default. */
   receipt(hash: string, contract: string, maxLogs: number, topics?: string[]): Promise<SweepReceipt | null>;
+  /** TRON only (tron-rpc.ts): the block a new transaction refers to and the time it ends at. */
+  reference?(): Promise<TronReference>;
+  /** TRON only: whether a block took the transaction and it failed there; receipt() shows nothing of such a one. */
+  failed?(hash: string): Promise<boolean>;
+  /** TRON only: the energy the account has from staked or rented coin now; it is spent before any coin is burned. */
+  energy?(owner: string): Promise<bigint>;
 }
 
 /**
@@ -92,8 +101,8 @@ export class JsonRpcSweepClient extends JsonRpcReader implements PayoutRpc {
     return hexData(await this.request('eth_call', [{ from, to, data }, 'latest']), 'call result', MAX_CALL_BYTES);
   }
 
-  async fees(type: 'eip1559' | 'legacy'): Promise<SweepFees> {
-    if (type === 'legacy') return { nextBase: null, tip: null, gasPrice: quantity256(await this.request('eth_gasPrice', []), 'gas price') };
+  async fees(type: ChainSweepSettings['txType']): Promise<SweepFees> {
+    if (type !== 'eip1559') return { nextBase: null, tip: null, gasPrice: quantity256(await this.request('eth_gasPrice', []), 'gas price') };
     const history = await this.request('eth_feeHistory', ['0x5', 'latest', [50]]) as Record<string, unknown> | null;
     const bases = history?.baseFeePerGas, rewards = history?.reward ?? [];
     // baseFeePerGas has one entry more than the blocks asked for: the last one is the next block's base fee.
@@ -146,9 +155,12 @@ export class JsonRpcSweepClient extends JsonRpcReader implements PayoutRpc {
     return this.sweepReceipt(txHash, second, maxLogs, topics.map(t => t.toLowerCase()));
   }
 
-  private async sweepReceipt(txHash: string, factory: string, maxLogs: number, topics: string[]): Promise<SweepReceipt | null> {
+  protected async sweepReceipt(txHash: string, contract: string, maxLogs: number, topics: string[]): Promise<SweepReceipt | null> {
     const raw = await this.request('eth_getTransactionReceipt', [txHash]) as Record<string, unknown> | null;
-    if (!raw) return null;
+    return raw ? this.parseReceipt(raw, txHash, contract, maxLogs, topics) : null;
+  }
+
+  protected parseReceipt(raw: Record<string, unknown>, txHash: string, factory: string, maxLogs: number, topics: string[]): SweepReceipt {
     if (raw.status !== '0x1' && raw.status !== '0x0') throw new ChainRpcError('Invalid receipt status');
     if (!Array.isArray(raw.logs) || raw.logs.length > maxLogs) throw new ChainRpcError('Invalid receipt logs');
     const transactionHash = hash(raw.transactionHash, 'receipt transaction hash');

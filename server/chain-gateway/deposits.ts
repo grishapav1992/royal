@@ -11,7 +11,7 @@ import {
   type ChainProviderUsage, type ChainReviewRow, type ChainUsageKind, type ChainDepositCheckRow, type ChainDepositCheckCause, CHAIN_DEPOSIT_KEY,
   type ChainRollbackRow,
 } from '../../src/shared/chainGatewayAdmin';
-import { checksumAddress, depositAddressForVersion } from './address';
+import { depositAddressOn, showAddress } from './family';
 import { ADDRESS_VERSION_MIGRATION } from './address-schema';
 import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
@@ -23,6 +23,7 @@ import { RETURN_MIGRATION } from './return-schema';
 import { CASINO_MIGRATION } from './casino-schema';
 import { DEPOSIT_SENDER_MIGRATION, transferSender } from './sender-schema';
 import { USAGE_AGAIN_MIGRATION } from './usage-schema';
+import { TRON_MIGRATION } from './tron-schema';
 import type { ChainProviders } from './providers';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
@@ -342,6 +343,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, DEPOSIT_SENDER_MIGRATION))
       // Requests repeated by the provider places (usage-schema.ts).
       .then(() => applySchemaMigration(wallet.db, USAGE_AGAIN_MIGRATION))
+      // Transactions of TRON (tron-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, TRON_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -386,7 +389,7 @@ export class ChainDepositStore {
     await db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(accountId);
     const rows = () => db.prepare('SELECT network,address,version,retired_at,retired_by FROM chain_addresses WHERE account_id=? ORDER BY version,network')
       .all(accountId);
-    const derive = (version: number) => depositAddressForVersion(network.factory, accountId, version);
+    const derive = (version: number) => depositAddressOn(network, accountId, version);
     const hidden = () => {
       this.notify({ network: network.id, code: 'address' },
         `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`, true);
@@ -452,7 +455,7 @@ export class ChainDepositStore {
       // Only the current address is shown; addressChangedAt tells the cashier that an earlier one must no longer be used.
       // creditAt: where the network credits, so the cashier states the right time (and that a fresh deposit may hold a withdrawal).
       networks.push({ id: network.id, name: network.name, paused: halted.has(network.id), lookbackMinutes: Math.ceil(network.lookbackSeconds / 60),
-        tokens: network.tokens.map(t => ({ symbol: t.symbol, contract: checksumAddress(t.contract) })), address: checksumAddress(current.address),
+        tokens: network.tokens.map(t => ({ symbol: t.symbol, contract: showAddress(network.id, t.contract) })), address: showAddress(network.id, current.address),
         addressChangedAt: current.changedAt, creditAt: network.creditAt ?? 'finalized', ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}) });
     }
     const pool = await this.pool(accountId), now = this.now();
@@ -1056,7 +1059,7 @@ export class ChainDepositStore {
       const symbol = c.token.symbol === 'USDT' ? 'USDT' : 'USDC';
       try {
         if (!this.risk) throw new RiskError('no-key');
-        const scored = await this.risk.score(network, symbol, checksumAddress(sender));
+        const scored = await this.risk.score(network, symbol, showAddress(network.id, sender));
         // Only a whole score 0..100 and one of MistTrack's own levels are kept; anything else counts as no answer.
         if (!Number.isInteger(scored?.score) || scored.score < 0 || scored.score > 100) throw new RiskError('invalid');
         answer = { score: scored.score, level: MISTTRACK_LEVELS.find(l => l === scored.level) ?? '', at: this.now() };
@@ -1215,9 +1218,9 @@ export class ChainDepositStore {
     const version = Number((await db.prepare('SELECT max(version) AS top FROM chain_addresses WHERE account_id=?').get(accountId))?.top) + 1;
     for (const row of retired) {
       const network = this.config.networks.find(n => n.id === row.network);
-      if (!network || depositAddressForVersion(network.factory, accountId, Number(row.version)) !== address) continue;
+      if (!network || depositAddressOn(network, accountId, Number(row.version)) !== address) continue;
       await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
-        .run(network.id, accountId, depositAddressForVersion(network.factory, accountId, version), version, now);
+        .run(network.id, accountId, depositAddressOn(network, accountId, version), version, now);
     }
   }
 
@@ -2015,7 +2018,7 @@ export class ChainDepositStore {
       const id = String(newest.id), operationId = depositOperationId(id);
       try {
         await this.wallet.creditChainDeposit(accountId, operationId, id, String(pool.units),
-          { currency: String(newest.token).toLowerCase(), txHash: String(newest.tx_hash), address: String(newest.address), network: String(newest.network),
+          { currency: String(newest.token).toLowerCase(), txHash: String(newest.tx_hash), address: showAddress(String(newest.network), String(newest.address)), network: String(newest.network),
             pooledTransfers: String(pool.count - 1) },
           async () => {
             const current = await this.pool(accountId);
@@ -2032,12 +2035,12 @@ export class ChainDepositStore {
     }
   }
 
-  /** True when the transfer comes from an address of the casino: a casino wallet, the gas payer or the factory. */
+  /** True when the transfer comes from an address of the casino: a casino wallet (on TRON also without sweeps and payouts), the gas payer or the factory. */
   private fromCasino(network: ChainNetwork, log: ChainLog) {
     // A sender topic that is not an address cannot be checked: it is treated as the casino's, so it waits for the owner.
     if (!/^0x0{24}[0-9a-f]{40}$/.test(log.topics[1] ?? '')) return true;
     const sender = '0x' + log.topics[1].slice(26);
-    return [network.sweep?.treasury, network.payout?.treasury, this.config.gasPayer, network.factory].includes(sender);
+    return [network.treasury, network.sweep?.treasury, network.payout?.treasury, this.config.gasPayer, network.factory].includes(sender);
   }
 
   /**
@@ -2077,7 +2080,7 @@ export class ChainDepositStore {
     const total = c.units + pool.units, operationId = depositOperationId(c.depositKey);
     try {
       await this.wallet.creditChainDeposit(c.accountId, operationId, c.depositKey, String(total),
-        { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: c.recipient, network: network.id, pooledTransfers: String(pool.count) },
+        { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: showAddress(network.id, c.recipient), network: network.id, pooledTransfers: String(pool.count) },
         async () => {
           // The finality check may have rolled the transfer back since the check above: read again under the same ledger lock, so a
           // transfer gone from the chain is never credited (the whole credit is undone and the owner reviews it).

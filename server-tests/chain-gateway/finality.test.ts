@@ -586,7 +586,7 @@ test('creditAt: absent means the final block, safe only on Base, the local chain
   for (const value of ['latest', 'SAFE', true, 1, null]) {
     assert.throws(() => load({ creditAt: value }), /^Error: Invalid creditAt for base-sepolia: give "safe" or "finalized"$/, String(value));
   }
-  assert.throws(() => load({ creditAt: 'safe' }, 'polygon-amoy', 80002), /^Error: creditAt safe for polygon-amoy is allowed only on base, base-sepolia and local$/);
+  assert.throws(() => load({ creditAt: 'safe' }, 'polygon-amoy', 80002), /^Error: creditAt safe for polygon-amoy is allowed only on base, base-sepolia, optimism, optimism-sepolia, arbitrum, arbitrum-sepolia, local$/);
   assert.equal(load({ creditAt: 'finalized' }, 'polygon-amoy', 80002).creditAt, 'finalized');
 });
 

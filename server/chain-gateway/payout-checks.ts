@@ -1,13 +1,14 @@
 import { inspect } from 'node:util';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { checksumAddress } from './address';
+import { readTronAddress } from './tron';
 import { MISTTRACK_CHAIN, type ChainNetwork } from './config';
 import type { ChainSanctionsFileStatus, ChainSanctionsListStatus, ChainSanctionsProblem } from '../../src/shared/chainGatewayAdmin';
 
 // Checks of a payout destination before any approval.
 // Format: 0x and 40 hex digits; an address in mixed case must carry a valid EIP-55 checksum (one mistyped letter is then caught).
 // Check 2 (sanctions): the official lists (sanctions.ts), required on production chain ids, and the owner's own list file beside them: one
-// lowercase 0x address per line, # starts a comment.
+// lowercase 0x address or one T address of TRON per line, # starts a comment.
 // Check 3 (risk score): MistTrack, whose API key travels in the request URL: the URL is never logged, stored or put in an error.
 // Check 1 (the issuer's blacklist) is an eth_call on both providers and lives in payouts.ts.
 
@@ -109,8 +110,9 @@ export class SanctionsList implements SanctionsLookup {
       for (const [index, line] of lines.entries()) {
         const text = line.replace(/#.*$/, '').trim();
         if (!text) continue;
-        if (!/^0x[0-9a-f]{40}$/.test(text)) throw new Error('CHAIN_GATEWAY_SANCTIONS_FILE line ' + (index + 1) + ' is not a lowercase 0x address');
-        next.add(text);
+        const address = /^0x[0-9a-f]{40}$/.test(text) ? text : readTronAddress(text);
+        if (!address) throw new Error('CHAIN_GATEWAY_SANCTIONS_FILE line ' + (index + 1) + ' is not a lowercase 0x address or a T address');
+        next.add(address);
       }
       this.addresses = next;
       this.state = { configured: true, count: next.size, fileAt: mtimeMs, loadedAt: this.now(), error: null };

@@ -5,9 +5,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ChainCasino, type SafeSite } from '../../server/chain-gateway/casino';
+import { ChainCasino, safeSite, type SafeSite } from '../../server/chain-gateway/casino';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { checksumAddress } from '../../server/chain-gateway/address';
+import { SAFE_NETWORKS } from '../../server/chain-gateway/config';
 import { CryptoError } from '../../server/crypto/config';
 import { SafeServiceSilent, safeExecCall, safeTransactionHash } from '../../server/chain-gateway/safe-owner';
 import { loadSafeSenderKey } from '../../server/chain-gateway/signer';
@@ -18,6 +19,7 @@ import { transferCall } from '../../server/chain-gateway/transaction';
 import { casinoFree } from '../../src/shared/chainCasino';
 import { pad, selector } from '../../scripts/crypto-gateway/safe-abi';
 import { safePayments } from './safe-payments';
+import { A } from './evm-node';
 import { signHash } from './launch-fixture';
 import { DESTINATION, send as sendRaw, testKey, USD } from './safe-fixture';
 
@@ -137,6 +139,21 @@ test('more than the casino owns is refused, when asked and again before sending'
   assert.equal(casinoFree(5n, 2n, 3n), 0n);
 });
 
+test('the withdrawals of a network stay in its own Safe: money of another network does not pay them', async t => {
+  const f = await stand(t), free = async () => (await f.free()).freeUnits;
+  // Another network holds 5 000 more: the casino owns far more than this Safe has.
+  f.wallet.reserve = Object.assign(Object.create(f.wallet.reserve!), { wallets: async () => 5000n * USD + await f.payouts.walletUnits(f.network, f.safe) });
+  assert.equal(await free(), String(1000n * USD));
+  const { id } = await f.request(80n * USD);
+  assert.equal(await free(), String(920n * USD));
+  await assert.rejects(f.ask(920n * USD + 10_000n), refused(409, /сейчас свободно 920,00 USDC/));
+  const asked = await f.ask(920n * USD);
+  assert.equal(asked.state, 'signing');
+  // The money of a withdrawal that ended without a transfer is free again.
+  await f.payouts.cancel(f.player, id);
+  assert.equal(await free(), String(1000n * USD));
+});
+
 test('a signature of a stranger, of another transfer or with a changed amount sends nothing', async t => {
   const f = await stand(t), asked = await f.ask();
   f.sign(asked.safeHash, f.stranger);
@@ -186,7 +203,7 @@ test('addresses of the cashier itself, wrong addresses and wrong amounts are ref
   await assert.rejects(f.ask(100n * USD, { address: '0x1234' }), refused(400, /40 символов/));
   await assert.rejects(f.ask(1n), refused(400, /до цента/));
   await assert.rejects(f.ask(0n), refused(400, /Укажи сумму/));
-  await assert.rejects(f.ask(100n * USD, { network: 'other' }), refused(404, /не в Safe/));
+  await assert.rejects(f.ask(100n * USD, { network: 'other' }), refused(404, /сейчас не вывести/));
   await assert.rejects(f.ask(100n * USD, { more: 1 }), refused(400, /Укажи сумму/));
   assert.deepEqual(await f.alertCodes(), []);
 });
@@ -467,6 +484,19 @@ test('the same command twice at once is one request, a second press during a slo
   assert.equal((await f.rowOf(id)).sent_by, f.actor);
 });
 
+test('a node that hangs does not hold the tab: the network is said to be silent, and answers again later', async t => {
+  const f = await stand(t);
+  let hang = true;
+  f.nodes.answer = rpc => hang && rpc.role === 'primary' ? new Promise(() => {}) : rpc.real();
+  f.payouts.answerMs = 50;
+  const silent = await f.free();
+  assert.deepEqual([silent.block, silent.freeUnits, silent.sender], ['silent', null, { address: checksumAddress(f.spare.address), wei: null, needWei: null }]);
+  hang = false; f.payouts.answerMs = 8_000;
+  const back = await f.free();
+  assert.deepEqual([back.block, back.freeUnits], [null, String(FREE)]);
+  assert.ok(BigInt(back.sender!.wei!) > 0n);
+});
+
 test('cancelled while the signature is checked: nothing is sent', async t => {
   const f = await stand(t), asked = await f.ask();
   f.sign(asked.safeHash);
@@ -607,4 +637,33 @@ test('Base itself: nothing is asked or sent while payouts there are closed by th
   f.sign(asked.safeHash);
   await assert.rejects(f.send(asked.id), refused(409, /недоступен/));
   assert.equal(f.node.pool.size, 0);
+});
+
+for (const id of ['bnb', 'polygon'] as const) test(`${id}: the owner takes the casino money in the real USDT, named with its coin and its fee coin`, async t => {
+  const f = await stand(t, { usdt: id }), unit = 10n ** BigInt(f.network.tokens[0].decimals), native = id === 'bnb' ? 'BNB' : 'POL';
+  const before = await f.free();
+  assert.deepEqual([before.token, before.native, before.freeUnits, before.safeUnits, before.reserveUnits, before.block, before.test], ['USDT', native, String(FREE), String(2000n * USD), String(1000n * USD), null, undefined]);
+  await assert.rejects(f.ask(FREE + 10_000n), refused(409, /сейчас свободно 900,00 USDT/));
+  const asked = await f.ask(100_500_000n), call = transferCall(DESTINATION, 1005n * unit / 10n);
+  assert.deepEqual([asked.token, asked.safeHash], ['USDT', safeTransactionHash(f.node.chainId, f.safe, f.node.usdc, call, BigInt(asked.safeNonce))]);
+  const file = asked.file as { chainId: string; meta: { description: string }; transactions: { to: string; data: string }[] };
+  assert.deepEqual([file.chainId, file.transactions[0].to.toLowerCase(), file.transactions[0].data], [String(f.node.chainId), f.node.usdc, call]);
+  assert.match(file.meta.description, /^100,50 USDT на 0x/);
+  f.sign(asked.safeHash);
+  assert.equal((await f.send(asked.id)).state, 'sending');
+  await f.node.mine(); f.node.finalize(); await f.step(); await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'done');
+  assert.equal(await f.usdc(DESTINATION), 1005n * unit / 10n);
+  assert.deepEqual((await f.db.prepare("SELECT params FROM chain_alerts WHERE code LIKE 'casino%' ORDER BY id").all()).map(r => JSON.parse(String(r.params)).token), ['USDT', 'USDT']);
+  // The fee is paid in the coin of the network, and the refusal names it.
+  await f.node.evm.stateManager.modifyAccountFields(A(f.spare.address), { balance: 1n });
+  const next = await f.ask(10n * USD);
+  f.sign(next.safeHash);
+  await assert.rejects(f.send(next.id), refused(409, new RegExp(`не хватает ${native} на комиссию`)));
+});
+
+test('the site of Safe is known for every production network that has one, and Polygon has two names there', () => {
+  const names = SAFE_NETWORKS.map(id => [id, safeSite({ id } as never)?.prefix]);
+  assert.deepEqual(names, [['base', 'base'], ['ethereum', 'eth'], ['optimism', 'oeth'], ['bnb', 'bnb'], ['polygon', 'matic'], ['arbitrum', 'arb1'], ['avalanche', 'avax']]);
+  assert.deepEqual([safeSite({ id: 'base-sepolia' } as never)?.prefix, safeSite({ id: 'polygon-amoy' } as never)], ['basesep', null]);
 });

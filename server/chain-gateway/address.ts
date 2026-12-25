@@ -69,9 +69,10 @@ export function cloneCreationCode(implementation: string): Uint8Array {
   return bytes('3d602d80600a3d3981f3363d3d373d3d3d363d73' + normalizeAddress(implementation).slice(2) + '5af43d82803e903d91602b57fd5bf3');
 }
 
-export function create2Address(deployer: string, salt: string, initCode: Uint8Array): string {
+/** `prefix`: the first byte of the hashed preimage, 0xff on the EVM networks and 0x41 on TRON. */
+export function create2Address(deployer: string, salt: string, initCode: Uint8Array, prefix: 0xff | 0x41 = 0xff): string {
   if (!/^0x[0-9a-fA-F]{64}$/.test(salt)) throw new Error('Invalid salt');
-  const data = new Uint8Array([0xff, ...bytes(normalizeAddress(deployer)), ...bytes(salt), ...keccak_256(initCode)]);
+  const data = new Uint8Array([prefix, ...bytes(normalizeAddress(deployer)), ...bytes(salt), ...keccak_256(initCode)]);
   return '0x' + hex(keccak_256(data)).slice(24);
 }
 

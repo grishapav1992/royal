@@ -216,9 +216,9 @@ export const MAX_FEE_PER_GAS = 5_000_000_000n;
  * that, and a spike cannot take more than a third of the 0.007 ETH a first setup asks the faucet for.
  */
 export const MAX_TX_GAS_COST = 2_000_000_000_000_000n;
-/** The chain a transaction may go to and the most it may cost: a test network here, Base in mainnet-launch.ts. */
-export interface SendLimits { chainId: number; maxFeePerGas: bigint; maxTxGasCost: bigint }
-export const TEST_SEND: SendLimits = { chainId: 84532, maxFeePerGas: MAX_FEE_PER_GAS, maxTxGasCost: MAX_TX_GAS_COST };
+/** The chain a transaction may go to, the coin its fees are paid in and the most it may cost: a test network here, the others in launch-networks.ts. */
+export interface SendLimits { chainId: number; coin: string; maxFeePerGas: bigint; maxTxGasCost: bigint }
+export const TEST_SEND: SendLimits = { chainId: 84532, coin: 'ETH', maxFeePerGas: MAX_FEE_PER_GAS, maxTxGasCost: MAX_TX_GAS_COST };
 /** The price a transaction offers now: twice the base fee and the tip the provider names, at least 0.001 gwei. */
 export async function currentPrice(rpc: Rpc) {
   const block = await rpc.call<{ baseFeePerGas?: string }>('eth_getBlockByNumber', ['latest', false]);
@@ -260,8 +260,8 @@ export async function sendWithin(limits: SendLimits, providers: Rpc | ProviderPa
     : await quote(rpc, from, tx);
   // A fee spike must not burn the ETH: nothing above the ceilings is signed.
   if (maxFee > limits.maxFeePerGas || gasLimit * maxFee > limits.maxTxGasCost) {
-    throw new Error(`${label}: сеть просит слишком дорогой газ (наибольшая цена ${formatGwei(maxFee)} gwei, газ до ${formatEth(gasLimit * maxFee)} ETH; `
-      + `предел ${formatGwei(limits.maxFeePerGas)} gwei и ${formatEth(limits.maxTxGasCost)} ETH на транзакцию). Ничего не подписано, повтори позже.`);
+    throw new Error(`${label}: сеть просит слишком дорогой газ (наибольшая цена ${formatGwei(maxFee)} gwei, газ до ${formatEth(gasLimit * maxFee)} ${limits.coin}; `
+      + `предел ${formatGwei(limits.maxFeePerGas)} gwei и ${formatEth(limits.maxTxGasCost)} ${limits.coin} на транзакцию). Ничего не подписано, повтори позже.`);
   }
   const fields: RlpItem[] = [BigInt(chainId), nonce, tip, maxFee, gasLimit, tx.to ? hexBytes(normalizeAddress(tx.to)) : new Uint8Array(), value, hexBytes(data), []];
   const unsigned = Uint8Array.of(2, ...rlpEncode(fields));

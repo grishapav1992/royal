@@ -2,6 +2,7 @@ import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
+import { chainAddressFault, chainAddressSample, hashBeside, shownHash } from '../shared/chainTron';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
 import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, payoutLeftover, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
@@ -16,7 +17,7 @@ type Filter = 'all' | 'deposit' | 'withdrawal';
 type Tone = 'wait' | 'ok' | 'bad';
 type Row = { id: string; kind: 'deposit' | 'withdrawal'; title: string; detail: string; units: string; sign: string; status: string; tone: Tone; active: boolean; createdAt: number };
 /** What the withdraw tab shows: the list is loading or did not load, payouts are closed, the form, its confirmation, or a request without an answer. */
-type PayoutMode = 'loading' | 'error' | 'off' | 'form' | 'confirm' | 'pending';
+type PayoutMode = 'loading' | 'error' | 'off' | 'away' | 'form' | 'confirm' | 'pending';
 type PayoutDraft = { network: string; token: 'USDC' | 'USDT' | ''; address: string; amount: string };
 
 const icon = (path: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
@@ -62,7 +63,7 @@ const PAYOUT_STATUS: Record<ChainPayoutPlayerState, [string, Tone]> = {
 /** States whose money came back to the balance. */
 const RETURNED: ChainPayoutPlayerState[] = ['rejected', 'cancelled', 'failed'];
 const PAYOUT_TITLE: Record<PayoutMode, [string, string]> = {
-  loading: ['ВЫВОД', 'Вывести'], error: ['ВЫВОД', 'Вывод не загрузился'], off: ['ВЫВОД', 'Вывод недоступен'], form: ['ВЫВОД', 'Вывести'],
+  loading: ['ВЫВОД', 'Вывести'], error: ['ВЫВОД', 'Вывод не загрузился'], off: ['ВЫВОД', 'Вывод недоступен'], away: ['ВЫВОД', 'Вывести'], form: ['ВЫВОД', 'Вывести'],
   confirm: ['ВЫВОД · ПОДТВЕРЖДЕНИЕ', 'Проверь заявку'], pending: ['ВЫВОД · ПОДТВЕРЖДЕНИЕ', 'Ответ не получен'],
 };
 const shortAddress = (address: string) => address.slice(0, 6) + '…' + address.slice(-4);
@@ -308,14 +309,14 @@ export class CryptoWalletUI {
     for (const deposit of chainDeposits.snapshot?.deposits ?? []) {
       const [label, tone] = CHAIN_STATUS[deposit.state];
       rows.push({ id: deposit.txHash, kind: 'deposit', title: translateText('Пополнение · перевод'),
-        detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${deposit.txHash.slice(0, 10)}…`,
+        detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${shownHash(deposit.network, deposit.txHash).slice(0, 10)}…`,
         units: deposit.units, sign: deposit.state === 'credited' || deposit.state === 'lost' ? '+' : '', status: translateText(label), tone, active: OPEN_DEPOSIT_STATES.includes(deposit.state), createdAt: deposit.createdAt });
     }
     const payouts = chainPayouts.snapshot?.payouts ?? [];
     for (const payout of payouts) {
       const [label, tone] = PAYOUT_STATUS[payout.state];
       rows.push({ id: payout.id, kind: 'withdrawal', title: translateText('Вывод · перевод'),
-        detail: `${payout.token} · ${payout.networkName} · ${this.when(payout.createdAt)} · ${shortAddress(payout.address)}${payout.txHash ? ' · tx ' + payout.txHash.slice(0, 10) + '…' : ''}`,
+        detail: `${payout.token} · ${payout.networkName} · ${this.when(payout.createdAt)} · ${shortAddress(payout.address)}${payout.txHash ? ' · tx ' + shownHash(payout.network, payout.txHash).slice(0, 10) + '…' : ''}`,
         units: payout.units, sign: RETURNED.includes(payout.state) ? '' : '−', status: translateText(label), tone,
         active: OPEN_PAYOUT_STATES.includes(payout.state), createdAt: payout.createdAt });
     }
@@ -326,7 +327,7 @@ export class CryptoWalletUI {
       // A credit of transfers to the own address is already listed transfer by transfer, pooled ones included.
       if (shown.has(op.id)) continue;
       const done = CRYPTO_DONE.includes(op.state), deposit = op.kind === 'deposit';
-      rows.push({ id: op.id, kind: op.kind, title: translateText(deposit ? 'Пополнение' : 'Вывод'), detail: `${op.currency.toUpperCase()} · ${this.when(op.createdAt)}${op.txHash ? ' · tx ' + op.txHash.slice(0, 10) + '…' : ''}`,
+      rows.push({ id: op.id, kind: op.kind, title: translateText(deposit ? 'Пополнение' : 'Вывод'), detail: `${op.currency.toUpperCase()} · ${this.when(op.createdAt)}${op.txHash ? ' · tx ' + hashBeside(op.address, op.txHash).slice(0, 10) + '…' : ''}`,
         units: deposit && op.state === 'finished' ? op.creditedUnits : op.amountUnits, sign: deposit ? (op.state === 'finished' ? '+' : '') : '−',
         status: translateText(CRYPTO_STATUS[op.state] ?? 'Проверяется'), tone: op.state === 'finished' ? 'ok' : done ? 'bad' : 'wait', active: !done, createdAt: op.createdAt });
     }
@@ -564,6 +565,7 @@ export class CryptoWalletUI {
         : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
       ...parts ? [parts] : [],
       ...chainCreditRules(network.creditAt).map(line => translateText(line)),
+      ...networks.length > 1 ? [translateText('Вывод обычно идёт в ту же сеть, из которой пришло пополнение: понадобится адрес своего кошелька в ней.')] : [],
       translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
     panel.replaceChildren(...(networks.length > 1 ? [picker] : []), ...(network.test ? [this.testNote('Монеты здесь ничего не стоят. Настоящие деньги на этот адрес не отправляй: они потеряются.')] : []), card, ...changed, status, ...notes, rules);
@@ -635,12 +637,24 @@ export class CryptoWalletUI {
     if (pending) return 'confirm';
     if (!chainPayouts.snapshot) return chainPayouts.loadError ? 'error' : 'loading';
     if (!chainPayouts.enabled) return 'off';
-    return this.step === 'confirm' && this.request ? 'confirm' : 'form';
+    return this.step === 'confirm' && this.request ? 'confirm' : this.payoutNetwork() ? 'form' : 'away';
   }
-  /** The network chosen in the form while it takes requests; otherwise the first one. */
+  /** The networks the form offers: without the ones this player's money does not go out by now, unless its own pay no sum this small. */
+  private payoutNetworks() { return [...this.smallPayoutNetworks(), ...this.ownPayoutNetworks()]; }
+  private ownPayoutNetworks() { return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered !== false); }
+  /** The whole balance is under the least that every offered network pays: the others that do pay it, which the server allows then. */
+  private smallPayoutNetworks() {
+    const own = this.ownPayoutNetworks(), balance = this.balance();
+    if (!own.length || balance === null || own.some(item => balance >= BigInt(item.minUnits))) return [];
+    return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered === false && balance >= BigInt(item.minUnits));
+  }
+  /**
+   * The network of the form: the first one until the player chooses or types. From then on only that one: an address typed for one network
+   * may lose the money in another, so a network that is gone for now is said (payoutMode 'away') and never replaced by itself.
+   */
   private payoutNetwork(): ChainPayoutNetworkView | undefined {
-    const networks = chainPayouts.snapshot?.networks ?? [];
-    return networks.find(item => item.id === this.draft.network) ?? networks[0];
+    const networks = this.payoutNetworks();
+    return this.draft.network ? networks.find(item => item.id === this.draft.network) : networks[0];
   }
   private payoutToken(network?: ChainPayoutNetworkView): 'USDC' | 'USDT' | undefined {
     if (!network) return undefined;
@@ -697,7 +711,8 @@ export class CryptoWalletUI {
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
     if (network.withdrawalsLeft === 0) return translateText('Достигнуто максимальное количество выводов за 24 часа.');
     if (network.withdrawalsLeft !== undefined && network.leftUnits === '0') return translateText('Вывод в этой сети сейчас недоступен.');
-    if (!/^0x[0-9a-fA-F]{40}$/.test(address.trim())) return translateText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+    const fault = chainAddressFault(network.id, address.trim());
+    if (fault) return translateText(fault);
     if (units === null || units === '0') return translateText('Укажи сумму вывода в долларах, например 25,50.');
     const amount = BigInt(units), balance = this.balance();
     if (amount < BigInt(network.minUnits)) return tr`Минимальная сумма вывода ${money(network.minUnits)} USD.`;
@@ -716,11 +731,11 @@ export class CryptoWalletUI {
   }
   private renderWithdraw() {
     const body = this.$('#cashier-withdraw-body'), mode = this.payoutMode(), network = this.payoutNetwork(), token = this.payoutToken(network);
-    const networks = chainPayouts.snapshot?.networks ?? [], pending = chainPayouts.pending;
+    const networks = this.payoutNetworks(), pending = chainPayouts.pending;
     // The form is rebuilt only when its choices change, so typing, focus and a selected address survive refreshes.
     const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request] : null,
-      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), network?.id, network?.manualApproval, token] : null,
-      mode === 'error' ? chainPayouts.loadError : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
+      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), chainPayouts.snapshot?.networks.length, network?.id, network?.manualApproval, token] : null,
+      mode === 'error' ? chainPayouts.loadError : mode === 'away' ? [this.payoutElsewhere(), networks.map(item => [item.id, item.name])] : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
     if (key !== this.withdrawKey || !body.childElementCount) {
       this.withdrawKey = key;
       body.replaceChildren(...mode === 'form' ? this.payoutForm(network!, token!, networks)
@@ -730,6 +745,8 @@ export class CryptoWalletUI {
     if (mode === 'pending') this.updatePending();
     this.renderPayoutList(mode === 'confirm' || mode === 'loading' || mode === 'error' ? [] : chainPayouts.snapshot?.payouts ?? []);
   }
+  /** The network of the form answers, but this player's money goes out by another one: waiting would not help. */
+  private payoutElsewhere() { return chainPayouts.network(this.draft.network)?.offered === false; }
   private payoutClosed(mode: PayoutMode): HTMLElement[] {
     if (mode === 'loading') return [el('p', 'cashier-empty-line', translateText('Загружаем вывод…'))];
     const box = el('div', 'cashier-empty'), mark = el('span', 'cashier-empty-icon');
@@ -738,6 +755,26 @@ export class CryptoWalletUI {
       const again = el('button', 'cashier-ghost', translateText('Проверить ещё раз')); again.type = 'button';
       again.onclick = () => { void chainPayouts.refresh(); };
       box.append(mark, el('strong', '', translateText('Вывод не загрузился')), el('p', '', chainPayouts.loadError), again);
+      return [box];
+    }
+    if (mode === 'away') {
+      const others = this.payoutNetworks(), pick = el('div', 'cashier-filters cashier-pick');
+      pick.setAttribute('role', 'group'); pick.setAttribute('aria-label', translateText('Сеть вывода')); pick.dataset.payoutPick = 'network';
+      for (const item of others) {
+        const button = el('button', '', item.name); button.type = 'button';
+        button.onclick = () => { this.draft.network = item.id; this.message = ''; chainPayouts.clearError(); this.render(); };
+        pick.append(button);
+      }
+      const again = el('button', 'cashier-ghost', translateText('Проверить ещё раз')); again.type = 'button';
+      again.onclick = () => { void chainPayouts.refresh(); };
+      if (others.length && this.payoutElsewhere()) {
+        box.append(mark, el('strong', '', translateText('Вывод идёт в другую сеть')), el('p', '', tr`Пополнение пришло из сети ${others.map(item => item.name).join(', ')}, поэтому вывод идёт туда же. Выбери её и укажи адрес своего кошелька в ней.`), pick);
+        return [box];
+      }
+      box.append(mark, el('strong', '', translateText(others.length ? 'Выбранная сеть сейчас недоступна' : 'Сеть сейчас не отвечает')),
+        el('p', '', translateText(others.length ? 'Подожди минуту или выбери другую сеть. Если меняешь сеть, проверь, что адрес получателя работает и в ней.'
+          : 'Вывод идёт в ту сеть, из которой пришло пополнение, а она сейчас не отвечает. Деньги остаются на балансе клуба. Попробуй через минуту.')),
+        ...others.length ? [pick] : [], again);
       return [box];
     }
     box.append(mark, el('strong', '', translateText('Вывод сейчас недоступен')),
@@ -766,9 +803,9 @@ export class CryptoWalletUI {
     networkPick.dataset.payoutPick = 'network';
     const tokenPick = choose('Монета вывода', network.tokens.map(symbol => ({ value: symbol, text: symbol, coin: true })), token, value => { this.draft.token = value as 'USDC' | 'USDT'; });
     tokenPick.dataset.payoutPick = 'token';
-    const typed = () => { if (this.message) { this.message = ''; this.renderMessage(); } chainPayouts.clearError(); };
+    const typed = () => { this.draft.network ||= network.id; if (this.message) { this.message = ''; this.renderMessage(); } chainPayouts.clearError(); };
     const address = el('input', 'cashier-input cashier-input-address');
-    Object.assign(address, { id: 'cashier-payout-address', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, value: this.draft.address, placeholder: '0x…' });
+    Object.assign(address, { id: 'cashier-payout-address', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, value: this.draft.address, placeholder: chainAddressSample(network.id) });
     address.setAttribute('autocapitalize', 'off');
     address.oninput = () => { this.draft.address = address.value; this.ownAddress = true; typed(); this.offerSender(network); };
     const paste = el('button', 'cashier-ghost cashier-mini'); paste.type = 'button'; paste.innerHTML = ICONS.paste; paste.append(el('span', '', translateText('Вставить')));
@@ -798,6 +835,8 @@ export class CryptoWalletUI {
     for (const line of [
       tr`${token} выводится один к одному: сколько долларов спишется с баланса, столько ${token} придёт на адрес.`,
       translateText('Сумма уходит в резерв сразу после заявки. Пока перевод не отправлен, вывод можно отменить, и деньги вернутся на баланс.'),
+      ...this.smallPayoutNetworks().length ? [translateText('На балансе меньше, чем выводит сеть, из которой пришло пополнение, поэтому можно вывести через другую.')]
+        : networks.length < (chainPayouts.snapshot?.networks.length ?? 0) ? [tr`Вывод идёт в сеть, из которой пришло пополнение: ${networks.map(item => item.name).join(', ')}.`] : [],
       network.manualApproval ? translateText('Каждую заявку на вывод проверяет администратор.')
         : translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
     ]) rules.append(el('li', '', line));
@@ -900,7 +939,7 @@ export class CryptoWalletUI {
       text.append(el('strong', '', `${money(payout.units)} ${payout.token} · ${payout.networkName}`), el('span', '', serverText(payout.text, CHAIN_PAYOUT_TEXT[payout.state])),
         el('span', '', tr`на ${shortAddress(payout.address)} · ${this.moment(payout.createdAt)}`));
       if (payout.txHash) {
-        const tx = el('span', 'cashier-tx', tr`Транзакция ${payout.txHash.slice(0, 10)}…${payout.txHash.slice(-6)}`); tx.title = payout.txHash; text.append(tx);
+        const hash = shownHash(payout.network, payout.txHash), tx = el('span', 'cashier-tx', tr`Транзакция ${hash.slice(0, 10)}…${hash.slice(-6)}`); tx.title = hash; text.append(tx);
       }
       side.append(el('strong', '', `${RETURNED.includes(payout.state) ? '' : '−'}${money(payout.units)}`), el('span', 'cashier-pill tone-' + tone, translateText(label)));
       if (payout.cancellable) {
@@ -926,7 +965,7 @@ export class CryptoWalletUI {
     if (!current()) return;
     if (text) {
       input.value = this.draft.address = text.slice(0, 64); this.ownAddress = true; this.message = ''; chainPayouts.clearError();
-      const network = this.payoutNetwork(); if (network) this.offerSender(network);
+      const network = this.payoutNetwork(); if (network) { this.draft.network = network.id; this.offerSender(network); }
     }
     else this.message = translateText('Браузер не дал прочитать буфер обмена. Вставь адрес вручную.');
     this.renderMessage();

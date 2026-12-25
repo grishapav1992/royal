@@ -10,6 +10,7 @@ import { SigningLedger } from '../../server/payout-signer/ledger';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { MODULE_SELECTORS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
+import { ChainRpcError } from '../../server/chain-gateway/rpc';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
 import { CHAIN_ALERT_LEVEL, CHAIN_PAYOUT_SAFE_TEXT, chainAlertText, chainAttention, chainPayoutStopText, chainSafeLines,
@@ -135,14 +136,15 @@ test('the settings accept Safe mode only on an allowed chain id, with EIP-1559, 
     ...['60', 0, -1, 1.5, 2_592_001, null, 1e21, true].map(delay => [payout({ safe: { module: a.module, delay } }),
       'Invalid payout.safe for local: delay must be whole seconds from 1 to 2592000'] as const),
     [(n: Record<string, unknown>) => { n.tokens = [...n.tokens as object[], { symbol: 'USDT', contract: '0x' + 'd'.repeat(40), decimals: 6, blacklist: 'usdt' }]; },
-      'Invalid payout.safe for local: the payout tokens must be exactly one USDC with 6 decimals'],
-    [(n: Record<string, unknown>) => { n.tokens = [{ symbol: 'USDC', contract: a.usdc, decimals: 18, blacklist: 'circle' }]; },
-      'Invalid payout.safe for local: the payout tokens must be exactly one USDC with 6 decimals'],
+      'Invalid payout.safe for local: the module pays one coin: exactly one token of the network may have a blacklist'],
   ] as const) {
     const parsed = parse(edit);
     assert.deepEqual([parsed.payout, parsed.payoutError], [undefined, error]);
   }
   assert.deepEqual(parse(payout({ safe: { module: a.module, delay: 2_592_000 } })).payout?.safe, { module: a.module, delay: 2_592_000 });
+  // A test network may pay another coin, the USDT of an issuer in 18 decimals too.
+  const usdt = parse(n => { n.tokens = [{ symbol: 'USDT', contract: a.usdc, decimals: 18, blacklist: 'blocked' }]; });
+  assert.deepEqual([usdt.payoutError, usdt.payout?.safe?.module], [undefined, a.module]);
   // The module is never the gas payer of sweeps either (it would share that account's nonces).
   const gasPaid = safeGatewayConfig({ ...safeSettingsFile(a), gasPayer: a.module }).networks[0];
   assert.deepEqual([gasPaid.payout, gasPaid.payoutError], [undefined, 'Invalid payout.safe for local: module is another address of the network']);
@@ -518,7 +520,7 @@ test('migration v13 applies on a database of the previous release, keeps its pay
   await f.drive();
   assert.equal((await f.row(id)).state, 'paid');
   // The schema of the previous release: migrations v1 to v12, no sender columns, the nonce index of the treasury.
-  await f.db.exec(`DROP INDEX chain_payouts_sender_nonce; ALTER TABLE chain_payouts DROP COLUMN sender; ALTER TABLE chain_payout_networks DROP COLUMN sender,
+  await f.db.exec(`DROP INDEX chain_payouts_count; ALTER TABLE chain_payouts DROP COLUMN sender; ALTER TABLE chain_payout_networks DROP COLUMN sender,
     DROP COLUMN pause_seq, DROP COLUMN pause_state, DROP COLUMN pause_cause, DROP COLUMN pause_hash, DROP COLUMN pause_nonce, DROP COLUMN pause_at;
     CREATE UNIQUE INDEX chain_payouts_nonce ON chain_payouts(network,treasury,nonce) WHERE nonce IS NOT NULL`);
   await f.db.prepare("DELETE FROM _royal_migrations WHERE id='chain-gateway-payout-sender-v13'").run();
@@ -891,6 +893,32 @@ test('a foreign nonce of the payout key in Safe mode: the network stops and the 
   assert.equal((await f.row(second.id)).state, 'paid', f.logs.join('\n'));
   assert.equal((await f.txs(second.id))[0].sender, f.payer);
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('on Arbitrum the pause of the payout key pays for its L1 data too; without an estimate it goes with the ordinary limit', async t => {
+  for (const [estimate, limit] of [[400_000n, 520_000n], [30_000n, 100_000n], [null, 100_000n]] as const) {
+    const f = await safePayments(undefined, undefined, { usdt: 'arbitrum' }), key = createTreasurySigner(f.spareSecret, f.spare.address);
+    t.after(f.close);
+    await sparePayer(f, { address: f.spare.address, kind: 'turnkey', organizationId: randomUUID(), signTransaction: async fields => key.sign(signingDigest(fields)),
+      probe: async () => ({ organizationName: 'Royal test', userName: 'payouts' }) } as TransactionPayoutSigner);
+    await f.payouts.step(); await f.payouts.step();
+    await paidThenNextDay(f);
+    assert.ok(await f.call(f.spare, f.payData(order('stolen', 7n, 'invented', THIEF))));
+    const second = await f.request(), real = f.payouts.rpc.bind(f.payouts);
+    await f.approve(second.command);
+    f.payouts.rpc = network => ({ ...real(network), primary: { ...real(network).primary, estimateGas: async (from, to, data) => {
+      if (data !== MODULE_SELECTORS.pause) return real(network).primary.estimateGas(from, to, data);
+      assert.deepEqual([from, to], [f.spare.address, f.module]);
+      if (estimate === null) throw new ChainRpcError('eth_estimateGas failed: provider unreachable', 'transport');
+      return estimate;
+    } } });
+    await f.payouts.step(); await f.payouts.step();
+    const stopped = await f.db.prepare('SELECT stopped_reason FROM chain_payout_networks WHERE network=?').get('arbitrum');
+    assert.equal(stopped?.stopped_reason, 'foreign transaction at nonce 1', f.logs.join('\n'));
+    assert.equal(f.node.pool.get(f.spare.address + '|2')?.gasLimit, limit);
+    await f.drive(3);
+    assert.equal(await f.view(MODULE_SELECTORS.paused), 1n);
+  }
 });
 
 test('a foreign transaction that took the nonce of a payout in flight: the payout goes to the owner, the network stops and the key pauses the module', async t => {

@@ -11,6 +11,8 @@ import { loadGasSigner, loadSafeSenderKey, loadTreasurySigner, treasuryKeyFileAd
 import { loadSigningServerSigner } from '../chain-gateway/signing-server';
 import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
+import { TronClient } from '../chain-gateway/tron-rpc';
+import { isTron } from '../chain-gateway/family';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
 import { ChainCasino } from '../chain-gateway/casino';
@@ -19,14 +21,14 @@ import { loadTelegramToken, TelegramMessenger, type OwnerMessenger } from '../ch
 import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
 import { OfficialSanctions, SanctionsScreen } from '../chain-gateway/sanctions';
 
-export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
+export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env, database?: PostgresDatabase) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
   const requestSecret = validateServiceSecret(secret('PAYMENTS_REQUEST_SECRET')), eventSecret = validateServiceSecret(secret('PAYMENTS_EVENT_SECRET'));
   const chainConfig = paymentGatewayConfig(env);
   const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';
   const url = new URL(destination);
   if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || url.pathname !== '/internal/payments/events') throw new Error('Invalid game payment-event URL');
-  const db = new PostgresDatabase('royal_payments', { existingSchema: true });
+  const db = database ?? new PostgresDatabase('royal_payments', { existingSchema: true });
   const ready = db.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, destination, eventSecret, ready);
   const store = new CryptoStore(db, outbox.ready, undefined, change => outbox.record(change),
@@ -42,8 +44,11 @@ export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
 }
 
 const sweepClients = (chain: ChainDepositStore) => (network: ChainNetwork) => {
-  const source = (role: 'primary' | 'secondary') => chain.providers?.place(network, role) ?? (role === 'primary' ? network.primaryRpc : network.secondaryRpc);
-  return { primary: new JsonRpcSweepClient(source('primary')), secondary: new JsonRpcSweepClient(source('secondary')) };
+  const client = (role: 'primary' | 'secondary') => {
+    const source = chain.providers?.place(network, role) ?? (role === 'primary' ? network.primaryRpc : network.secondaryRpc);
+    return isTron(network) ? new TronClient(source) : new JsonRpcSweepClient(source);
+  };
+  return { primary: client('primary'), secondary: client('secondary') };
 };
 
 /**
@@ -91,7 +96,7 @@ export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.Process
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
   load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null,
-  turnkey: (path: string, settings: ChainTurnkeySettings) => PayoutSigner = loadTurnkeyPayoutSigner, official?: OfficialSanctions,
+  turnkey: (path: string, settings: ChainTurnkeySettings, options: { ceilings: ReadonlyMap<number, bigint> }) => PayoutSigner = loadTurnkeyPayoutSigner, official?: OfficialSanctions,
   server: typeof loadSigningServerSigner = loadSigningServerSigner): ChainPayouts {
   // Environment values show in docker inspect; keys come from files only.
   if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
@@ -120,7 +125,7 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   if (config.enabled && turnkeyFile && !config.turnkey) throw new Error('TURNKEY_API_KEY_FILE needs the turnkey settings in CHAIN_GATEWAY_CONFIG_FILE');
   const ceilings = new Map(config.networks.filter(n => n.payout?.enabled).map(n => [n.chainId, n.payout!.maxFeeWei]));
   const own = config.signingServer ? server(secretFile!, config.signingServer, { ceilings }) : null;
-  const signer = active === 'server' ? own : active === 'turnkey' ? turnkey(turnkeyFile!, config.turnkey!) : file ? load(file, address(file)) : null;
+  const signer = active === 'server' ? own : active === 'turnkey' ? turnkey(turnkeyFile!, config.turnkey!, { ceilings }) : file ? load(file, address(file)) : null;
   // The scorer the deposit check already uses (createRiskScorer), or one of its own when called alone.
   const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
   const list = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined), sanctions = official ? new SanctionsScreen(list, official) : list;

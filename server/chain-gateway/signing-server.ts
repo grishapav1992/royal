@@ -6,7 +6,8 @@ import { CLOCK_STATUS, DAILY_STATUS, IDENTITY_PATH, loadSigningSecret, MAX_SIGNE
 import { signatureMatches, SignerFault, SignerUnavailable, type PayoutSignature, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
 import { signingDigest, unsignedTransaction, type SweepTxFields } from './transaction';
-import { probeModuleTransaction, probePauseTransaction, probeTransaction } from './turnkey';
+import { isTronChain } from './tron';
+import { probeModuleTransaction, probePauseTransaction, probeTransaction, probeTronTransactions } from './turnkey';
 import type { ChainSignerDaily } from '../../src/shared/chainGatewayAdmin';
 
 // The payment service's side of the own signing server (server/payout-signer), the reserve for when Turnkey fails. What the server returns is
@@ -100,12 +101,12 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
   const signTransaction = async (fields: SweepTxFields): Promise<PayoutSignature> => {
     let unsigned: string, digest: Uint8Array;
     try {
-      if (fields.type !== 2) throw new Error('type');
+      if (fields.type !== 2 && fields.type !== 41) throw new Error('type');
       const copy = { ...fields };
       unsigned = '0x' + Buffer.from(unsignedTransaction(copy)).toString('hex'); digest = signingDigest(copy);
     } catch { throw refuse('request'); }
     try {
-      const chainId = Number(fields.chainId), answer = await post(SIGN_PATH, { unsigned }, chainId), s = isObject(answer) ? answer.signature : undefined;
+      const chainId = Number(fields.chainId), answer = await post(SIGN_PATH, fields.type === 41 ? { chainId, unsigned } : { unsigned }, chainId), s = isObject(answer) ? answer.signature : undefined;
       if (!isObject(s) || (s.yParity !== 0 && s.yParity !== 1) || ![s.r, s.s].every(v => typeof v === 'string' && /^0x[0-9a-f]{1,64}$/.test(v))) throw refuse('answer');
       const signature: PayoutSignature = { yParity: s.yParity as 0 | 1, r: BigInt(s.r as string), s: BigInt(s.s as string) };
       if (!signatureMatches(digest, signature, address)) throw refuse('mismatch');
@@ -126,11 +127,14 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
       // A server without an allowance is an older build: it would sign without end.
       if (!note(chainId, chain.daily)) throw refuse('answer');
     } catch (error) { throw fixed(error); }
-    for (const module of modules) {
-      await signTransaction(probeModuleTransaction(chainId, module));
-      await signTransaction(probePauseTransaction(chainId, module));
+    if (isTronChain(chainId)) for (const vault of modules) for (const fields of Object.values(probeTronTransactions(chainId, address, vault, ceilings?.get(chainId)))) await signTransaction(fields);
+    else {
+      for (const module of modules) {
+        await signTransaction(probeModuleTransaction(chainId, module));
+        await signTransaction(probePauseTransaction(chainId, module));
+      }
+      await signTransaction(probeTransaction(chainId, address));
     }
-    await signTransaction(probeTransaction(chainId, address));
     return { organizationName: null, userName: null };
   };
 

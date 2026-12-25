@@ -1,0 +1,38 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/admin/routes.ts": "c09771282513a4e2fafed8f5f7c4cadd2dfc26ff1d73a81a873e8a229e913cde"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472",
+    "src/i18n/en.ts": "9522be78a1e05a6cb194bb1d9eed67e7f42434bb9e43f1bbeb9d796cb6c89b44",
+    "src/i18n/progressionEn.ts": "8351282d730976f8398f29d4cf01a7ef89dce2492e52735baf3522e4d585d1d7",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

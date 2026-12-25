@@ -61,20 +61,22 @@ test('direct top-ups are rejected; saved receipts replay without minting and San
     const alice = players[0].account.id, bob = players[1].account.id;
     const { installFinanceAdmin } = await import('../server/admin/routes');
     installFinanceAdmin(app, accounts, { FINANCE_ADMIN_ACCOUNT_IDS: alice });
-    for (const source of ['nile', 'mainnet']) {
+    await accounts.confirmAdmin((await accounts.session(players[0].token))!.hash);
+    // The Nile programs are gone altogether; direct USDT is an archive.
+    for (const [source, status] of [['nile', 400], ['mainnet', 410]] as const) {
       const response = await fetch(base + '/api/admin/actions', { method: 'POST',
         headers: { ...headers(0), Origin: base, 'x-royal-admin-account': alice },
         body: JSON.stringify({ id: randomUUID(), source, action: 'adjust', playerId: alice,
-          deltaUnits: '1000000', reason: 'Retired payment method check', password: 'Methods-fixture-42!' }) });
-      assert.equal(response.status, 410, 'An archived source cannot create an administrative credit');
+          deltaUnits: '1000000', reason: 'Retired payment method check' }) });
+      assert.equal(response.status, status, 'An archived source cannot create an administrative credit');
     }
-    const pending = { id: randomUUID(), actorId: alice, playerId: alice, source: 'nile', action: 'adjust',
+    const pending = { id: randomUUID(), actorId: alice, playerId: alice, source: 'mainnet', action: 'adjust',
       reason: 'Historical pending correction', deltaUnits: '1000000' };
     await assert.rejects(accounts.financeAdmin.command(pending, async () => { throw new Error('Historical lost acknowledgement'); }));
     const replay = (deltaUnits: string) => fetch(base + '/api/admin/actions', { method: 'POST',
       headers: { ...headers(0), Origin: base, 'x-royal-admin-account': alice },
       body: JSON.stringify({ id: pending.id, source: pending.source, action: pending.action, playerId: alice,
-        deltaUnits, reason: pending.reason, password: 'Methods-fixture-42!' }) });
+        deltaUnits, reason: pending.reason }) });
     assert.equal((await replay(pending.deltaUnits)).status, 503, 'A saved command can still query its unavailable historical service');
     assert.equal((await replay('2000000')).status, 409, 'A saved command cannot authorize a changed correction');
     assert.equal((await fetch(base + '/api/demo-wallet/operations', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -102,20 +104,21 @@ test('direct top-ups are rejected; saved receipts replay without minting and San
     const cancelled = randomUUID(); await skins.skinPurchase(alice, cancelled, 'reserve');
     await skins.skinPurchase(alice, cancelled, 'refund'); await skins.skinPurchase(alice, cancelled, 'refund');
     assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000);
-    const ledger = Reflect.get(accounts.pvp, 'ledger'); assert(ledger);
+    // Ten dollars from each side of every duel game; the club keeps a dollar.
+    const ledger = Reflect.get(accounts.pvp, 'ledger'), games = Object.keys(PVP_GAMES).length; assert(ledger);
     for (const gameId of Object.keys(PVP_GAMES)) {
       const match = { matchId: randomUUID(), gameId, stakeUnits: '10000000' };
       await ledger.pvpHold(alice, match); await ledger.pvpHold(bob, match);
       const finish = { matchId: match.matchId, winnerId: alice, reason: 'win' };
       await ledger.pvpFinish(alice, finish); await ledger.pvpFinish(alice, finish);
     }
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1054);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 940);
+    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000 + 9 * games);
+    assert.equal((await accounts.wallet.snapshot(bob)).balance, 1000 - 10 * games);
     const combat = { id: randomUUID(), accounts: [alice, bob], stakeUnits: '10000000' };
     await accounts.combat.fund(alice, combat); await accounts.combat.settle(alice, { ...combat, winner: alice });
     await accounts.combat.settle(alice, { ...combat, winner: alice });
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1063);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 930);
+    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1009 + 9 * games);
+    assert.equal((await accounts.wallet.snapshot(bob)).balance, 990 - 10 * games);
     assert.deepEqual(await accounts.paymentCredits.snapshot(alice), { balanceUnits: '0', reservedUnits: '0' });
     const creditCount = Number((await db.prepare("SELECT count(*) AS n FROM demo_ledger WHERE source='nowpayments-sandbox'").get())!.n);
     assert.equal(creditCount, 2);

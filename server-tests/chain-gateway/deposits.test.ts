@@ -254,6 +254,13 @@ test('a transfer from an address of the casino to a deposit address is never cre
   const causes = status.alerts.filter(a => a.code === 'review').map(a => a.params?.cause);
   assert.deepEqual(causes, ['casino', 'casino', 'casino']);
   assert.match(chainAlertText(status.alerts.find(a => a.code === 'review')!, 'Base Sepolia', u => (Number(u) / 1e6).toFixed(2)).advice, /с адреса казино/);
+  // On TRON the network names its vault itself, also while sweeps and payouts are off.
+  const VAULT = '0x7ea5000000000000000000000000000000000008', g = await fixture({ networks: [network({ treasury: VAULT })] });
+  await g.store.poll();
+  await g.store.requestSearch(g.player, 'base-sepolia');
+  g.chain.send(USDC, g.address(g.player), 5_000_000n, 990n, VAULT);
+  await g.store.poll();
+  assert.deepEqual((await g.db.prepare('SELECT state FROM chain_deposits').all()).map(r => r.state), ['review']);
 });
 
 test('small transfers are pooled and join the next credit, dust is ignored, euro goes to review, 18 decimals convert', async () => {

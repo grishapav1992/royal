@@ -1,17 +1,19 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchSettings, TEST_ACCOUNTS } from '../../scripts/crypto-gateway/mainnet-launch';
+import { launchSettings, rawLimits, TEST_ACCOUNTS } from '../../scripts/crypto-gateway/mainnet-launch';
 import { limitChanges, operate, OPERATION_GAS, operationArguments, when, type OperationName } from '../../scripts/crypto-gateway/safe-operation';
 import { batchChecksum } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, CANCEL, pad, PAUSE, safeExecWith, scheduleCall, selector, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, safeTransactionHash, SAFE_VIEWS } from '../../scripts/crypto-gateway/safe-contracts';
+import { sweepCalldata, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { RpcError, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
-import { MODULE_SELECTORS, safePayCall } from '../../server/chain-gateway/safe';
-import { DESTINATION, send, USD, type TestKey } from './safe-fixture';
+import { BASE_USDC } from '../../server/chain-gateway/config';
+import { MODULE_SELECTORS, readRawSafeLimits, safePayCall } from '../../server/chain-gateway/safe';
+import { DESTINATION, LEGACY_MODULE, send, USD, type TestKey } from './safe-fixture';
 import { filled, fixture, keyOf, signHash, START, type File } from './launch-fixture';
 import { A, DEPLOYER, toBytes } from './evm-node';
 
@@ -76,11 +78,40 @@ async function launched(t: TestContext, o: { rehearsal?: boolean; trial?: boolea
 const limitsOf = (change: Partial<Record<'maximum' | 'playerDay' | 'casinoDay', bigint>> = {}): Limits =>
   [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 100n * USD, 1n, 2000n, 2000n, 2500n];
 
+test('bnb: new limits in a coin of 18 digits are asked, read back and applied as typed, and the fees are named in BNB', async t => {
+  const f = await fixture(t, { usdt: 'bnb' }), { keys, node, plan, service } = f, lines: string[] = [], raw = 10n ** 18n;
+  await f.run(plan.code);
+  service.signatures = [signHash(keys.phone, service.asked[0])];
+  assert.equal(await f.run(plan.code), 'done');
+  const does = async (name: OperationName, args: string[] = []) => {
+    service.signatures = [];
+    const op = (key?: TestKey) => operate(f.settings(), name, args, { rpc: f.rpc, directory: f.directory, log: line => { lines.push(line); },
+      service: async hash => { service.asked.push(hash); return service.signatures; }, ...(key ? { signer: () => key } : {}) });
+    lines.length = 0;
+    assert.equal(await op(), 'sign', lines.join('\n'));
+    service.signatures = [signHash(keys.phone, service.asked.at(-1)!)];
+    const asked = lines.join('\n');
+    assert.equal(await op(keys.deployer), 'done', lines.join('\n'));
+    return asked;
+  };
+  const held = async (data: string) => readRawSafeLimits((await node.simulate(DEPLOYER, plan.at.module, data)).value);
+  const asked = await does('limits', ['casinoDay=3000', 'maximum=12.5', 'reserve=0.000001']);
+  for (const line of ['все игроки за 24 часа: было 2 000 USDT, станет 3 000 USDT', 'наибольший вывод: было 2 000 USDT, станет 12,5 USDT', 'всегда остаётся в Safe: было 100 USDT, станет 0,000001 USDT', ' BNB, нужно до 0,']) {
+    assert.ok(asked.includes(line), line + '\n' + asked);
+  }
+  assert.doesNotMatch(asked, /USDC|ETH/);
+  const next = await held(selector('pending()'));
+  assert.deepEqual([next.casinoDay, next.maximum, next.reserve, (await held(MODULE_SELECTORS.limits)).casinoDay], [3000n * raw, 125n * raw / 10n, raw / 1_000_000n, 2000n * raw]);
+  await node.mine([], node.times.get(node.head)! + DAY);
+  await does('apply');
+  assert.deepEqual(await held(MODULE_SELECTORS.limits), next);
+});
+
 test('pause, resume and apply: the phone only signs, the one-time key sends, and the payouts stop and go on as said', async t => {
   const f = await launched(t), { module, safe } = f.plan.at, before = f.sent();
   assert.equal(await f.pays(), true);
   assert.equal(await f.op('status'), 'status');
-  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe/);
+  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Собирает пополнения: 0x\w+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe/);
   assert.doesNotMatch(f.said(), /ВНИМАНИЕ|Запланировано/);
   // Asked for: a file and the steps for the phone, nothing sent, even with the key at hand.
   assert.equal(await f.op('pause', [], f.keys.deployer), 'sign');
@@ -132,7 +163,7 @@ test('limits: what changes is said number by number, a bigger common limit asks 
   const f = await launched(t);
   assert.equal(await f.op('limits', ['casinoDay=3000', 'playerPercent=22.5']), 'sign');
   assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 100n * USD, 1n, 2000n, 2250n, 2500n]), 1n));
-  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа уйдёт не больше 3 000 USDC.',
+  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 3 000 USDC.',
     'поставь на сервере в файле сетей payout.casinoDailyUnits "3000000000"']) assert.ok(f.said().includes(line), line + '\n' + f.said());
   assert.equal(f.lines.filter(l => l.includes(': было ')).length, 2);
   assert.equal(await f.op('limits', ['maximum=1500']), 'sign');
@@ -218,7 +249,7 @@ test('another payout key: the old one stops at once, the new one pays, and an ad
   const no = (address: string, error: RegExp) => assert.rejects(f.op('payer', [address]), error, address);
   await no(next.address.toLowerCase(), /с большими и маленькими буквами/);
   await no(at(next).slice(0, -1), /нужен целиком/);
-  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [plan.usdc, 'контракт USDC'],
+  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [BASE_USDC, 'контракт USDC'],
     [keys.deployer.address, 'разовый ключ'], [keys.gas.address, 'ключ оплаты сбора'], [keys.phone.address, 'владелец Safe'], [TEST_ACCOUNTS[4], 'ключ из тестовой сети']]) {
     await no(checksumAddress(address), new RegExp(`это ${role}: ключом выводов он быть не может`));
   }
@@ -242,6 +273,41 @@ test('another payout key: the old one stops at once, the new one pays, and an ad
   await f.does('pause');
   await f.does('payer', [at(keys.reserve)]);
   assert.match(f.said(), /Модуль остаётся на паузе\. Снять её: команда resume/);
+});
+
+test('another key of the sweeps: the factory obeys it at once and the old one no more, and a pause does not wait for a silent factory', async t => {
+  const f = await launched(t), { keys, plan, node } = f, next = keyOf(), asked = f.service.asked.length;
+  const no = (address: string, error: RegExp) => assert.rejects(f.op('sweeper', [address]), error, address);
+  await no(next.address.toLowerCase(), /Адрес нового ключа оплаты сбора: нужен целиком, с большими и маленькими буквами/);
+  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.factory, 'фабрика адресов'], [keys.deployer.address, 'разовый ключ'],
+    [keys.payer.address, 'ключ выводов'], [keys.reserve.address, 'запасной ключ выводов'], [keys.phone.address, 'владелец Safe'], [TEST_ACCOUNTS[4], 'ключ из тестовой сети']]) {
+    await no(checksumAddress(address), new RegExp(`это ${role}: ключом оплаты сбора он быть не может`));
+  }
+  assert.equal(await f.op('sweeper', [at(keys.gas)]), 'nothing');
+  assert.equal(f.service.asked.length, asked, 'the services were not even asked');
+  const sweeps = async (key: TestKey) => { try { return (await node.simulate(key.address, plan.at.factory, sweepCalldata(['0x' + '1'.repeat(64)], BASE_USDC))).ok; } catch { return false; } };
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [true, false]);
+  assert.equal(await f.op('sweeper', [at(next)]), 'sign');
+  assert.match(f.said(), /ETH на новом ключе: 0\. Без ETH он ничего не соберёт/);
+  assert.match(f.said(), new RegExp(`сверь: получатель ${checksumAddress(plan.at.factory)}, действие setSweeper, адрес ${at(next)}`));
+  await f.does('sweeper', [at(next)]);
+  assert.match(f.said(), /Смени его и в остальных: этой же командой[^]*новый адрес в gasPayer и новый файл ключа/);
+  assert.equal(BigInt(await f.view(SWEEPER_SELECTOR, plan.at.factory)), BigInt(next.address));
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [false, true]);
+  assert.equal(await f.pays(), true, 'the payouts go on');
+  // The same settings file still finds the contracts, and the new key may not become the payout key.
+  assert.equal(await f.op('status'), 'status');
+  assert.match(f.said(), new RegExp(`Собирает пополнения: ${at(next)}, его сменили после развёртывания`));
+  await assert.rejects(f.run(), new RegExp(`Собирать пополнения может ${at(next)}, а в файле настроек gasPayer ${at(keys.gas)}[^]*поставь новый gasPayer в нём`));
+  await assert.rejects(f.op('payer', [at(next)]), /это ключ оплаты сбора: ключом выводов он быть не может/);
+  f.fault.answer = (_role, method, params) => method === 'eth_call' && (params[0] as { data?: string }).data === SWEEPER_SELECTOR ? '0x' : undefined;
+  await assert.rejects(f.op('sweeper', [at(keys.gas)]), /Фабрика адресов 0x.+ не читается\. Ничего не сделано/);
+  assert.equal(await f.op('pause'), 'sign');
+  assert.match(f.said(), /Собирает пополнения: фабрика адресов не читается/);
+  f.fault.answer = null;
+  await f.does('sweeper', [at(keys.gas)]);
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [true, false], 'and back');
+  assert.equal(await f.run(), 'done', 'the launch knows its factory again');
 });
 
 test('nothing is signed or sent when something does not fit: another file, key or network, no ETH, an operation the module would refuse', async t => {
@@ -441,11 +507,36 @@ test('the rehearsal does the same on the test network with its own file, and its
   assert.equal(await f.op('payer', [checksumAddress(TEST_ACCOUNTS[4])]), 'sign');
 });
 
+test('a rehearsal Safe with the module of the previous version is still found by the same file, and nothing is deployed over it', async t => {
+  const f = await launched(t, { rehearsal: true }), { node, plan } = f, { safe } = plan.at, s = f.settings();
+  // The Safe of the owner's test network: version 2 with the numbers of the same file, and no code at the address of the newer build.
+  const code = LEGACY_MODULE.bytecode + [word(safe), word(s.network.token.contract), word(s.payer), word(BigInt(s.delay)), ...rawLimits(s.limits, s.network).map(v => word(v))].join('');
+  const legacy = await node.deploy(code), own = (data: string) => node.mine([{ to: safe, from: safe, data }]);
+  await own(selector('enableModule(address)') + pad(legacy));
+  await own(selector('disableModule(address,address)') + pad(legacy) + pad(plan.at.module));
+  await node.evm.stateManager.putCode(A(plan.at.module), new Uint8Array());
+  await node.mine(); node.finalize();
+  const sent = f.sent();
+  rmSync(join(f.directory, 'rehearsal-networks.json'));
+  assert.equal(await f.run(plan.code), 'done');
+  assert.equal(f.sent(), sent);
+  assert.equal(JSON.parse(readFileSync(join(f.directory, 'rehearsal-networks.json'), 'utf8')).networks[0].payout.safe.module, checksumAddress(legacy));
+  assert.equal(await f.op('status'), 'status');
+  assert.ok(f.said().includes(checksumAddress(legacy)), f.said());
+  await f.does('pause');
+  assert.equal(BigInt(await f.view(selector('paused()'), legacy)), 1n);
+});
+
+test('an edited rehearsal file does not take the module of the old numbers for its own', async t => {
+  const f = await launched(t, { rehearsal: true }), edited = f.settings(file => { file.module.reserve = '250'; });
+  await assert.rejects(f.op('status', [], undefined, edited), /нет Safe .* с модулем/);
+});
+
 test('the limits as typed: names of the settings file, one number each, nothing else', () => {
   assert.deepEqual(limitChanges(['minimum=1.5', 'casinoDay=3000', 'reserve=0,25', 'withdrawals=2', 'singlePercent=12.5', 'casinoPercent=100']),
     { minimum: 1_500_000n, casinoDay: 3000n * USD, reserve: 250_000n, withdrawals: 2, singleBps: 1250, casinoBps: 10_000 });
   for (const [args, error] of [[['casinoday=1'], /«casinoday=1» не понят/], [['casinoDay'], /не понят/], [['casinoDay', '3000'], /не понят/], [['delayHours=1'], /не понят/], [['toString=1'], /не понят/],
-    [['casinoDay='], /casinoDay \(все игроки за 24 часа\): нужно число/], [['casinoDay=3 000'], /нужно число/], [['casinoDay=-1'], /нужно число/], [['casinoDay=1e9'], /нужно число/], [['singlePercent=0.123'], /нужно число/],
+    [['casinoDay='], /Лимит casinoDay: нужно число/], [['casinoDay=3 000'], /нужно число/], [['casinoDay=-1'], /нужно число/], [['casinoDay=1e9'], /нужно число/], [['singlePercent=0.123'], /нужно число/],
     [['maximum=1,500'], /«1,500» можно прочитать двояко\. Тысячи пиши слитно/], [['reserve=2.000'], /двояко/], [['casinoDay=1,500,000'], /двояко/],
     [['withdrawals=0'], /целое число от 1 до 100/], [['withdrawals=101'], /целое число от 1 до 100/], [['withdrawals=1.5'], /целое число/], [['maximum=1', 'maximum=2'], /назван дважды/]] as const) {
     assert.throws(() => limitChanges([...args]), (e: unknown) => e instanceof UsageError && error.test((e as Error).message) || assert.fail(args.join() + ': ' + String(e)));
@@ -466,7 +557,7 @@ test('the command: its arguments, and no settings file inside a checkout', () =>
   assert.deepEqual([ok.operation, ok.args, ok.rehearsal, ok.path.endsWith('/a.json'), ok.key!.endsWith('/k')], ['limits', ['casinoDay=1', 'maximum=1'], true, true, true]);
   assert.deepEqual([operationArguments(['a.json', 'resume']).args, operationArguments(['a.json', 'status']).key], [[], undefined]);
   for (const args of [[], ['a.json'], ['a.json', 'stop'], ['a.json', 'pause', 'now'], ['a.json', 'status', 'x'], ['a.json', 'apply', 'x'], ['a.json', 'cancel', 'x'], ['a.json', 'limits'], ['a.json', 'payer'],
-    ['a.json', 'payer', 'x', 'y'], ['a.json', 'pause', '--key'], ['a.json', 'pause', '--key', '--rehearsal'], ['a.json', 'pause', '--send', 'x'], ['a.json', 'resume', '--force'], ['a.json', 'limits', 'casinoDay=1', '--force'], ['a.json', 'pause', '--key', 'a', '--key', 'b'],
+    ['a.json', 'payer', 'x', 'y'], ['a.json', 'sweeper'], ['a.json', 'pause', '--key'], ['a.json', 'pause', '--key', '--rehearsal'], ['a.json', 'pause', '--send', 'x'], ['a.json', 'resume', '--force'], ['a.json', 'limits', 'casinoDay=1', '--force'], ['a.json', 'pause', '--key', 'a', '--key', 'b'],
     ['a.json', 'pause', '--rehearsal', '--rehearsal'], ['--rehearsal', 'pause']]) {
     assert.throws(() => operationArguments(args), (e: unknown) => e instanceof UsageError && /^Запуск: safe-operation\.ts/.test((e as Error).message), args.join(' '));
   }

@@ -689,6 +689,105 @@ for (const width of [1440, 390]) test(`the withdrawal form at ${width}px offers 
   await page.locator('#cashier-payout-amount').fill('25'); await expect(address).toHaveValue('');
 });
 
+for (const width of [1440, 390]) test(`seven networks at ${width}px: the form offers the one the money came by and says so, the deposit tab shows them all`, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 844 });
+  const names = { base: 'Base', ethereum: 'Ethereum', optimism: 'Optimism', bnb: 'BNB Chain', polygon: 'Polygon', arbitrum: 'Arbitrum', avalanche: 'Avalanche' };
+  const side = await payoutSide(page), coin = (id: string) => id === 'base' ? 'USDC' : 'USDT';
+  const list = (home: string) => Object.entries(names).sort(([a], [b]) => Number(b === home) - Number(a === home))
+    .map(([id, name]) => ({ ...payoutNetworks[0], id, name, tokens: [coin(id)], ...(home && id !== home ? { offered: false } : {}) }));
+  side.networks = list('polygon') as any;
+  const snapshot = chainSnapshot({ searches: [], deposits: [] });
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { ...snapshot,
+    networks: Object.entries(names).map(([id, name]) => ({ ...snapshot.networks[0], id, name, tokens: [{ symbol: coin(id), contract: '0x' + 'ab'.repeat(20) }] })) } }));
+  await login(page);
+  await expect(page.locator('#cashier-address [data-network]')).toHaveText(Object.values(names));
+  // Said before the player sends: the withdrawal asks for an address on the same network.
+  await expect(page.locator('#cashier-address')).toContainText('Вывод обычно идёт в ту же сеть, из которой пришло пополнение: понадобится адрес своего кошелька в ней.');
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`seven-deposit-${width}.png`) });
+  await openWithdraw(page);
+  const pick = page.locator('[data-payout-pick=network] button'), body = page.locator('#cashier-withdraw-body');
+  await expect(pick).toHaveCount(0);
+  await expect(body).toContainText('Вывод идёт в сеть, из которой пришло пополнение: Polygon.');
+  await expect(body).toContainText('Адрес должен быть в сети Polygon.');
+  await expect(body.locator('[data-payout-pick=token] button')).toHaveText(['₮USDT']);
+  await english(page); await openWithdraw(page);
+  await expect(body).toContainText('The withdrawal goes out on the network your deposit came by: Polygon.');
+  // Every network is open: no such line, and all of them can be chosen.
+  side.networks = list('') as any;
+  await english(page); await openWithdraw(page);
+  await expect(pick).toHaveText(Object.values(names)); await expect(body).not.toContainText('your deposit came by');
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`seven-withdraw-${width}.png`) });
+});
+
+test('a balance under the minimum of the deposit network opens the networks that pay it; a deposit by another network says where the withdrawal goes', async ({ page }) => {
+  const side = await payoutSide(page), made = (id: string, name: string, minimum: number, offered = true) => ({ ...payoutNetworks[0], id, name, tokens: ['USDT'],
+    minUnits: String(minimum * 1_000_000), ...(offered ? {} : { offered: false }) });
+  const pick = page.locator('[data-payout-pick=network] button'), body = page.locator('#cashier-withdraw-body'), tab = page.locator('.cashier-nav [data-tab="withdraw"]');
+  side.balance = 20_000_000n;
+  side.networks = [made('ethereum', 'Ethereum', 50), made('polygon', 'Polygon', 5, false), made('bnb', 'BNB Chain', 30, false)] as any;
+  await login(page); await openWithdraw(page);
+  // Polygon pays 20 dollars, Ethereum and BNB Chain do not.
+  await expect(pick).toHaveText(['Polygon', 'Ethereum']); await expect(body).toContainText('Адрес должен быть в сети Polygon.');
+  await expect(body).toContainText('На балансе меньше, чем выводит сеть, из которой пришло пополнение, поэтому можно вывести через другую.');
+  await expect(body).not.toContainText('Вывод идёт в сеть, из которой пришло пополнение');
+  await english(page); await openWithdraw(page);
+  await expect(body).toContainText('Your balance is less than the network your deposit came by pays out, so you can withdraw on another one.');
+  // Enough for the network of the deposit: only that one again.
+  side.balance = 50_000_000n;
+  await english(page); await openWithdraw(page);
+  await expect(pick).toHaveCount(0); await expect(body).toContainText('The withdrawal goes out on the network your deposit came by: Ethereum.');
+  // An amount was typed while every network was open, then a deposit came by another one: waiting would not help, and it is not said.
+  side.networks = [made('polygon', 'Polygon', 5), made('ethereum', 'Ethereum', 5)] as any;
+  await english(page); await openWithdraw(page);
+  await page.locator('#cashier-payout-amount').fill('25');
+  side.networks = [made('ethereum', 'Ethereum', 5), made('polygon', 'Polygon', 5, false)] as any;
+  await expect(body).toContainText('Your deposit came by Ethereum, so the withdrawal goes out there too. Choose it and enter the address of your own wallet on it.', { timeout: 25000 });
+  await expect(body).not.toContainText('Wait a minute'); await expect(body).not.toContainText(/[А-Яа-яЁё]/);
+  await pick.click();
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('25'); await expect(body).toContainText('Ethereum');
+  await expect(tab).toBeVisible(); expect(side.posts).toEqual([]);
+});
+
+for (const width of [1440, 390]) test(`a network that is gone at ${width}px: what was typed for it never moves to another one by itself`, async ({ page }, info) => {
+  // The list is read again every 15 seconds, and the test waits for it twice.
+  test.setTimeout(90000);
+  await page.setViewportSize({ width, height: 844 });
+  const side = await payoutSide(page), made = (id: string, name: string) => ({ ...payoutNetworks[0], id, name, tokens: ['USDT'] });
+  const polygon = made('polygon', 'Polygon'), bnb = made('bnb', 'BNB Chain');
+  const pick = page.locator('[data-payout-pick=network] button'), body = page.locator('#cashier-withdraw-body');
+  // The network of the deposits is silent and the others are not for this money: said plainly, in both languages.
+  side.networks = [{ ...bnb, offered: false }] as any;
+  const tab = page.locator('.cashier-nav [data-tab="withdraw"]');
+  await login(page); await tab.click();
+  await expect(body).toContainText('Сеть сейчас не отвечает'); await expect(pick).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath(`network-silent-${width}.png`) });
+  side.networks = [polygon, bnb] as any;
+  await body.getByRole('button', { name: 'Проверить ещё раз' }).click();
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25');
+  // The first network stops answering while the form is open: the list of the next refresh has only the other one.
+  side.networks = [bnb] as any;
+  await expect(body).toContainText('Выбранная сеть сейчас недоступна', { timeout: 25000 });
+  await expect(page.locator('#cashier-payout-address')).toHaveCount(0); await expect(page.locator('#cashier-next')).toBeHidden();
+  await expect(pick).toHaveText(['BNB Chain']); expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`network-gone-${width}.png`) });
+  // It answers again: the form is as it was.
+  side.networks = [polygon, bnb] as any;
+  await body.getByRole('button', { name: 'Проверить ещё раз' }).click();
+  await expect(page.locator('#cashier-payout-address')).toHaveValue(PAYOUT_ADDRESS); await expect(page.locator('#cashier-payout-amount')).toHaveValue('25');
+  await expect(body).toContainText('Адрес должен быть в сети Polygon.');
+  // Only the player moves the request to another network.
+  side.networks = [bnb] as any;
+  await expect(pick).toHaveText(['BNB Chain'], { timeout: 25000 });
+  await pick.click();
+  await expect(body).toContainText('Адрес должен быть в сети BNB Chain.');
+  side.networks = [{ ...bnb, offered: false }] as any;
+  await english(page); await tab.click();
+  await expect(body).toContainText('Withdrawals go out by the network your top-up came by, and it is not answering right now.');
+  expect(side.posts).toEqual([]);
+});
+
 async function english(page: Page) {
   await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
   await page.goto('/?lang=en');
@@ -1183,4 +1282,44 @@ for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page
   await expect(dialog).toContainText('This is your money from the cashier.');
   await expect(dialog.locator('#wallet-history li > span')).toHaveText(['Withdrawal returned', 'Cashier withdrawal', 'Cashier top-up']);
   await expect(dialog).not.toContainText(/[А-Яа-яЁё]/);
+});
+
+const TRON_OWN = 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8', TRON_USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', TRON_PAYOUT = 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9';
+test('TRON: the T address with its QR and copy button, a withdrawal to a T address, and a clear refusal of an address of another network', async ({ page, context }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const side = await payoutSide(page), state = { searches: [] as any[], deposits: [] as any[] };
+  side.networks.push({ id: 'tron', name: 'TRON', tokens: ['USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000' });
+  const snapshot = chainSnapshot(state);
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { ...snapshot, networks: [...snapshot.networks,
+    { id: 'tron', name: 'TRON', paused: false, lookbackMinutes: 60, address: TRON_OWN, tokens: [{ symbol: 'USDT', contract: TRON_USDT }] }] } }));
+  await login(page);
+  const panel = page.locator('#cashier-address');
+  await panel.getByRole('button', { name: 'TRON', exact: true }).click();
+  await expect(page.locator('#cashier-address-text')).toHaveText(TRON_OWN);
+  await expect(panel).toContainText('ТВОЙ АДРЕС В СЕТИ TRON'); await expect(panel).toContainText('контракт TR7NHq…Lj6t');
+  await expect(panel.locator('.cashier-qr img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  await panel.getByRole('button', { name: 'Копировать адрес' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(TRON_OWN);
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('tron-deposit-390.png') });
+
+  await openWithdraw(page);
+  const form = page.locator('#cashier-withdraw-body'), address = page.locator('#cashier-payout-address'), message = page.locator('#crypto-wallet-message');
+  await expect(address).toHaveAttribute('placeholder', '0x…');
+  await form.locator('[data-payout-pick="network"]').getByRole('button', { name: 'TRON', exact: true }).click();
+  await expect(address).toHaveAttribute('placeholder', 'T…');
+  await address.fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25,5'); await page.locator('#cashier-next').click();
+  await expect(message).toHaveText('Адрес в сети TRON начинается с T и содержит 34 символа. Скопируй его из своего кошелька.');
+  await page.screenshot({ path: testInfo.outputPath('tron-withdraw-390.png') });
+  await address.fill(TRON_PAYOUT); await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку'); await expect(page.locator('#cashier-confirm-address')).toHaveAttribute('title', TRON_PAYOUT);
+  await page.locator('#cashier-confirm').click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.posts).toHaveLength(1); expect(side.posts[0]).toMatchObject({ address: TRON_PAYOUT, network: 'tron', token: 'USDT', amountUnits: '25500000' });
+  // The T address does not pass for another network either.
+  await form.locator('[data-payout-pick="network"]').getByRole('button', { name: 'Base', exact: true }).click();
+  await address.fill(TRON_PAYOUT); await page.locator('#cashier-payout-amount').fill('25,5'); await page.locator('#cashier-next').click();
+  await expect(message).toHaveText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+  expect(side.posts).toHaveLength(1);
 });

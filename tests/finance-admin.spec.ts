@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test,expect,type Page } from '@playwright/test';
+import { CHAIN_CASINO_FOREIGN_SIGNATURE } from '../src/shared/chainCasino';
 const apiUrl='http://127.0.0.1:2594';
 test.beforeEach(async({page})=>{
   await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({status:200,contentType:'text/css',body:''}));
@@ -50,6 +51,10 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await expect(page.locator('#environment')).toBeVisible();await expect(page.locator('#environment')).toHaveText('Тестовые деньги');
   await page.screenshot({path:testInfo.outputPath('desktop.png'),fullPage:true});
   await openTab(page,'operations');await expect(page.locator('#filters')).toBeHidden();
+  // A deposit names its coin and its network, in the list and in its card.
+  const deposit=page.locator('tbody tr').filter({hasText:'Пополнение'});await expect(deposit).toContainText('USDC, Base Sepolia');
+  await deposit.locator('[data-operation]').click();await expect(page.locator('#modal .operation-amount')).toHaveText('100,00 USDC');
+  await expect(page.locator('#modal .details > div').filter({hasText:'Монета'}).locator('dd')).toHaveText('USDC, Base Sepolia');await page.locator('#modal .close').click();
   await page.getByRole('button',{name:'Фильтры',exact:true}).click();
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');
   await expect(page.locator('tbody tr')).toHaveCount(12);
@@ -1215,7 +1220,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await expect(open).toHaveCount(0);await expect(history).toHaveCount(2);
   await expect(page.locator('body')).not.toContainText('\u2014');
   await openTab(page,'audit');
-  await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText('100,50 USDC на '+wallet);
+  await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText(new RegExp('100,50 \\$ в сети [a-z-]+ на '+wallet));
   expect(errors).toEqual([]);
 });
 test('owner finds every part of the cabinet in six sections, at the widths of a computer, a tablet and a phone, with the period and the search on top',async({page},testInfo)=>{
@@ -1273,4 +1278,68 @@ test('a reload and the Back button keep the open part, and an account without ac
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);
+});
+test('owner takes the casino money on TRON: without a wallet the page says where to open it, with one it signs here and sends the signature, at 1440 and 390',async({page},testInfo)=>{
+  const T='TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',VAULT='TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9',owner='0xd2756312e1a621e9300f55f9ff7d42f9bd5fe2da',signature='0x'+'5a'.repeat(65);
+  const typedData={primaryType:'Withdrawal',message:{recipient:T,dollars:'100',cents:'50',number:'4',deadline:'1'}},signUntil=Date.UTC(2099,11,26,8,50);
+  let open:any=null,recent:any[]=[],answer:'ok'|'refuse'|'foreign'='ok';const requests:any[]=[],sends:any[]=[];
+  const row=(rest:object)=>({id:'5c7a0f10-6c1e-4d2b-9a4e-1f0e8d7c6b5a',network:'tron',networkName:'TRON',token:'USDT',units:'100500000',address:T,reason:'',actorId:'a',actorName:'Orion',safeNonce:4,
+    safeHash:'0x'+'11'.repeat(32),txHash:null,note:null,createdAt:Date.UTC(2026,11,25,9),sentAt:null,endedAt:null,...rest});
+  await page.route(/\/api\/admin\/chain\/casino(\?watch=1)?$/,route=>route.fulfill({json:{generatedAt:Date.now(),total:recent.length,recent,networks:[{id:'tron',name:'TRON',vault:true,token:'USDT',
+    tokenAddress:'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',native:'TRX',safe:VAULT,safeLink:null,block:null,freeUnits:'900000000',safeUnits:'2000000000',reserveUnits:'1000000000',
+    sender:{address:VAULT,wei:'90000000000000000000',needWei:'20000000000000000000'},open}]}}));
+  await page.route('**/api/admin/chain/casino/request',route=>{requests.push(route.request().postDataJSON());open=row({state:'signing',typedData,signUntil,signedBy:0});return route.fulfill({json:open});});
+  await page.route('**/api/admin/chain/casino/cancel',route=>{const ended={...open,state:'cancelled',typedData:undefined,endedAt:1};open=null;recent=[ended];return route.fulfill({json:ended});});
+  await page.route('**/api/admin/chain/casino/send',route=>{sends.push(route.request().postDataJSON());
+    if(answer==='foreign')return route.fulfill({status:409,json:{error:CHAIN_CASINO_FOREIGN_SIGNATURE}});
+    if(answer==='refuse'){open=row({state:'signing',typedData,signUntil,signedBy:1});return route.fulfill({status:409,json:{error:'Сеть сейчас не отвечает. Ничего не отправлено.'}});}
+    open=row({state:'mined',txHash:'0x'+'ab'.repeat(32),sentAt:1});recent=[open];return route.fulfill({json:open});});
+  // The wallet of the phone, present only when the page is opened in its browser.
+  await page.addInitScript(({owner,signature})=>{
+    if(!sessionStorage.getItem('wallet'))return;
+    (window as any).asked=[];(window as any).ethereum={request:async(call:any)=>{
+      (window as any).asked.push(call);if(call.method==='wallet_requestPermissions')return[];if(call.method==='eth_requestAccounts')return[owner];
+      if(sessionStorage.getItem('wallet')==='refuses')throw Object.assign(new Error('User rejected'),{code:4001});return signature;}};
+  },{owner,signature});
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();await openTab(page,'casino');
+  const modal=page.locator('#modal'),panel=page.locator('.casino-open'),error=panel.locator('.form-error');
+  await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();
+  await modal.getByLabel('Сумма, USDT').fill('100,50');const to=modal.getByLabel(/Адрес твоего кошелька/);await expect(to).toHaveAttribute('placeholder','T…');
+  await to.fill('0x52908400098527886E0F7030069857D2E4169EE7');await modal.getByRole('button',{name:'Создать заявку'}).click();
+  await expect(modal.locator('.form-error')).toContainText('Адрес в сети TRON начинается с T');expect(requests).toHaveLength(0);
+  await to.fill(T);await modal.getByRole('button',{name:'Создать заявку'}).click();await expect(modal).not.toBeVisible();
+  expect(requests[0]).toMatchObject({network:'tron',address:T,units:'100500000'});
+  // An ordinary browser has no wallet: the page tells where to open it, and offers no button that cannot work.
+  await expect(panel).toContainText('На телефоне открой MetaMask');await expect(panel.getByRole('button',{name:'Подписать и отправить'})).toHaveCount(0);await expect(panel).not.toContainText('Safe');
+  const again=async(wallet:string)=>{await page.evaluate(value=>sessionStorage.setItem('wallet',value),wallet);await page.reload({waitUntil:'domcontentloaded'});await openTab(page,'casino');};
+  await again('refuses');
+  await expect(panel).not.toContainText('На телефоне открой MetaMask');
+  await expect(panel).toContainText('подписать и отправить нужно до 26.12.2099');
+  for(const text of [/recipient:\s*TJRabPrwbZy45sbavfcjinPJC18kjpRTv8/,/dollars:\s*100/,/cents:\s*50/,/number:\s*4/])await expect(panel.locator('.casino-steps')).toContainText(text);
+  for(const [width,height] of [[1440,1000],[390,844]]){await page.setViewportSize({width,height});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath(`casino-tron-${width}.png`),fullPage:true});}
+  const sign=panel.getByRole('button',{name:'Подписать и отправить'});
+  await sign.click();await expect(error).toHaveText('Кошелёк не подписал, ничего не отправлено.');await expect(sign).toBeEnabled();expect(sends).toHaveLength(0);
+  // Signed, but the network does not answer: the signature is kept and may be sent again without the wallet.
+  await again('signs');answer='refuse';await sign.click();await expect(error).toContainText('Сеть сейчас не отвечает');
+  expect(sends).toEqual([{id:open.id,signature}]);
+  expect(await page.evaluate(()=>(window as any).asked)).toEqual([{method:'eth_requestAccounts'},{method:'eth_signTypedData_v4',params:[owner,JSON.stringify(typedData)]}]);
+  // The reason stays while the page reads the request again and shows that the signature is there: no need to sign twice.
+  await expect(panel).toContainText('Подписей принято: 1');await expect(error).toContainText('Подписывал счёт '+owner);
+  // The signature of another account: the next time the wallet is asked to choose one.
+  answer='foreign';await sign.click();await expect(error).toContainText('Это подпись не владельца');await expect(sign).toBeEnabled();await sign.click();
+  await expect.poll(async()=>(await page.evaluate(()=>(window as any).asked)).slice(2).map((call:any)=>call.method)).toEqual(['eth_requestAccounts','eth_signTypedData_v4',
+    'wallet_requestPermissions','eth_requestAccounts','eth_signTypedData_v4']);
+  answer='ok';await again('signs');await expect(panel).toContainText('Подписей принято: 1');
+  await panel.getByRole('button',{name:'Отправить с прежней подписью'}).click();await expect(panel).toContainText('Деньги уже на твоём адресе');expect(sends.at(-1)).toEqual({id:open.id});
+  await expect(panel.getByRole('link')).toHaveAttribute('href','https://tronscan.org/#/transaction/'+'ab'.repeat(32));
+  // The day of the signature is over: nothing to sign or to send, only to cancel; what was in the network once may still go through.
+  for(const [signUntil,said] of [[Date.now()-60_000,'перевод ещё может пройти, на тот же адрес'],[Date.UTC(2026,0,1),'деньги остались в кошельке казино']] as const){
+    open=row({state:'signing',signUntil,note:'lost'});recent=[];await again('signs');await expect(panel).toContainText('Срок подписи вышел');await expect(panel).toContainText('Подпись этой заявки уже уходила в сеть');
+    await expect(panel).not.toContainText('ещё раз');await expect(panel.getByRole('button')).toHaveText(['Отменить']);await panel.getByRole('button',{name:'Отменить'}).click();
+    await modal.getByRole('button',{name:'Отменить вывод'}).click();await expect(page.locator('body')).toContainText(said);
+  }
+  await expect(page.locator('body')).not.toContainText('Safe');await expect(page.locator('body')).not.toContainText('\u2014');
 });

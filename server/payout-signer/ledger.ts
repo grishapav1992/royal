@@ -1,12 +1,14 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { SweepTxFields } from '../chain-gateway/transaction';
+import { signingDigest, type SweepTxFields } from '../chain-gateway/transaction';
 import type { SigningNetwork, SigningShape } from './policy';
 
 // What the own signing server has signed in the last 24 hours, so whoever took the payment service over, or stole the shared secret, cannot
 // burn the coin of the key on calls the module refuses. Counted is the most each nonce can cost (gas limit times price ceiling) and the number
 // of nonces: of all transactions signed for one nonce a block takes one, so a raised price adds its difference only. The number bounds the
 // L1 data fee, which no field of a transaction shows. A transaction with a zero price can never be mined (the probes) and costs nothing.
+// On TRON nothing replaces a signed transaction: every one of them may get into a block and burn its own fee limit, whatever number it names, so
+// each counts by its own id. One that ended a day ago (the probes) costs nothing.
 // The ledger is a file of its own: it is written before a signature leaves, so a restart or a crash gives no second allowance.
 
 const DAY = 24 * 3_600_000;
@@ -17,6 +19,7 @@ export type SigningLimit = 'fees' | 'transactions' | 'pauses';
 export interface DailyUse { feeWei: bigint; transactions: number }
 /** Where the ledger is kept: read gives null when there is none yet, write returns once the text is on the disk. */
 export interface LedgerStore { read(): string | null; write(text: string): void }
+/** nonce: the one of the transaction, on TRON its id. */
 interface Entry { chainId: number; nonce: bigint; pause: boolean; feeWei: bigint; at: number }
 
 const BROKEN = 'Invalid PAYOUT_SIGNER_LEDGER_FILE';
@@ -52,8 +55,9 @@ export class SigningLedger {
    */
   take(network: SigningNetwork, f: SweepTxFields, shape: SigningShape, now: number): SigningLimit | null {
     const feeWei = f.gasLimit * f.maxFee;
-    if (feeWei === 0n) return null;
-    const entry: Entry = { chainId: network.chainId, nonce: f.nonce, pause: shape === 'pause', feeWei, at: now }, key = keyOf(entry);
+    if (feeWei === 0n || (f.tron && Number(f.tron.expiration) < now - DAY)) return null;
+    const nonce = f.type === 41 ? BigInt('0x' + Buffer.from(signingDigest(f)).toString('hex')) : f.nonce;
+    const entry: Entry = { chainId: network.chainId, nonce, pause: shape === 'pause', feeWei, at: now }, key = keyOf(entry);
     const live = new Map([...this.entries].filter(([, e]) => this.counts(e, now))), before = live.get(key);
     // The same transaction again, or a cheaper one of the same nonce: the block takes one of them, and the dearest is counted already.
     if (before && feeWei <= before.feeWei) return null;

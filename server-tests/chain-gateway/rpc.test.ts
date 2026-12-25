@@ -52,6 +52,18 @@ test('log queries ask only for our token contracts and recipient addresses', asy
   assert.equal(logs[0].blockNumber, 16n);
 });
 
+test('more addresses than a provider takes in one search are asked for in several', async () => {
+  const asked: number[] = [];
+  const reader = new JsonRpcReader(SECRET_URL, (async (_url: unknown, init: RequestInit) => {
+    const topics = JSON.parse(String(init.body)).params[0].topics as string[][];
+    asked.push(topics[2].length);
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: [transferLog(asked.length)] }));
+  }) as typeof fetch);
+  const recipients = Array.from({ length: 2001 }, (_, i) => '0x' + (i + 1).toString(16).padStart(40, '0'));
+  const logs = await reader.transfers({ fromBlock: 16n, toBlock: 20n, contracts: ['0x0000000000000000000000000000000000c0ffee'], recipients });
+  assert.deepEqual([asked, logs.map(l => l.logIndex)], [[1000, 1000, 1], [1, 2, 3]]);
+});
+
 test('a refusal a smaller request may pass is told apart from rate limits and node trouble', async () => {
   for (const text of ['query returned more than 10000 results', 'Log response size exceeded. You can make eth_getLogs requests with up to a 2K block range',
     'eth_getLogs is limited to a 10,000 range', 'block range too large']) assert.equal(providerErrorKind(text), 'limit', text);

@@ -5,8 +5,10 @@ import { checksumAddress, normalizeAddress } from './address';
 import { rlpDecode, rlpEncode, type RlpDecoded } from './rlp';
 import { lowSignature, SignerFault, SignerUnavailable, type PayoutSignature, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
-import { MAX_PAYOUT_GAS, signedRaw, signingDigest, unsignedTransaction, type SweepTxFields } from './transaction';
+import { MAX_PAYOUT_GAS, MAX_TRON_PAYOUT_ENERGY, signedRaw, signingDigest, TRON_SKIP_ENERGY, tronSkipCall, unsignedTransaction, type SweepTxFields } from './transaction';
 import { SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PROBE_CALL } from './safe';
+import { isTronChain, readTronSigned, SUN, tronAddress, type TronReference } from './tron';
+import { VAULT_PROBE_CALL } from './vault';
 import type { ChainTurnkeySettings } from './config';
 
 // The casino wallet's payout signer through Turnkey (owner decision of 17.12.2026: Turnkey replaces AWS KMS). Turnkey holds the wallet
@@ -64,6 +66,8 @@ export interface TurnkeyOptions {
   pollMs?: number;
   /** Clock of the request timestamps (Turnkey accepts one hour in the past and five minutes ahead). */
   now?: () => number;
+  /** The highest price of a payout by chain id, from the settings: on TRON the check asks for it, so a policy with a lower limit shows there. */
+  ceilings?: ReadonlyMap<number, bigint>;
   fetch?: typeof fetch;
 }
 
@@ -339,6 +343,40 @@ function checkedSignature(signedHex: string, fields: SweepTxFields, unsigned: Ui
   return signature;
 }
 
+/**
+ * The same for a TRON transaction, which Turnkey returns packed with its signature; the signature alone, 65 bytes, is taken too (its docs do not
+ * say which it is, 25.12.2026). Whatever comes back, only a signature of our own raw data by `address` counts.
+ */
+function checkedTronSignature(signedHex: string, fields: SweepTxFields, unsigned: Uint8Array, address: string): PayoutSignature {
+  const hex = signedHex.replace(/^0x/, '');
+  if (!/^([0-9a-fA-F]{2})+$/.test(hex) || hex.length > 2 * MAX_ANSWER_BYTES) throw refuse('answer');
+  let bytes: Uint8Array = Uint8Array.from(Buffer.from(hex, 'hex'));
+  if (bytes.length !== 65) {
+    const read = readTronSigned(hex);
+    if (!read || !same(read.raw, unsigned)) throw refuse('mismatch');
+    bytes = read.signature;
+  }
+  const integer = (from: number) => BigInt('0x' + Buffer.from(bytes.subarray(from, from + 32)).toString('hex')), v = bytes[64] >= 27 ? bytes[64] - 27 : bytes[64];
+  if (v !== 0 && v !== 1) throw refuse('mismatch');
+  const signature = lowSignature(signingDigest(fields), { yParity: v, r: integer(0), s: integer(32) }, address);
+  if (!signature) throw refuse('mismatch');
+  return signature;
+}
+
+/**
+ * What the probes of TRON refer to and when they end: a price of nothing is no TRON transaction, so theirs is over since 2025 and no block ever
+ * takes them. The same bytes every time.
+ * Their price is the highest one of the settings where it is known: the policy limits the fee, and one that is too low for a dear hour of the network
+ * must show at the check and not at a payout.
+ */
+const PROBE_REFERENCE: TronReference = { refBytes: '0000', refHash: '0'.repeat(16), timestamp: 1_735_689_600_000n, expiration: 1_735_689_660_000n };
+const probeFields = (chainId: number, address: string, energy: bigint, to: string, data: string, price: bigint): SweepTxFields => ({ type: 41, chainId: BigInt(chainId), nonce: PROBE_NONCE,
+  tip: price, maxFee: price, gasLimit: energy, to: normalizeAddress(to), data, tron: { owner: normalizeAddress(address), ...PROBE_REFERENCE } });
+/** The probes of the casino's vault on TRON: a payment of nothing, its pause and the skip of a number, each in the shape the service sends. */
+export const probeTronTransactions = (chainId: number, address: string, vault: string, price = SUN): Record<'pay' | 'pause' | 'cancel', SweepTxFields> => ({
+  pay: probeFields(chainId, address, MAX_TRON_PAYOUT_ENERGY, vault, VAULT_PROBE_CALL, price), pause: probeFields(chainId, address, SAFE_PAUSE_GAS, vault, SAFE_PAUSE_CALL, price),
+  cancel: probeFields(chainId, address, TRON_SKIP_ENERGY, vault, tronSkipCall(PROBE_NONCE), price) });
+
 /** The probe of the signer's check: a transfer of nothing to itself at PROBE_NONCE with zero fees, so it can never be mined. */
 export function probeTransaction(chainId: number, address: string): SweepTxFields {
   return { type: 2, chainId: BigInt(chainId), nonce: PROBE_NONCE, tip: 0n, maxFee: 0n, gasLimit: 21_000n, to: normalizeAddress(address), data: '0x' };
@@ -429,7 +467,7 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
     let unsigned: Uint8Array, copy: SweepTxFields;
     try {
       copy = { ...fields };
-      if (copy.type !== 2) throw new Error('type');
+      if (copy.type !== 2 && copy.type !== 41) throw new Error('type');
       unsigned = unsignedTransaction(copy);
     } catch { throw refuse('request'); }
     const deadline = clock() + o.timeoutMs, bytesToSign = Buffer.from(unsigned).toString('hex'), now = o.now();
@@ -440,7 +478,8 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
     try {
       let activity = activityOf(await post('/public/v1/submit/sign_transaction', {
         type: SIGN_ACTIVITY, timestampMs: String(sentAt), organizationId,
-        parameters: { signWith, unsignedTransaction: bytesToSign, type: 'TRANSACTION_TYPE_ETHEREUM' },
+        parameters: copy.type === 41 ? { signWith: tronAddress(address), unsignedTransaction: bytesToSign, type: 'TRANSACTION_TYPE_TRON' }
+          : { signWith, unsignedTransaction: bytesToSign, type: 'TRANSACTION_TYPE_ETHEREUM' },
       }, deadline), organizationId);
       submitted = true;
       while (activity.signed === null) {
@@ -454,7 +493,7 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
         activity = activityOf(answer, organizationId, activity.id);
       }
       unanswered.delete(bytesToSign);
-      return checkedSignature(activity.signed, copy, unsigned, address);
+      return (copy.type === 41 ? checkedTronSignature : checkedSignature)(activity.signed, copy, unsigned, address);
     } catch (error) {
       // Only an unknown outcome is asked for again: a refusal is final, and a 429 of the submission means Turnkey took nothing.
       if (!(error instanceof SignerUnavailable) || (!submitted && (error.outage === 'quota' || error.outage === 'busy'))) unanswered.delete(bytesToSign);
@@ -482,6 +521,10 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
       await signTransaction(fields);
       proven.add(key);
     };
+    if (isTronChain(chainId)) {
+      for (const vault of modules) for (const [shape, fields] of Object.entries(probeTronTransactions(chainId, address, vault, options.ceilings?.get(chainId)))) await prove(shape + ' ' + vault, fields);
+      return names;
+    }
     for (const module of modules) {
       await prove('pay ' + module, probeModuleTransaction(chainId, module));
       await prove('pause ' + module, probePauseTransaction(chainId, module));

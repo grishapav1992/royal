@@ -1,3 +1,4 @@
+import { tronAddress } from '../../server/chain-gateway/tron';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -103,6 +104,12 @@ test('every 0x address of a list counts, in any field, currency and case, howeve
     for (let at = 0; at < bytes.length; at += size) reader.push(bytes.subarray(at, at + size));
     assert.deepEqual(reader.end(), gb.document, 'cut by ' + size);
   }
+});
+
+test('an address of TRON is the same key in other letters: it is kept as 0x and refused on every network; a mistyped one is no address', async () => {
+  const publisher = new Publisher(), one = '0x7ff9cfad3877f21d41da833e2f775db0569ee3d9', two = '0x' + 'ab'.repeat(20), text = tronAddress(two);
+  publisher.documents.ofac = ofac([address(1), tronAddress(one), 'T' + text + '9', text.slice(0, -1) + (text.endsWith('a') ? 'b' : 'a')]);
+  assert.deepEqual((await fetchSanctionsList('ofac', null, undefined, publisher.fetch))!.document.addresses, [address(1), one, two]);
 });
 
 test('a document that is not the whole list is refused with a fixed code', async () => {

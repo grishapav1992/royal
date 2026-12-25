@@ -274,8 +274,9 @@ test('players who only played follow the players of the payment service page aft
 test('the journal names its authors, the casino money leaves one line for each result, a whole address finds one player',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('anna@example.test'),longer=await store.login('joanna@example.test'),app=express();
-  installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app),withdrawal=randomUUID(),address='0x'+'ab'.repeat(20);let state='signing';
-  store.cryptoWallet.admin=async action=>{if(state==='broken')throw new TypeError('no socket');if(state==='signing'&&action==='chain-casino-send')throw new CryptoError(409,'Подписи пока нет.');return{id:withdrawal,state,units:'12500000',address};};
+  installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app),withdrawal=randomUUID(),address='0x'+'ab'.repeat(20);let state='signing',tron=false;
+  store.cryptoWallet.admin=async action=>{if(state==='broken')throw new TypeError('no socket');if(state==='signing'&&action==='chain-casino-send')throw new CryptoError(409,'Подписи пока нет.');return tron?{id:onTron,state,units:'7000000',token:'USDT',address:vaulted}:{id:withdrawal,state,units:'12500000',address};};
+  const onTron=randomUUID(),vaulted='TLkH2u9nEG2uTvuJ8S68en6jhoqpUusbEJ',signature='0x'+'1b'.repeat(65);
   const call=async(path:string,body:unknown)=>{const response=await fetch(server.url+'/api/admin/'+path,{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},body:JSON.stringify(body)});
     return{status:response.status,body:await response.json() as any};};
   try{
@@ -284,6 +285,9 @@ test('the journal names its authors, the casino money leaves one line for each r
     state='cancelled';assert.equal((await call('chain/casino/cancel',{id:withdrawal})).status,200);
     const {rows}=(await call('audit',{page:1})).body;
     assert.deepEqual(rows.filter((r:any)=>r.state==='completed').map((r:any)=>[r.action,r.reason,r.actor_name]),['chain-casino-cancel','chain-casino-send'].map(a=>[a,'12,50 USDC на '+address,owner.account.name]));
+    tron=true;state='sending';assert.equal((await call('chain/casino/send',{id:onTron,signature:'0x1b'})).status,400);
+    assert.equal((await call('chain/casino/send',{id:onTron,signature})).body.state,'sending');assert.equal((await call('chain/casino/cancel',{id:onTron,signature})).status,400);
+    assert.equal((await call('audit',{page:1})).body.rows[0].reason,'7,00 USDT на '+vaulted,'the coin and the address of its network');tron=false;
     const found=(await call('search',{query:'ANNA@example.test'})).body.rows;assert.deepEqual(found.map((r:any)=>r.id),[owner.account.id,longer.account.id]);
     state='broken';const lines:string[]=[],log=console.error;console.error=(line:string)=>{lines.push(line);};
     try{assert.equal((await call('chain/casino/send',{id:withdrawal})).status,503);}finally{console.error=log;}

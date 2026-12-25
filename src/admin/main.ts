@@ -1,6 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
+import { hashBeside,inNetworkWords,shownHash } from '../shared/chainTron';
 import { CHAIN_ROLLBACK_RETURN_TEXT,CHAIN_HALT_TEXT,CHAIN_WRITE_OFF_TEXT,chainDepositCreditText,chainDepositFreezeText,chainPayoutBlockText,chainPayoutStopText,chainRollbackCloseText,chainRollbackText,type ChainGatewayStatus,type ChainRollbackRow } from '../shared/chainGatewayAdmin';
 import { CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView } from '../shared/chainWriteOff';
 import type { ChainCasinoView } from '../shared/chainCasino';
@@ -12,7 +13,7 @@ import { ADMIN_IDLE_MS,type AdminAccessState } from '../shared/adminAccess';
 import { DAY,count,date,day,dayStart,gameTitle,h,money,plain,playerLink,signed,tone,units } from './format';
 import { icon,type IconName } from './icons';
 import { decisionCount,decisionsView,networkProblems,networksView,payoutWarning } from './gateway';
-import { freeFigure,homeView,operationList,operationRows,pager,statusBadge } from './home';
+import { freeFigure,homeView,operationCoin,operationList,operationRows,pager,statusBadge } from './home';
 import { createPromoTab } from './promo';
 import { createGamesTab } from './games';
 import { limitsView } from './limits';
@@ -394,9 +395,9 @@ async function exportList(button:HTMLButtonElement){
     if(!rows.length){notice('По этим фильтрам операций нет.',true);return;}
     // A text that begins as a formula is shown as text; an amount stays a number the spreadsheet can add up.
     const cell=(v:unknown)=>'"'+String(v??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"',amount=(v:string)=>'"'+plain(v)+'"';
-    const lines=[[...['Дата МСК','ID операции','ID игрока','Имя','Почта','Тип','Игра','ID партии','Противник','Статус','Сумма USDT','Изменение баланса USDT','Ставка USDT','Выплата USDT','Транзакция','Автор','Причина'].map(cell)],
+    const lines=[[...['Дата МСК','ID операции','ID игрока','Имя','Почта','Тип','Игра','ID партии','Противник','Статус','Сумма USDT','Изменение баланса USDT','Ставка USDT','Выплата USDT','Транзакция','Автор','Причина','Монета и сеть'].map(cell)],
       ...rows.map(r=>[...[date(r.createdAt),r.id,r.playerId,r.playerName,r.playerEmail,FINANCE_KINDS[r.kind],r.game,r.roundId,r.mode==='house'?'Казино':r.opponentId,FINANCE_STATUSES[r.status]].map(cell),
-        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId,r.actorId&&actorName(r.actorId,r.actorName),r.reason].map(cell)])];
+        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId&&hashBeside(r.address??'',r.txId),r.actorId&&actorName(r.actorId,r.actorName),r.reason,r.network?operationCoin(r):''].map(cell)])];
     const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download=`royal-${which}-operations.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(total>EXPORT_PAGES*100)notice(`Скачаны первые ${count(rows.length)} операций из ${count(total)}. Сузь период, чтобы получить остальные.`,true);
@@ -470,7 +471,7 @@ function bindChain(content:HTMLElement){
 }
 function modal(html:string){const el=document.querySelector<HTMLDialogElement>('#modal')!;el.innerHTML=`<button class="close" aria-label="Закрыть">${icon('close')}</button>`+html;el.querySelector<HTMLButtonElement>('.close')!.onclick=()=>el.close();if(!el.open)el.showModal();return el;}
 function operationModal(op:FinanceOperation){
-  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',op.txId],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId,op.actorName)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
+  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} ${h(op.network?op.currency.toUpperCase():'USDT')}</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',hashBeside(op.address,op.txId)],['Монета',op.currency&&operationCoin(op)],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId,op.actorName)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
 }
 type PlayerWallet=FinanceReport['wallets'][string];
 /** What a debit can take: the money the player has now, also the part in the casino games. */
@@ -587,13 +588,13 @@ function payoutModal(data:Record<string,any>){
   const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),...data,reason:''};
   const resume=op.action==='chain-payout-resume',mark=op.action==='chain-payout-mark-paid',name=op.networkName||op.network;
   // Resuming lifts only the stop: another reason the network is switched off stays until it is fixed.
-  const other=resume&&op.block&&op.block!=='stopped'?chainPayoutBlockText(op.block,op.blockDetail??null):'';
+  const other=resume&&op.block&&op.block!=='stopped'?inNetworkWords(op.network,chainPayoutBlockText(op.block,op.blockDetail??null)):'';
   const explain=other?`Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: ${other} До этого новые заявки не принимаются и выводы не подписываются.`
     :resume&&op.stopSigner?'Остановка снимется. Перед первой новой подписью сервис сделает пробную подпись'+(op.signer==='server'?' на запасном сервере подписи':' в Turnkey')+': если причина не исправлена, вывод во всех сетях снова остановится.'
-    :info.explain;
-  const facts=resume?`<p>Сеть ${h(name)}. ${h(chainPayoutStopText(op.stopSigner?{signer:op.stopSigner,signerKind:op.stopSignerKind}:null,op.signer??null))}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
+    :inNetworkWords(op.network??'',info.explain);
+  const facts=resume?`<p>Сеть ${h(name)}. ${h(inNetworkWords(op.network,chainPayoutStopText(op.stopSigner?{signer:op.stopSigner,signerKind:op.stopSignerKind}:null,op.signer??null)))}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
     :`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Адрес</dt><dd><code class="full-address">${h(op.address)}</code></dd></div><div><dt>Вывод</dt><dd><code>${h(op.payoutId)}</code></dd></div></dl>${op.checked?`<p class="payout-checked"><span class="badge ${h(op.checked.tone)}">${h(op.checked.note)}</span>${op.checked.hint?`<span class="warning">${h(op.checked.hint)}</span>`:''}</p>`:''}`;
-  const el=modal(`<h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="0x[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const el=modal(`<h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="(0x)?[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#payout-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{
@@ -607,7 +608,8 @@ function payoutModal(data:Record<string,any>){
       if(!submitted){
         op.reason=String(values.get('reason')).trim();
         if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Укажи причину от 5 до 500 символов в одной строке.');
-        if(mark){op.txHash=String(values.get('txHash')).trim();if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 0x и 64 символа 0-9, a-f.');}
+        if(mark){// The explorer of TRON writes a hash without 0x.
+          op.txHash=String(values.get('txHash')).trim().replace(/^(?=[0-9a-fA-F]{64}$)/,'0x');if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 64 символа 0-9, a-f, перед ними может стоять 0x.');}
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
       const body=resume?{id:op.id,network:op.network,stopSeq:op.stopSeq,reason:op.reason}
@@ -647,8 +649,8 @@ function depositModal(data:Record<string,any>){
   const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),...data,reason:''};
   const name=op.networkName||op.network,freeze=op.action==='chain-deposit-freeze',resolve=op.action==='chain-deposit-resolve',back=op.action==='chain-deposit-return';
   const risk=op.score===null||op.score===undefined?'не получена':`${op.score}${op.level?', '+op.level:''}`;
-  const facts=back?`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Вернётся игроку</dt><dd>${money(op.takenUnits??'0')} USD</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(op.txHash)}</code></dd></div></dl>`
-    :resolve?`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Что с пополнением</dt><dd>${h(chainRollbackText({deposit:op.deposit??null,state:op.cause==='settings'?'provisional':'rolled_back',cause:op.cause}))}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(op.txHash)}</code></dd></div></dl>`
+  const facts=back?`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Вернётся игроку</dt><dd>${money(op.takenUnits??'0')} USD</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(shownHash(op.network??'',op.txHash))}</code></dd></div></dl>`
+    :resolve?`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Что с пополнением</dt><dd>${h(chainRollbackText({deposit:op.deposit??null,state:op.cause==='settings'?'provisional':'rolled_back',cause:op.cause}))}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(shownHash(op.network??'',op.txHash))}</code></dd></div></dl>`
     :`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Отправитель</dt><dd><code class="full-address">${h(op.sender)}</code></dd></div><div><dt>Оценка риска</dt><dd>${h(risk)}</dd></div><div><dt>Пополнение</dt><dd><code>${h(op.depositId)}</code></dd></div></dl>`;
   // Each decision explains itself by the deposit: where a freeze leaves the money and what it costs the casino, a new address only from the
   // current one; a credit on an address another freeze keeps out of sweeps is covered by the casino.
@@ -710,7 +712,7 @@ function writeOffModal(data:Record<string,any>){
   const option=(mode:'all'|'deposit',title:string)=>`<label class="writeoff-option"><input type="radio" name="mode" value="${mode}" required ${op.mode===mode?'checked':''} ${existing?'disabled':''}><span><strong>${title}</strong>${total(plan[mode])}</span></label>`;
   const what=plan.choice?`<fieldset class="writeoff-choice"><legend>Выиграно вперемешку со своими деньгами. Что списать?</legend>${option('all','Пополнение и весь выигрыш после него')}${option('deposit','Только пополнение, выигрыш оставить')}</fieldset>`
     :`<p class="writeoff-total">${total(plan.all)}</p>`;
-  const el=modal(`<h2>Списать пропавшее пополнение</h2><dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(plan.units)} ${h(op.token)}, ${h(op.networkName)}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(op.txHash)}</code></dd></div></dl><p class="action-explanation">${h(CHAIN_WRITE_OFF_TEXT)}</p><dl class="writeoff-sums">${sums}</dl><form id="writeoff-form">${what}<label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" placeholder="Например: перевода нет в обозревателе блоков" ${existing?'readonly':''}>${h(op.reason)}</textarea></label><p class="form-error" role="alert"></p><button class="primary danger" type="submit">${existing?'Повторить то же действие':'Списать и закрыть разбор'}</button></form>`);
+  const el=modal(`<h2>Списать пропавшее пополнение</h2><dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(plan.units)} ${h(op.token)}, ${h(op.networkName)}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(shownHash(op.network??'',op.txHash))}</code></dd></div></dl><p class="action-explanation">${h(CHAIN_WRITE_OFF_TEXT)}</p><dl class="writeoff-sums">${sums}</dl><form id="writeoff-form">${what}<label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" placeholder="Например: перевода нет в обозревателе блоков" ${existing?'readonly':''}>${h(op.reason)}</textarea></label><p class="form-error" role="alert"></p><button class="primary danger" type="submit">${existing?'Повторить то же действие':'Списать и закрыть разбор'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#writeoff-form')!,button=form.querySelector<HTMLButtonElement>('button')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{form.querySelector<HTMLTextAreaElement>('[name="reason"]')!.readOnly=on;form.querySelectorAll<HTMLInputElement>('[name="mode"]').forEach(i=>i.disabled=on);
@@ -747,7 +749,7 @@ function limitModal(data:Record<string,any>){
   const existing=!!data.id;
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const {lowest,highest,...fields}=data,op:Record<string,any>=existing?fields:{id:crypto.randomUUID(),action:'chain-limit-set',...fields,units:'',reason:''};
-  const name=op.name as ChainLimitName,range=lowest&&highest?chainLimitRange({lowest,highest},u=>money(u)):'';
+  const name=op.name as ChainLimitName,range=lowest&&highest?inNetworkWords(op.network??'',chainLimitRange({lowest,highest},u=>money(u))):'';
   const el=modal(`<h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#limit-form')!;
   let submitted=existing,uncertain=existing;
@@ -761,7 +763,7 @@ function limitModal(data:Record<string,any>){
     try{
       if(!submitted){
         op.units=units(String(values.get('units')));op.reason=String(values.get('reason')).trim();
-        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(fault);
+        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(inNetworkWords(op.network??'',fault));
         if(op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Комментарий до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();

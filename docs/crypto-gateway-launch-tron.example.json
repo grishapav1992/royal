@@ -1,0 +1,74 @@
+{
+  "deployer": "ЗАПОЛНИТЬ: адрес разового ключа, его создаёт gas-key.ts new",
+  "vault": {
+    "owners": ["ЗАПОЛНИТЬ: адрес 0x… счёта MetaMask на телефоне владельца"],
+    "threshold": 1
+  },
+  "limits": {
+    "minimum": "1",
+    "maximum": "50",
+    "playerDay": "50",
+    "casinoDay": "50",
+    "reserve": "100",
+    "withdrawals": 1,
+    "singlePercent": "20",
+    "playerPercent": "20",
+    "casinoPercent": "25",
+    "delayHours": 24
+  },
+  "gateway": {
+    "gasPayer": "ЗАПОЛНИТЬ: адрес ключа, который платит за сбор пополнений",
+    "playerDailyWithdrawals": 1,
+    "mistTrackDailyRequests": 20,
+    "sanctions": { "lists": ["ofac", "uk"], "maxAgeHours": 72 },
+    "telegram": { "chatId": "ЗАПОЛНИТЬ: номер личного чата владельца с ботом" },
+    "turnkey": {
+      "organizationId": "ЗАПОЛНИТЬ",
+      "userId": "ЗАПОЛНИТЬ",
+      "apiPublicKey": "ЗАПОЛНИТЬ: открытая часть нового ключа API",
+      "signWith": "ЗАПОЛНИТЬ: адрес T… нового ключа выводов в Turnkey"
+    },
+    "signingServer": {
+      "address": "ЗАПОЛНИТЬ: адрес ключа запасного сервера подписи",
+      "url": "ЗАПОЛНИТЬ: https-адрес запасного сервера подписи"
+    },
+    "payoutSigner": "turnkey",
+    "networks": [
+      {
+        "id": "tron",
+        "name": "TRON",
+        "chainId": 728126428,
+        "blockSeconds": 3,
+        "maxBlockRange": 5000,
+        "lookbackSeconds": 3600,
+        "dailyRequestBudget": { "primary": 100000, "secondary": 100000 },
+        "tokens": [
+          { "symbol": "USDT", "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", "decimals": 6, "blacklist": "usdt" }
+        ],
+        "depositRisk": { "mode": "misttrack", "holdScore": 71 },
+        "sweep": {
+          "enabled": true,
+          "maxEnergySun": "210",
+          "nativeUsd": "0.29",
+          "maxFeeShareBps": 1000,
+          "batchUsd": 100,
+          "maxWaitHours": 168,
+          "maxAddresses": 20,
+          "lowGasBalance": "100"
+        },
+        "payout": {
+          "enabled": true,
+          "minUnits": "1000000",
+          "maxUnits": "20000000",
+          "playerDailyUnits": "20000000",
+          "casinoDailyUnits": "50000000",
+          "autoApproveUnits": "0",
+          "riskReviewScore": 71,
+          "risk": "misttrack",
+          "maxEnergySun": "210",
+          "lowGasBalance": "100"
+        }
+      }
+    ]
+  }
+}

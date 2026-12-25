@@ -36,7 +36,7 @@ async function demo(owner: string) {
   const capacity = async () => {
     const result = await f.node.simulate(owner, f.module, safeQuoteCall(f.player));
     if (!result.ok) throw Error('Limits unavailable');
-    const quote = readSafeQuote(result.value);
+    const quote = readSafeQuote(result.value, 6);
     const [network] = (await f.payouts.player(f.player)).networks;
     // Only one test player. Approval is checked against the module, new requests against the cashier's holds. While the payment service
     // holds the network (a pause, a payout key the module does not know) the cashier takes no request and shows the module's own numbers.

@@ -65,7 +65,7 @@ export interface TransactionPayoutSigner {
    * The regular check: the API key still belongs to the configured organization and user (the own server still holds the configured key), and
    * a transaction that can never be mined (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout; with Safe
    * payout modules on that chain id, a pay call of each module with zero arguments (probeModuleTransaction) and its pause()
-   * (probePauseTransaction) as well. Resolves with the names Turnkey gives; the own server has none.
+   * (probePauseTransaction) as well. On TRON the three are calls of the vault that ended long ago (probeTronTransactions). Resolves with the names Turnkey gives; the own server has none.
    * `proven`: the probe signatures already made in this round of the check. Turnkey counts every signature against the plan, so its signer
    * leaves those out and adds each one that passes, also when a later one fails; the own server signs all of them every time.
    */

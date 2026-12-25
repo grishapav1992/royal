@@ -11,6 +11,8 @@ export type FinanceOperation = {
   id: string; playerId: string; opponentId: string; kind: FinanceKind; mode: string; game: string; roundId: string;
   status: FinanceStatus; providerStatus: string; amountUnits: string; deltaUnits: string; stakeUnits: string;
   payoutUnits: string; txId: string; currency: string; address: string; createdAt: number | null;
+  /** The network of a deposit or a payout of the cashier; absent for everything else and from an older payment service. */
+  network?: string;
   actorId: string; reason: string; feeUnits:string; playerName?: string; playerEmail?: string; opponentName?:string; actorName?: string; blocked?: boolean;
 };
 export type FinanceTotals = { count: number; rounds:number; deposits: string; withdrawals: string; stakes: string; payouts: string;

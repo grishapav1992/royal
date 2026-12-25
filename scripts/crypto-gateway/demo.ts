@@ -17,7 +17,7 @@ import {
 //   npm run demo:crypto                       local chain (default)
 //   npm run demo:crypto -- --chain base-sepolia
 //   npm run demo:crypto -- --chain base-sepolia --new-factory   once, with the owner: the setup replaces a factory of the old build
-//   npm run demo:crypto -- --chain base-sepolia --safe          Safe mode: the payout money in a Safe, payouts through the payout module v2
+//   npm run demo:crypto -- --chain base-sepolia --safe          Safe mode: the payout money in a Safe, payouts through the payout module v3
 //   npm run demo:crypto -- --safe                               Safe mode on the local chain
 // With --safe the network is prepared by safe-setup.ts (it runs testnet-setup.ts first) and the payment service reads the Safe settings
 // (<chain>-safe-networks.json); with ~/.royal-testnet/turnkey-settings.json it signs payouts through Turnkey (TURNKEY_API_KEY_FILE

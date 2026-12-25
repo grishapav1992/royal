@@ -20,7 +20,7 @@ import { ChainRpcError, type ChainReader } from '../../server/chain-gateway/rpc'
 import type { PayoutRpc } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
-import { createTreasurySigner } from '../../server/chain-gateway/signer';
+import { createTreasurySigner, type PayoutSigner } from '../../server/chain-gateway/signer';
 import { balanceOfCall, word } from '../../server/chain-gateway/transaction';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
@@ -30,6 +30,9 @@ import { CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT, CHAIN_PAYOUT_DEPOSIT_LOST_TEXT, CH
 import { MONEY_CHANGED, OTHER_BALANCE, PLAY_ONLY } from '../../src/shared/cashBalance';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_REASON, CHAIN_AUTO_ACTOR } from '../../src/shared/chainWriteOff';
 import { chainRollbackText } from '../../src/shared/chainGatewayAdmin';
+import { SUN, tronAddress } from '../../server/chain-gateway/tron';
+import { TronClient } from '../../server/chain-gateway/tron-rpc';
+import { GAS, mintCall, PAYER, SENDER, tronChain, TRX, VAULT_DELAY, wallet as tronWallet } from './tron-fixture';
 
 // Games on the money of the cashier: the real game server routes, the real payment service behind its signed HTTP calls, both ledgers in
 // PostgreSQL. Only the chain is fake. What must hold everywhere: the money of a player in the cashier, in the games and on its way between
@@ -84,6 +87,8 @@ async function listen(app: express.Express) {
 }
 
 type Cut = (path: string, send: () => Promise<Response>) => Promise<Response>;
+/** A network the cycle runs on instead of Base Sepolia: its settings, and for TRON its node, its signer and the player's address there. */
+interface Elsewhere { network: Partial<ChainNetwork>; symbol: 'USDT'; clients?: () => { primary: PayoutRpc; secondary: PayoutRpc }; signer?: PayoutSigner; address?: string }
 const gamesConfig = (payout: Partial<NonNullable<ChainNetwork['payout']>> = {}): ChainGatewayConfig => ({ enabled: true, games: true, autoApproveEnabled: false, minDepositUnits: USD,
   playerDailyWithdrawals: 5, networks: [{ id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: factory.address, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' }], primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key',
@@ -91,7 +96,7 @@ const gamesConfig = (payout: Partial<NonNullable<ChainNetwork['payout']>> = {}):
     payout: { enabled: true, treasury: TREASURY, minUnits: USD, maxUnits: 100n * USD, playerDailyUnits: 200n * USD, casinoDailyUnits: 1000n * USD, autoApproveUnits: 0n, riskReviewScore: 70,
       risk: 'testnet-skip', txType: 'eip1559', maxFeeWei: 10n ** 9n, minTipWei: 10n ** 6n, lowGasWei: 10n ** 15n, symbol: 'ETH', ...payout } }] });
 
-async function fixture() {
+async function fixture(elsewhere?: Elsewhere) {
   const db = new PostgresDatabase(':memory:'), cashDb = new PostgresDatabase(':memory:');
   open.push(async () => { await db.dropSchema().catch(() => {}); await db.close(); }, async () => { await cashDb.dropSchema().catch(() => {}); await cashDb.close(); });
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
@@ -101,16 +106,17 @@ async function fixture() {
     const send = () => fetch(url, init); return cut.events ? cut.events(String(url), send) : send();
   });
   const ledger = new CryptoStore(db, outbox.ready, now, change => outbox.record(change), true);
-  const config = gamesConfig(), reader = new Proxy({}, { get: () => () => { throw new Error('no scanner here'); } }) as ChainReader;
+  const config = gamesConfig(); Object.assign(config.networks[0], elsewhere?.network);
+  const [network] = config.networks, symbol = elsewhere?.symbol ?? 'USDC', reader = new Proxy({}, { get: () => () => { throw new Error('no scanner here'); } }) as ChainReader;
   const chain = new ChainDepositStore(ledger, config, () => ({ primary: reader, secondary: reader }), now, () => {});
   await chain.ready;
   // What each provider says the casino wallet holds; null: it does not answer.
   const wallet: { primary: bigint | null; secondary: bigint | null } = { primary: 0n, secondary: 0n };
-  const provider = (role: 'primary' | 'secondary') => new Proxy(rpc, { get: (target, key) => key !== 'call' ? Reflect.get(target, key) : async (to: string, data: string, from?: string) => {
+  const provider = (role: 'primary' | 'secondary') => new Proxy(rpc, { get: (target, key) => key === 'chainId' ? async () => network.chainId : key !== 'call' ? Reflect.get(target, key) : async (to: string, data: string, from?: string) => {
     if (to !== USDC || data !== balanceOfCall(TREASURY)) return target.call(to, data, from);
     const units = wallet[role]; if (units === null) throw new ChainRpcError('network', 'no answer'); return '0x' + word(units);
   } });
-  const payouts = new ChainPayouts(chain, ledger, config, () => ({ primary: provider('primary'), secondary: provider('secondary') }), createTreasurySigner(KEY, TREASURY),
+  const payouts = new ChainPayouts(chain, ledger, config, elsewhere?.clients ?? (() => ({ primary: provider('primary'), secondary: provider('secondary') })), elsewhere?.signer ?? createTreasurySigner(KEY, TREASURY),
     { sanctions: new SanctionsList(undefined, now), risk: null }, now, () => {});
   const reserve = new ChainReserve(db, config, (network, treasury) => payouts.walletUnits(network, treasury), now);
   assert.ok(reserve.connected); ledger.reserve = reserve;
@@ -154,11 +160,11 @@ async function fixture() {
       const p = { id: account.id, call,
         deposit: async (units: bigint) => {
           await db.prepare('INSERT INTO accounts VALUES(?) ON CONFLICT DO NOTHING').run(account.id);
-          await ledger.creditChainDeposit(account.id, randomUUID(), `base-sepolia:0x${randomUUID().replaceAll('-', '').padStart(64, '0')}:0`, String(units), { currency: 'usdc' }, async () => {});
+          await ledger.creditChainDeposit(account.id, randomUUID(), `${network.id}:0x${randomUUID().replaceAll('-', '').padStart(64, '0')}:0`, String(units), { currency: symbol.toLowerCase(), network: network.id }, async () => {});
         },
         bet: (cents: number, id = randomUUID(), path = '/api/cash-wallet/expansion') => call(path, { id, gameId: THUNDER_GAME, action: 'start', stakeUnits: String(cents), stakePolicyVersion: 1,
           settings: { thunderHall: { mode: 'normal' } } }),
-        payout: (units: bigint, id = randomUUID(), address = PLAYER_WALLET) => call('/api/crypto-wallet/chain/payouts', { id, network: 'base-sepolia', token: 'USDC', address, amountUnits: String(units) }),
+        payout: (units: bigint, id = randomUUID(), address = elsewhere?.address ?? PLAYER_WALLET) => call('/api/crypto-wallet/chain/payouts', { id, network: network.id, token: symbol, address, amountUnits: String(units) }),
         games: async () => BigInt(await demoBalanceUnits(cashDb, account.id)) * CENT,
         cashier: async () => { const row = await db.prepare('SELECT balance_units,reserved_units FROM crypto_wallets WHERE account_id=?').get(account.id);
           return { available: BigInt(row?.balance_units ?? 0), reserved: BigInt(row?.reserved_units ?? 0) }; },
@@ -217,6 +223,46 @@ test('the whole cycle: a deposit moves into the games, is played with and is pai
   const report = await f.cash.report({ balances: { players: '7', reserved: '0', treasury: '100000000', house: '99999993', checkedAt: null }, wallets: { [p.id]: { available: '7', reserved: '0' }, other: { available: '1', reserved: '0' } } } as never);
   assert.deepEqual(report.balances, { players: String(before + 7n), reserved: '0', treasury: '100000000', house: String(99_999_993n - before), checkedAt: null, games: String(before), gamesResult: String(-result * CENT) });
   assert.deepEqual(report.wallets, { [p.id]: { available: String(before + 7n), reserved: '0', games: String(before) }, other: { available: '1', reserved: '0' } });
+  await f.audit();
+});
+
+/** Every network beside Base as the cashier runs it on test coins; the USDT of BNB Chain has 18 decimals. */
+const ELSEWHERE: Record<string, () => Promise<Elsewhere>> = {
+  ...Object.fromEntries(([['ethereum-sepolia', 11155111, 'ETH', 6], ['optimism-sepolia', 11155420, 'ETH', 6], ['bnb-testnet', 97, 'BNB', 18], ['polygon-amoy', 80002, 'POL', 6],
+    ['arbitrum-sepolia', 421614, 'ETH', 6], ['avalanche-fuji', 43113, 'AVAX', 6]] as const).map(([id, chainId, native, decimals]) => [id, async () => ({ symbol: 'USDT' as const,
+    network: { id, name: id, chainId, tokens: [{ symbol: 'USDT' as const, contract: USDC, decimals, currency: 'USD' as const, blacklist: 'none' as const }],
+      payout: { ...gamesConfig().networks[0].payout!, symbol: native } } })])),
+  'tron-nile': async () => {
+    const start = Math.floor(Date.now() / 1000) * 1000, chain = await tronChain({ start, funded: [[PAYER.address, 5_000n * TRX], [SENDER.address, 5_000n * TRX]] }), { node, usdt, vault } = chain;
+    await node.mine([mintCall(usdt, vault, 2_000n * USD)], start / 1000 + 3); node.finalize();
+    const client = () => new TronClient('https://tron.example/KEY', { fetcher: node.fetcher(() => 0n) });
+    return { symbol: 'USDT', address: tronAddress(tronWallet('player').address), signer: PAYER.signer, clients: () => ({ primary: client(), secondary: client() }) as never,
+      network: { id: 'tron-nile', name: 'TRON', chainId: node.chainId, factory: chain.factory, treasury: vault, blockSeconds: 3, maxBlockRange: 5000,
+        tokens: [{ symbol: 'USDT', contract: usdt, decimals: 6, currency: 'USD', blacklist: 'usdt' }],
+        payout: { ...gamesConfig().networks[0].payout!, treasury: vault, safe: { module: vault, delay: VAULT_DELAY }, txType: 'tron', maxFeeWei: 210n * SUN, minTipWei: 0n,
+          lowGasWei: 100n * TRX * SUN, symbol: 'TRX' } } };
+  },
+};
+for (const [id, elsewhere] of Object.entries(ELSEWHERE)) test(`the whole cycle on ${id}: the same dollars come in, are played with and go out in the coin of the network`, async () => {
+  const f = await fixture(await elsewhere()), p = await f.player(25n * USD), raw = 10n ** BigInt(f.config.networks[0].tokens[0].decimals);
+  assert.deepEqual(await p.seen(), { balance: 25n * USD, reserved: 0n, games: 25n * USD });
+  const bet = await p.bet(38);
+  assert.equal(bet.status, 200, JSON.stringify(bet.body));
+  const before = await p.games();
+  assert.equal(before, 25n * USD + (BigInt(bet.body.session.returnedUnits) - 38n) * CENT);
+  const made = await p.payout(10n * USD);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual([made.body.network, made.body.token, made.body.state], [id, 'USDT', 'checking']);
+  assert.equal(await p.games(), before - 10n * USD);
+  assert.deepEqual(await p.cashier(), { available: 0n, reserved: 10n * USD });
+  const row = (await f.db.prepare('SELECT network,symbol,raw_amount,amount_units FROM chain_payouts WHERE id=?').get(made.body.id))!;
+  assert.deepEqual([row.network, row.symbol, String(row.raw_amount), String(row.amount_units)], [id, 'USDT', String(10n * raw), String(10n * USD)]);
+  // The owner sees the coin and the network of both operations.
+  const report = (await f.admin('report', { source: 'payments', filters: { page: 1, size: 25 } })).body;
+  assert.deepEqual(report.rows.filter((r: any) => r.playerId === p.id).map((r: any) => [r.kind, r.currency, r.network]).sort(), [['deposit', 'usdt', id], ['withdrawal', 'usdt', id]]);
+  assert.equal((await p.call(`/api/crypto-wallet/chain/payouts/${made.body.id}/cancel`, {})).status, 200);
+  await f.move();
+  assert.equal(await p.games(), before, 'the cancelled payout is in the games again');
   await f.audit();
 });
 

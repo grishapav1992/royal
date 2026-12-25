@@ -9,8 +9,8 @@ import { pause, READ_RETRY, RpcError, type ProviderPair, type Rpc } from './test
 
 export type BlockTag = 'latest' | 'finalized';
 
-/** `again`: what the owner does after a failed read, the end of every error text. `tag`: the block every read is made at. */
-export function pairReader(rpc: ProviderPair, again: string, tag: BlockTag = 'latest') {
+/** `again`: what the owner does after a failed read, the end of every error text. `tag`: the block every read is made at. `label`: an address as the network writes it. */
+export function pairReader(rpc: ProviderPair, again: string, tag: BlockTag = 'latest', label: (address: string) => string = checksumAddress) {
   /** The answer both providers give, read again while they differ or one fails; an error that is no provider's failure passes through. */
   const both = async <T>(read: (provider: Rpc) => Promise<T>, what: string) => {
     let failed = false;
@@ -33,10 +33,10 @@ export function pairReader(rpc: ProviderPair, again: string, tag: BlockTag = 'la
     catch (error) { if (error instanceof RpcError && error.reverted) return '0x'; throw error; }
   };
   return {
-    both, call,
-    view: (to: string, data: string, what = 'чтение контракта ' + checksumAddress(to)) => both(p => call(p, to, data), what),
-    code: (address: string) => both(async p => String(await p.call<string>('eth_getCode', [address, tag])).toLowerCase(), 'код по адресу ' + checksumAddress(address)),
-    eth: (owner: string) => both(p => p.balance(owner), 'остаток ETH ' + checksumAddress(owner)),
+    both, call, label,
+    view: (to: string, data: string, what = 'чтение контракта ' + label(to)) => both(p => call(p, to, data), what),
+    code: (address: string) => both(async p => String(await p.call<string>('eth_getCode', [address, tag])).toLowerCase(), 'код по адресу ' + label(address)),
+    eth: (owner: string) => both(p => p.balance(owner), 'остаток монеты сети ' + label(owner)),
   };
 }
 export type PairReader = ReturnType<typeof pairReader>;

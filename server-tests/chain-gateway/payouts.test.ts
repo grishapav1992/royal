@@ -8,6 +8,7 @@ import { RLP } from '@ethereumjs/rlp';
 import { createEVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { PostgresDatabase } from '../../server/database';
+import { CryptoError } from '../../server/crypto/config';
 import { CryptoStore } from '../../server/crypto/store';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { checksumAddress, depositAddressForAccount, forwarderImplementation, depositAddressForVersion } from '../../server/chain-gateway/address';
@@ -23,10 +24,11 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
+import { tokenUnits } from '../../server/chain-gateway/safe';
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
@@ -86,6 +88,8 @@ class FakeChain {
   lag = 0n;
   /** The OP Stack L1 data fee of every transaction (0: none); the lowest tip the pools take; the gas of a transfer's estimate. */
   l1Fee = 0n; minTip = 0n; gasEstimate = 50_000n;
+  /** The gas of an empty transfer: more than 21 000 where it carries the L1 data cost too (Arbitrum). */
+  emptyGas = 21_000n;
   balances = new Map<string, bigint>(); native = new Map<string, bigint>([[TREASURY, 10n ** 17n]]);
   listed = new Set<string>(); paused = new Set<string>(); reverting = new Set<string>();
   factoryCode = REAL.code;
@@ -103,6 +107,7 @@ class FakeChain {
     const held = [...this.pool.values()].find(p => p.nonce === tx.nonce);
     if (held && (tx.maxFee * 10n < held.maxFee * 11n || tx.tip * 10n < held.tip * 11n)) throw refusal('underpriced');
     if (tx.tip < this.minTip) throw refusal('underpriced');
+    if (tx.data === '0x' && tx.gasLimit < this.emptyGas) throw refusal('rejected');
     if ((this.native.get(TREASURY) ?? 0n) < tx.gasLimit * tx.maxFee + this.l1Fee) throw refusal('funds');
     this.pool.set(String(tx.nonce), { ...tx, hash, raw });
     this.sent.push(raw);
@@ -120,7 +125,7 @@ class FakeChain {
     const to = '0x' + tx.data.slice(34, 74), amount = cancel ? 0n : BigInt('0x' + tx.data.slice(74, 138));
     const ok = cancel || (!this.reverting.has(tx.to) && !this.listed.has(tx.to + '|' + to) && this.balance(tx.to, TREASURY) >= amount);
     if (ok && !cancel) { this.balances.set(tx.to + '|' + TREASURY, this.balance(tx.to, TREASURY) - amount); this.mint(tx.to, to, amount); }
-    const gasUsed = cancel ? 21_000n : 50_000n;
+    const gasUsed = cancel ? this.emptyGas : 50_000n;
     this.native.set(TREASURY, (this.native.get(TREASURY) ?? 0n) - gasUsed * price - this.l1Fee);
     const logs: ChainLog[] = ok && !cancel ? [{ address: tx.to, topics: [TRANSFER_TOPIC, addressTopic(TREASURY), addressTopic(to)], data: '0x' + word(amount),
       blockNumber: block, blockHash: this.blockHash(block), transactionHash: tx.hash, logIndex: 0, removed: false }] : [];
@@ -180,6 +185,7 @@ class FakeRpc implements PayoutRpc {
   async estimateGas(from: string, to: string, data: string) {
     this.check('estimateGas');
     assert.equal(from, TREASURY);
+    if (data === '0x') { assert.equal(to, TREASURY); return this.chain.emptyGas; }
     const amount = BigInt('0x' + data.slice(74, 138));
     if (this.chain.paused.has(to) || this.chain.balance(to, TREASURY) < amount) throw new ChainRpcError('eth_estimateGas failed: execution reverted', 'invalid', 'reverted');
     return this.chain.gasEstimate;
@@ -356,7 +362,7 @@ test('an 18-decimal token pays the ledger amount 1:1 in coin units, and the same
   assert.deepEqual(again, first);
   assert.deepEqual(await f.balance(player), { available: 300_000_000n - 12_345_678n, reserved: 12_345_678n });
   assert.equal((await f.row(id)).raw_amount, '12345678000000000000');
-  assert.equal(payoutRaw(12_345_678n, 18), 12_345_678n * 10n ** 12n);
+  assert.equal(tokenUnits(12_345_678n, 18), 12_345_678n * 10n ** 12n);
   await rejects(f.request(player, 1_000_000n, { id, token: 'USDT' }), 409, /другого вывода/);
   await rejects(f.request(player, 12_345_678n, { id, token: 'USDC' }), 409);
   await paid(f, id);
@@ -1218,6 +1224,28 @@ test('both providers refuse for good: re-signed under the current settings witho
   await paid(f, next.id);
   assert.equal(Number((await f.row(next.id)).nonce), 1);
   await f.audit();
+});
+
+test('on Arbitrum the cancel of a stuck payout pays for its L1 data too: its gas is estimated, anywhere else it stays 21 000', async () => {
+  for (const [id, chainId, needs, limit] of [['arbitrum-sepolia', 421614, 21_478n, 27_922n], ['arbitrum-sepolia', 421614, 9_000_000n, 5_000_000n], ['base-sepolia', 84532, 21_000n, 21_000n]] as const) {
+    const f = await fixture({ id, chainId }), player = await f.player(300_000_000n), view = await f.request(player, 10_000_000n);
+    f.advance(MINUTE); await f.step();
+    assert.equal((await f.row(view.id)).state, 'sending');
+    f.chain.emptyGas = needs;
+    f.advance(2 * HOUR);
+    await f.payouts.cancelStuck(randomUUID(), command(view.id, player, 'Вывод завис, вернуть деньги'));
+    const estimates = f.primary.calls.filter(call => call === 'estimateGas').length;
+    f.advance(MINUTE); await f.step();
+    const cancel = (await f.txs(view.id)).at(-1)!;
+    assert.deepEqual([cancel.kind, BigInt(cancel.gas_limit)], ['cancel', limit], id);
+    assert.equal(f.primary.calls.filter(call => call === 'estimateGas').length - estimates, id === 'base-sepolia' ? 0 : 1);
+    // Data dearer than the ceiling: the providers refuse the cancel, and the payout keeps its reserve.
+    if (needs > limit) { assert.equal(cancel.refusal, 'rejected'); continue; }
+    await f.drive(4);
+    assert.deepEqual([(await f.row(view.id)).state, (await f.row(view.id)).end_reason], ['cancelled', 'owner-cancel'], id);
+    assert.deepEqual(await f.balance(player), { available: 300_000_000n, reserved: 0n });
+    await f.audit();
+  }
 });
 
 test('a stuck payout is cancelled only by the owner, after an hour, and its own transfer may still win the nonce', async () => {
@@ -3611,7 +3639,7 @@ test('createChainPayouts with the own signing server: payoutSigner picks the one
   const signingServer = { url: 'http://payout-signer:2590', address: '0x' + '7'.repeat(40) };
   const noRead = () => { throw new Error('no key file read'); };
   let turnkeyLoads: unknown[][] = [], serverLoads: unknown[][] = [];
-  const loadTurnkey = (path: string, settings: unknown) => { turnkeyLoads.push([path, settings]); return remoteSigner().signer; };
+  const loadTurnkey = (path: string, settings: unknown, options: { ceilings: ReadonlyMap<number, bigint> }) => { turnkeyLoads.push([path, settings, [...options.ceilings]]); return remoteSigner().signer; };
   const loadServer = (path: string, settings: { address: string }, options?: { ceilings?: ReadonlyMap<number, bigint> }) => {
     serverLoads.push([path, settings, [...options!.ceilings!]]);
     return { ...remoteSigner().signer, kind: 'server' as const, organizationId: null, address: settings.address };
@@ -3625,7 +3653,7 @@ test('createChainPayouts with the own signing server: payoutSigner picks the one
   // Turnkey signs, the server is the reserve.
   let status = await signer(make({ turnkey, signingServer, payoutSigner: 'turnkey' }, both));
   assert.deepEqual([status.kind, status.standby?.kind, status.standby?.address], ['turnkey', 'server', checksumAddress(signingServer.address)]);
-  assert.deepEqual([turnkeyLoads, serverLoads], [[['/api', turnkey]], [['/secret', signingServer, ceilings]]]);
+  assert.deepEqual([turnkeyLoads, serverLoads], [[['/api', turnkey, ceilings]], [['/secret', signingServer, ceilings]]]);
   // The server signs: Turnkey's key file is not read and may be gone; its settings may stay.
   for (const [config, env] of [[{ turnkey, signingServer, payoutSigner: 'server' }, both], [{ signingServer, payoutSigner: 'server' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret' }]] as [Partial<ChainGatewayConfig>, NodeJS.ProcessEnv][]) {
     status = await signer(make(config, env));
@@ -3656,4 +3684,106 @@ test('the turnkey block is read from the gateway file and refused when malformed
   assert.equal(chainGatewayConfig(env, read({})).turnkey, undefined);
   assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, apiKey: 'secret' } })), /Invalid turnkey settings: expected exactly/);
   assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, userId: 'x' } })), /Invalid turnkey\.userId/);
+});
+
+/** The fixture with a second network of its own chain beside Base Sepolia; silent: the networks whose providers do not answer. */
+async function twoNetworks() {
+  const f = await fixture(), silent = new Set<string>(), hanging = new Set<string>(), other = new FakeRpc(Object.assign(new FakeChain(), { chainId: 80002 }));
+  const second: ChainNetwork = { ...f.network, id: 'polygon-amoy', name: 'Polygon Amoy', chainId: 80002 };
+  f.config.networks.push(second);
+  f.payouts = new ChainPayouts(f.store, f.wallet, f.config, network => network.id === second.id ? { primary: other, secondary: other } : { primary: f.primary, secondary: f.secondary }, SIGNER,
+    { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  // A Safe quote is the only thing the form asks the chain for: a direct network is made silent where that is read.
+  const inner = f.payouts as unknown as { safeSnapshot(network: ChainNetwork): Promise<null> };
+  inner.safeSnapshot = async network => {
+    if (hanging.has(network.id)) return new Promise(() => {});
+    if (silent.has(network.id)) throw new CryptoError(503, 'silent');
+    return null;
+  };
+  return { ...f, second, silent, hanging,
+    offer: async (player: string) => (await f.payouts.player(player)).networks.map(n => n.offered === false ? '-' + n.id : n.id),
+    ask: (player: string, network: string, units = 10_000_000n) => f.payouts.create(player, { id: randomUUID(), network, token: 'USDC', address: PLAYER_WALLET, amountUnits: String(units) }) };
+}
+
+test('money goes out by the network it came in by while its casino wallet pays in full; otherwise the player chooses', async () => {
+  const f = await twoNetworks(), refused = /^Выбери сеть, из которой пришло пополнение: Polygon Amoy\.$/;
+  // Nothing says where the money came from (a credit of the owner): every network is open.
+  const credited = await f.player();
+  assert.deepEqual(await f.offer(credited), ['base-sepolia', 'polygon-amoy']);
+  assert.equal((await f.ask(credited, 'polygon-amoy')).network, 'polygon-amoy');
+
+  const player = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  await rejects(f.ask(player, 'base-sepolia'), 409, refused);
+  assert.equal(cashierEnglish['Выбери сеть, из которой пришло пополнение: {0}.'], 'Choose the network your deposit came by: {0}.');
+  // A deposit the network took back says nothing about the player's network.
+  const lost = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, lost, 20_000_000n, 'rolled_back', 'polygon-amoy');
+  assert.deepEqual(await f.offer(lost), ['base-sepolia', 'polygon-amoy']);
+  // Money that came by both goes out by either.
+  const both = await f.player();
+  for (const id of ['polygon-amoy', 'base-sepolia']) await unfinalDeposit(f as unknown as Fixture, both, 20_000_000n, 'provisional', id);
+  assert.deepEqual(await f.offer(both), ['base-sepolia', 'polygon-amoy']);
+
+  // The network of the deposit cannot pay the largest withdrawal today: it stays the first choice, and the others open.
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: 400_000_000n };
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', 'base-sepolia']);
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: PAYOUT.casinoDailyUnits };
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  // Without the coin for the fees nothing goes out there either.
+  const gas = (wei: bigint) => f.db.prepare(`INSERT INTO chain_payout_networks(network,treasury,gas_wei,updated_at) VALUES ('polygon-amoy',?,?,0)
+    ON CONFLICT(network) DO UPDATE SET gas_wei=excluded.gas_wei`).run(f.second.payout!.treasury, String(wei));
+  await gas(f.second.payout!.lowGasWei - 1n);
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', 'base-sepolia']);
+  await gas(f.second.payout!.lowGasWei);
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  // With nothing left there the form opens on a network that pays.
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: 10_000_000n };
+  assert.deepEqual(await f.offer(player), ['base-sepolia', 'polygon-amoy']);
+  assert.equal((await f.ask(player, 'base-sepolia')).state, 'checking');
+});
+
+test('a sum the network of the deposit does not pay goes out by another one, or a small balance would never leave', async () => {
+  const f = await twoNetworks(), player = await f.player(40_000_000n), refused = /^Выбери сеть, из которой пришло пополнение: Polygon Amoy\.$/;
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  await rejects(f.ask(player, 'base-sepolia', 20_000_000n), 409, refused);
+  f.second.payout = { ...f.second.payout!, minUnits: 50_000_000n };
+  // The form still names the network of the deposit; it knows the balance and opens the others itself.
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  await rejects(f.ask(player, 'polygon-amoy', 40_000_000n), 400, /^Минимальная сумма вывода 50,00 USD\.$/);
+  // Silent or not, it does not pay this sum.
+  f.silent.add('polygon-amoy');
+  assert.equal((await f.ask(player, 'base-sepolia', 20_000_000n)).network, 'base-sepolia');
+  f.silent.clear();
+  const rich = await f.player(400_000_000n);
+  await unfinalDeposit(f as unknown as Fixture, rich, 20_000_000n, 'provisional', 'polygon-amoy');
+  await rejects(f.ask(rich, 'base-sepolia', 50_000_000n), 409, refused);
+  assert.equal((await f.ask(rich, 'base-sepolia', 49_999_999n)).network, 'base-sepolia');
+});
+
+test('a network whose providers are silent closes no other one, and is not replaced by another for the money that came by it', async () => {
+  const f = await twoNetworks(), player = await f.player(), credited = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  const asked = await f.ask(player, 'polygon-amoy');
+  f.silent.add('base-sepolia');
+  assert.deepEqual([await f.offer(player), await f.offer(credited)], [['polygon-amoy'], ['polygon-amoy']]);
+  f.silent.clear(); f.silent.add('polygon-amoy');
+  assert.deepEqual(await f.offer(credited), ['base-sepolia']);
+  // It answers again in a minute, so the player is asked to wait, not sent elsewhere, and still sees the withdrawals under way.
+  assert.deepEqual(await f.offer(player), ['-base-sepolia']);
+  const under = await f.payouts.player(player);
+  assert.deepEqual([under.enabled, under.payouts.map(p => p.id)], [true, [asked.id]]);
+  await rejects(f.ask(player, 'base-sepolia'), 409, /Polygon Amoy/);
+  f.silent.add('base-sepolia');
+  await rejects(f.payouts.player(credited), 503);
+  // A provider that hangs is silent after a while and does not hold back the answer about the others.
+  f.silent.clear(); f.payouts.answerMs = 50; f.hanging.add('polygon-amoy');
+  assert.deepEqual([await f.offer(credited), await f.offer(player)], [['base-sepolia'], ['-base-sepolia']]);
+  f.hanging.clear();
+  await f.payouts.cancel(player, asked.id);
+  // The owner closed the network: the money may go out by another one.
+  f.silent.clear(); f.second.payout = { ...f.second.payout!, enabled: false };
+  assert.deepEqual(await f.offer(player), ['base-sepolia']);
+  assert.equal((await f.ask(player, 'base-sepolia')).network, 'base-sepolia');
 });

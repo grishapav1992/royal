@@ -3,14 +3,14 @@ import { verifyServiceSignature } from '../payments/protocol';
 import type { GasSigner, PayoutSignature } from '../chain-gateway/signer';
 import { signingDigest } from '../chain-gateway/transaction';
 import type { SigningLedger, SigningLimit } from './ledger';
-import { readUnsigned, signingShape, type SigningNetwork } from './policy';
+import { readRequest, signingShape, type SigningNetwork } from './policy';
 import { CLOCK_STATUS, DAILY_STATUS, HEALTH_PATH, IDENTITY_PATH, MAX_SIGNER_BODY, SIGNATURE_HEADER, SIGN_PATH, TIMESTAMP_HEADER } from './wire';
 
 // The own signing server: the reserve payout signer for when Turnkey fails (owner decision of 17.12.2026, the switch is made by hand). It holds
 // one payout key, which has no right on any chain until the owner names it the payer of the Safe module (setPayer), and answers three paths:
 //   GET  /healthz       no signature needed: the process runs
 //   POST /v1/identity   the signing address and the chain ids of its settings with their price ceilings and what is used of the allowance of a day
-//   POST /v1/sign       { "unsigned": "0x02..." } -> { "signature": { "yParity", "r", "s" }, "daily": {...} } within policy.ts and ledger.ts
+//   POST /v1/sign       { "unsigned": "0x02..." }, on TRON { "chainId", "unsigned": "0x0a..." } -> { "signature": { "yParity", "r", "s" }, "daily": {...} } within policy.ts and ledger.ts
 // It keeps the ledger of a day only, asks nobody and never sends a transaction. Answers: 400 malformed, 401 not our caller, 403 the policy refuses
 // (its reason), 404, 405, 413, 422 the key failed its self-check, 423 over the allowance of 24 hours (DAILY_STATUS), 425 our caller, but the two
 // clocks are over a minute apart (CLOCK_STATUS), 503 the ledger cannot be written, so nothing is signed. The journal names
@@ -41,8 +41,7 @@ export function createSigningApp({ networks, signer, secret, ledger, now = Date.
   const sign = (body: string): [status: number, answer: object] => {
     let request: unknown;
     try { request = JSON.parse(body); } catch { return [400, { error: 'malformed' }]; }
-    const fields = request && typeof request === 'object' && Object.keys(request).join(',') === 'unsigned'
-      ? readUnsigned((request as { unsigned: unknown }).unsigned) : null;
+    const fields = readRequest(request);
     if (!fields) return [400, { error: 'malformed' }];
     const found = signingShape(networks, signer.address, fields, now()), where = `chain id ${fields.chainId}, nonce ${fields.nonce}`;
     if ('refusal' in found) {
@@ -64,8 +63,10 @@ export function createSigningApp({ networks, signer, secret, ledger, now = Date.
       log(`Payout signer: the key failed its self-check, ${where}`);
       return [422, { error: 'fault' }];
     }
+    // The payment's id is the first word of the call, on TRON the second, after the number.
+    const first = fields.type === 41 ? 74 : 10;
     log(`Payout signer: signed ${found.shape}, ${where}`
-      + (found.shape === 'pay' ? `, payout ${fields.data.slice(10, 26)}, amount ${BigInt('0x' + fields.data.slice(202, 266))}` : ''));
+      + (found.shape === 'pay' ? `, payout ${fields.data.slice(first, first + 16)}, amount ${BigInt('0x' + fields.data.slice(first + 192, first + 256))}` : ''));
     return [200, { signature: { yParity: signature.yParity, r: quantity(signature.r), s: quantity(signature.s) }, daily: daily(network) }];
   };
 

@@ -1,5 +1,6 @@
 import { CHAIN_ALERT_LEVEL,CHAIN_ROLLBACK_RETURN_TEXT,chainRollbackReturnable,chainTelegramText,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutBlockText,chainPayoutStopText,chainSafeLines,chainSanctionsLines,chainSignerDailyLine,chainSignerText,chainStandbyLine,chainPayoutWaitText,type ChainPayoutSafeCause,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,chainRollbackCloseText,CHAIN_WRITE_OFF_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainProviderSpare,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {AUTO_WRITE_OFF_AFTER_MS,AUTO_WRITE_OFF_BURST,CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView} from '../shared/chainWriteOff';
+import {chainAddress,inNetworkWords,isTronNetwork,shownHash} from '../shared/chainTron';
 import {capital,clock,count,date,fold,h,money,moment,playerLink,plural,shortHash} from './format';
 
 const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep','payout','again'];
@@ -27,7 +28,7 @@ function spareText(s:ChainProviderSpare|undefined){
   return`<small class="spare ${s.state==='works'||s.state==='bad'?'warning':''}">${h(text)}</small>`;
 }
 /** The sweep to the casino wallet in a network card: why it waits, what lies on player addresses, the open transaction and the gas payer. */
-function sweepBlock(w:ChainSweepNetworkStatus){
+function sweepBlock(id:string,w:ChainSweepNetworkStatus){
   // A reason of a newer payment service still gets a neutral badge and text, never the calm 'Ждёт суммы'.
   const [state,label]=(w.open?SWEEP_BADGE.open:w.wait?SWEEP_BADGE[w.wait.reason]??['review','Пауза']:SWEEP_BADGE.amount);
   // A balance shown next to its threshold is rounded down and the threshold up, so a balance below it never reads as the same figure.
@@ -42,9 +43,9 @@ function sweepBlock(w:ChainSweepNetworkStatus){
   // No count while the sweeper itself says the gas is short: the badge already says so.
   const left=w.wait?.reason==='gas'?null:sweepsLeft(balance,wei(w.gas.reserveWei,true),wei(w.gas.perSweepWei,true));
   const lowWei=wei(w.gas.lowWei),low=(w.enabled||!!o)&&balance!==null&&lowWei!==null&&balance<lowWei;
-  return`<section class="network-sweep"><div class="sweep-title"><h4>Сбор в кошелёк казино</h4><span class="badge ${state}">${label}</span></div>`
-    +(reason?`<p class="sweep-wait ${state}">${h(CHAIN_SWEEP_WAIT_TEXT[reason]??CHAIN_SWEEP_WAIT_FALLBACK)}${tail}</p>`:'')
-    +(o?`<div class="sweep-open"><strong>Идёт сбор ${o.id}: ${money(o.expectedUnits)} ${h(o.token)} с ${count(o.addresses)} ${plural(o.addresses,'адреса','адресов','адресов')}</strong><span>Транзакция <code title="${h(o.txHash)}">${h(shortHash(o.txHash))}</code>: попытка ${count(o.attempts)}, ${o.minedBlock===null?`отправлена ${h(date(o.acceptedAt??o.createdAt))}, ждёт блока`:`в блоке ${count(o.minedBlock)}, ждёт окончательного подтверждения`}</span></div>`:'')
+  return`<section class="network-sweep"><div class="sweep-title"><h4>Сбор в кошелёк казино</h4><span class="badge ${state}">${inNetworkWords(id,label)}</span></div>`
+    +(reason?`<p class="sweep-wait ${state}">${h(inNetworkWords(id,CHAIN_SWEEP_WAIT_TEXT[reason]??CHAIN_SWEEP_WAIT_FALLBACK))}${tail}</p>`:'')
+    +(o?`<div class="sweep-open"><strong>Идёт сбор ${o.id}: ${money(o.expectedUnits)} ${h(o.token)} с ${count(o.addresses)} ${plural(o.addresses,'адреса','адресов','адресов')}</strong><span>Транзакция <code title="${h(shownHash(id,o.txHash))}">${h(shortHash(shownHash(id,o.txHash)))}</code>: попытка ${count(o.attempts)}, ${o.minedBlock===null?`отправлена ${h(date(o.acceptedAt??o.createdAt))}, ждёт блока`:`в блоке ${count(o.minedBlock)}, ждёт окончательного подтверждения`}</span></div>`:'')
     +(w.enabled&&!o?`<p class="sweep-rule">${h(chainSweepRule(w,Date.now(),money,date))}</p>`:'')
     +`<ul class="network-stats sweep-stats">${w.waiting.length?w.waiting.map(t=>line('На адресах игроков',`${money(t.units)} ${h(t.token)} на ${count(t.addresses)} ${plural(t.addresses,'адресе','адресах','адресах')}${t.oldestAt!==null?', самый старый перевод '+h(date(t.oldestAt)):''}`)).join(''):line('На адресах игроков','несобранных пополнений нет')}`
     +w.tokenWaits.map(t=>`<li class="critical"><strong>Монета ${h(t.token)} не переводится, проверка до ${h(date(t.until))}</strong></li>`).join('')
@@ -64,7 +65,7 @@ const PAYOUT_STATE:Record<ChainPayoutState,readonly[string,string]>={checking:['
 const PAYOUT_END:Record<string,string>={player:'отменён игроком',owner:'отклонён владельцем','owner-mark':'отмечен выплаченным владельцем','owner-cancel':'зависший отменён владельцем',
   deposit:'отменён: пополнение пропало из сети и списано','check-blacklist':'адрес в чёрном списке эмитента','check-sanctions':'адрес в санкционном списке','check-address':'адрес нельзя использовать для вывода',
   reverted:'перевод откатился в сети, деньги вернулись игроку'};
-const CHECK_TEXT:Record<ChainPayoutCheck,string>={clean:'чисто',listed:'адрес в списке',skipped:'пропущена (тестовая сеть)',failed:'не ответила, повторяется'};
+const CHECK_TEXT:Record<ChainPayoutCheck,string>={clean:'чисто',listed:'адрес в списке',skipped:'пропущена (тестовая сеть)',absent:'у монеты его нет',failed:'не ответила, повторяется'};
 /** A payout transaction signed this long ago and not in a block may be cancelled by the owner (PAYOUT_STUCK_ALERT_MS of the payment service). */
 const stuckPayout=(p:ChainPayoutNetworkStatus,now:number)=>{const f=p.queue.inflight;return!!f&&f.seenBlock===null&&f.signedAt!==null&&now-f.signedAt>=CHAIN_SWEEP_STUCK_MS;};
 /** One limit of the last 24 hours against its configured value, as a meter like the request budget of the card. */
@@ -80,12 +81,13 @@ const blockedPayoutsText=(gatewayOn:boolean)=>gatewayOn
   ?'Новые заявки не принимаются, новые переводы не отправляются. Перевод, уже отправленный в сеть, сервис доводит до конца. Одобренные выводы ждут в очереди, деньги игроков в резерве, их можно отклонить.'
   :'Платёжный шлюз выключен: новые заявки не принимаются, переводы не отправляются, и даже уже отправленный перевод сервис не проверяет, пока шлюз не включён. Одобренные выводы ждут в очереди, деньги игроков в резерве.';
 /** Block 'safe': what does not fit on chain and what the owner does about it. */
-const safeBlockText=(cause:string|null)=>{const found=CHAIN_PAYOUT_SAFE_TEXT[cause as ChainPayoutSafeCause];return found?`Вывод остановлен: ${found.title} ${found.fix}`:CHAIN_PAYOUT_BLOCK_TEXT.safe;};
+const safeBlockText=(id:string,cause:string|null)=>{const found=CHAIN_PAYOUT_SAFE_TEXT[cause as ChainPayoutSafeCause];return inNetworkWords(id,found?`Вывод остановлен: ${found.title} ${found.fix}`:CHAIN_PAYOUT_BLOCK_TEXT.safe);};
 /** Safe mode: the Safe, the module, the payout key, the module's state and limits and the last on-chain check, as lines of the payout list. */
-function safeLines(s:NonNullable<ChainPayoutNetworkStatus['safe']>){
-  return chainSafeLines(s,money,date).map(l=>/^0x[0-9a-f]{40}$/.test(l.value)
-    ?`<li class="sweep-address ${l.level}"><span>${h(l.title)}:</span> <code class="full-address">${h(l.value)}</code></li>`
-    :`<li class="${l.level}"><span>${h(l.title)}:</span> <strong>${h(l.value)}</strong></li>`).join('');
+function safeLines(id:string,s:NonNullable<ChainPayoutNetworkStatus['safe']>){
+  // The vault of TRON is the casino wallet itself, named above the lines already: no Safe and no module of their own.
+  return chainSafeLines(s,money,date).filter(l=>!isTronNetwork(id)||l.value!==s.safe).map(l=>chainAddress(l.value)
+    ?`<li class="sweep-address ${l.level}"><span>${h(inNetworkWords(id,l.title))}:</span> <code class="full-address">${h(l.value)}</code></li>`
+    :`<li class="${l.level}"><span>${h(inNetworkWords(id,l.title))}:</span> <strong>${h(inNetworkWords(id,l.value))}</strong></li>`).join('');
 }
 /** Who signs payouts: for Turnkey its organization and the weekly probe signatures on every chain id (transactions that can never be mined). */
 function signerText(p:ChainPayoutNetworkStatus,s:ChainPayoutSignerStatus|null|undefined){
@@ -104,15 +106,15 @@ function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean,signerStatus?:
   const daily=p.safe?chainSignerDailyLine(signerStatus?.daily,p.id,date,(wei,round)=>`${chainNativeAmount(wei,round)} ${p.symbol}`):null;
   const risk=p.risk==='misttrack'?'MistTrack':p.risk==='testnet-skip'?'пропускается (тестовая сеть)':'не задана';
   const waitLevel=p.wait&&['tokens','gas','factory','rejected','signer-daily'].includes(p.wait.reason)?'failed':'review';
-  return`<section class="network-payout" data-payout-network="${h(p.id)}"><div class="sweep-title"><h4>Вывод игрокам</h4><span class="badge ${state}">${label}</span></div>`
+  return`<section class="network-payout" data-payout-network="${h(p.id)}"><div class="sweep-title"><h4>Вывод игрокам</h4><span class="badge ${state}">${inNetworkWords(p.id,label)}</span></div>`
     +(p.stop?''
-      :p.block==='safe'?`<p class="sweep-wait failed">${h(safeBlockText(p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>`
-      :p.block?`<p class="sweep-wait ${p.block==='off'||p.block==='mainnet'?'':'failed'}">${h(chainPayoutBlockText(p.block,p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail&&p.block!=='sanctions'?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
-    +(p.wait&&!p.stop?`<p class="sweep-wait ${waitLevel}">${h(chainPayoutWaitText(p.wait.reason,p.signer)??'Следующий вывод пока не отправляется. Причина в «Событиях сетей» ниже.')} Так с ${h(date(p.wait.since))}.</p>`:'')
-    +(f?`<div class="sweep-open"><strong>Отправляется вывод ${h(shortPayout(f.id))}</strong><span>${f.txHash?`Транзакция <code title="${h(f.txHash)}">${h(shortHash(f.txHash))}</code>: `:''}попытка ${count(f.attempts)}, номер ${count(f.nonce)}, ${f.seenBlock===null?(f.signedAt===null?'ещё не подписана':`подписана ${h(date(f.signedAt))}, ждёт блока`):`в блоке ${count(f.seenBlock)}, ждёт окончательного подтверждения`}</span>${f.cancelRequestedAt!==null?`<span>Отмена запрошена ${h(date(f.cancelRequestedAt))}: деньги вернутся игроку, когда пустая транзакция кошелька казино станет окончательной.</span>`:stuck?'<span class="payout-stuck">Больше часа не в блоке. Отменить его можно на «Главной».</span>':''}</div>`:'')
+      :p.block==='safe'?`<p class="sweep-wait failed">${h(safeBlockText(p.id,p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>`
+      :p.block?`<p class="sweep-wait ${p.block==='off'||p.block==='mainnet'?'':'failed'}">${h(inNetworkWords(p.id,chainPayoutBlockText(p.block,p.blockDetail)))} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail&&p.block!=='sanctions'?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
+    +(p.wait&&!p.stop?`<p class="sweep-wait ${waitLevel}">${h(inNetworkWords(p.id,chainPayoutWaitText(p.wait.reason,p.signer)??'')||'Следующий вывод пока не отправляется. Причина в «Событиях сетей» ниже.')} Так с ${h(date(p.wait.since))}.</p>`:'')
+    +(f?`<div class="sweep-open"><strong>Отправляется вывод ${h(shortPayout(f.id))}</strong><span>${f.txHash?`Транзакция <code title="${h(shownHash(p.id,f.txHash))}">${h(shortHash(shownHash(p.id,f.txHash)))}</code>: `:''}попытка ${count(f.attempts)}, номер ${count(f.nonce)}, ${f.seenBlock===null?(f.signedAt===null?'ещё не подписана':`подписана ${h(date(f.signedAt))}, ждёт блока`):`в блоке ${count(f.seenBlock)}, ждёт окончательного подтверждения`}</span>${f.cancelRequestedAt!==null?`<span>Отмена запрошена ${h(date(f.cancelRequestedAt))}: деньги вернутся игроку, ${inNetworkWords(p.id,'когда пустая транзакция кошелька казино станет окончательной')}.</span>`:stuck?'<span class="payout-stuck">Больше часа не в блоке. Отменить его можно на «Главной».</span>':''}</div>`:'')
     +`<ul class="network-stats sweep-stats">`
-    +(p.treasury?`<li class="sweep-address"><span>${p.safe?'Кошелёк казино (Safe)':'Кошелёк казино'}:</span> <code class="full-address">${h(p.treasury)}</code><small>Подпись: ${signer}. Проверка риска: ${risk}.</small></li>`:'')
-    +(p.safe?safeLines(p.safe):'')
+    +(p.treasury?`<li class="sweep-address"><span>${p.safe&&!isTronNetwork(p.id)?'Кошелёк казино (Safe)':'Кошелёк казино'}:</span> <code class="full-address">${h(p.treasury)}</code><small>Подпись: ${signer}. Проверка риска: ${risk}.</small></li>`:'')
+    +(p.safe?safeLines(p.id,p.safe):'')
     +(standby?`<li class="${standby.level}"><span>Запасной сервер подписи:</span> <strong>${h(standby.text)}</strong></li>`:'')
     +(daily?`<li class="${daily.level}"><span>Подписи запасного сервера за 24 часа:</span> <strong>${h(daily.text)}</strong></li>`:'')
     +line('Монеты в кошельке казино',p.balances.tokens.length?p.balances.tokens.map(t=>`${money(t.units)} ${h(t.token)}`).join(', '):'ещё не проверялись')
@@ -159,7 +161,7 @@ function depositRiskText(r:NonNullable<ChainNetworkStatus['risk']>){
   return h(mode+(held?'; '+held:''));
 }
 /** Payouts of a network stopped until the owner resumes them: why, and the button, in sight without opening the technical data. */
-const payoutStop=(p:ChainPayoutNetworkStatus)=>p.stop?`<div class="payout-halt"><strong>Вывод в сети остановлен.</strong><span>${p.stop.at===null?'Время остановки не сохранено':'Остановлен '+h(date(p.stop.at))}</span><p>${h(chainPayoutStopText(p.stop,p.signer))}</p><details><summary>Подробнее</summary><code>${h(p.stop.reason)}</code></details><p>Новые заявки в этой сети не принимаются и выводы не подписываются, пока вывод не возобновлён. Деньги игроков в резерве.</p>${p.block&&p.block!=='stopped'?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">Кроме остановки: ${h(chainPayoutBlockText(p.block,p.blockDetail))} После возобновления вывод останется выключенным, пока это не исправлено.</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:''}<button class="primary" data-payout-resume="${h(p.id)}">Возобновить вывод</button></div>`:'';
+const payoutStop=(p:ChainPayoutNetworkStatus)=>p.stop?`<div class="payout-halt"><strong>Вывод в сети остановлен.</strong><span>${p.stop.at===null?'Время остановки не сохранено':'Остановлен '+h(date(p.stop.at))}</span><p>${h(inNetworkWords(p.id,chainPayoutStopText(p.stop,p.signer)))}</p><details><summary>Подробнее</summary><code>${h(p.stop.reason)}</code></details><p>Новые заявки в этой сети не принимаются и выводы не подписываются, пока вывод не возобновлён. Деньги игроков в резерве.</p>${p.block&&p.block!=='stopped'?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">Кроме остановки: ${h(inNetworkWords(p.id,chainPayoutBlockText(p.block,p.blockDetail)))} После возобновления вывод останется выключенным, пока это не исправлено.</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:''}<button class="primary" data-payout-resume="${h(p.id)}">Возобновить вывод</button></div>`:'';
 
 // Decisions of the owner, on the first page: who, how much, why it waits and the buttons. What the checks found is one click below.
 type Tone='good'|'bad'|'warn';
@@ -191,10 +193,10 @@ function payoutRows(s:ChainGatewayStatus,name:(id:string)=>string):Row[]{
     const found=waiting&&r.evidence?.kind==='transfer';
     const markable=waiting&&(r.signed||!!r.evidence||r.review.some(x=>['foreign','log','transfer'].includes(x)));
     const why=waiting?[h(capital(chainPayoutReviewText(r.review.join(','))||'причина не указана'))+'.',
-      ...(r.evidence?[`${r.evidence.kind==='log'?'Транзакция вывода без перевода на адрес':'Найден перевод на адрес'}: <code title="${h(r.evidence.txHash)}">${h(shortHash(r.evidence.txHash))}</code>, блок ${count(r.evidence.block)}.`]:[]),
+      ...(r.evidence?[`${r.evidence.kind==='log'?'Транзакция вывода без перевода на адрес':'Найден перевод на адрес'}: <code title="${h(shownHash(r.network,r.evidence.txHash))}">${h(shortHash(shownHash(r.network,r.evidence.txHash)))}</code>, блок ${count(r.evidence.block)}.`]:[]),
       ...(r.signed&&!found?['Перевод уже подписывался: отклонение сначала проверит сеть.']:[]),
       ...(found?['Деньги до игрока дошли. Проверь перевод и отметь вывод выплаченным.']:[])]
-      :['Отмена отправит пустую транзакцию с тем же номером. Деньги вернутся игроку, когда она станет окончательной.'];
+      :[inNetworkWords(r.network,'Отмена отправит пустую транзакцию с тем же номером. Деньги вернутся игроку, когда она станет окончательной.')];
     const {note,tone}=waiting?payoutNote(r):{note:'Больше часа не в блоке',tone:'warn' as Tone};
     const button=(action:string,text:string,kind='secondary')=>`<button class="${kind}" data-payout-action="${action}" data-payout-id="${h(r.id)}">${text}</button>`;
     const actions=found?button('mark-paid','Отметить выплаченным','primary')
@@ -217,7 +219,7 @@ function depositFacts(r:ChainDepositCheckRow){
     :r.cause?(CHAIN_DEPOSIT_HOLD_TEXT[r.cause]??r.cause)+(r.cause==='no-answer'&&unasked?' '+unasked:'')
     :r.state==='checking'?'MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.'+(unasked?' '+unasked:''):'')+(old?' '+old:'');
   return fact('Отправитель',`<code class="full-address">${h(r.sender)}</code>`)+fact('Оценка риска',h(risk))+fact('Почему ждёт',why?h(why):'<span class="muted">не ждёт</span>')
-    +fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code><span>Найдено ${h(date(r.createdAt))}${r.heldAt!==null?', ждёт с '+h(date(r.heldAt)):''}</span>`);
+    +fact('Транзакция',`<code title="${h(shownHash(r.network,r.txHash))}">${h(shortHash(shownHash(r.network,r.txHash)))}</code><span>Найдено ${h(date(r.createdAt))}${r.heldAt!==null?', ждёт с '+h(date(r.heldAt)):''}</span>`);
 }
 const waitsForOwner=(r:ChainDepositCheckRow)=>r.state==='review'&&r.decision===null;
 const depositRows=(s:ChainGatewayStatus,name:(id:string)=>string):Row[]=>(s.depositChecks??[]).filter(waitsForOwner).map(r=>({id:r.id,kind:'deposit',
@@ -226,7 +228,7 @@ const depositRows=(s:ChainGatewayStatus,name:(id:string)=>string):Row[]=>(s.depo
   actions:`<button class="secondary" data-deposit-action="credit" data-deposit-id="${h(r.id)}">Зачислить</button><button class="secondary" data-deposit-action="freeze" data-deposit-id="${h(r.id)}">Заморозить</button>`,facts:depositFacts(r)}));
 function rollbackFacts(r:ChainRollbackRow){
   const when=r.cause==='settings'?(r.createdAt!==undefined?'зачислено '+h(date(r.createdAt))+', сети нет в настройках':'сети нет в настройках'):'пропало '+h(date(r.rolledBackAt??0));
-  return fact('Что с пополнением',h(chainRollbackText(r))+`<span>${capital(when)}</span>`)+fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>, последний блок ${count(r.block)}`)
+  return fact('Что с пополнением',h(chainRollbackText(r))+`<span>${capital(when)}</span>`)+fact('Транзакция',`<code title="${h(shownHash(r.network,r.txHash))}">${h(shortHash(shownHash(r.network,r.txHash)))}</code>, последний блок ${count(r.block)}`)
     +(r.takenUnits!==undefined&&r.takenUnits!==null?fact('Списано с игрока',money(r.takenUnits)+' USD'):'')+(r.returnedAt?fact('Возвращено игроку',`${money(r.takenUnits??'0')} USD, ${h(date(r.returnedAt))}`):'')
     +(typeof r.autoAt==='number'?fact('Спишется само',h(date(r.autoAt))):'')+(r.auto?fact('Кто списал','Автоматически'):'')+(r.resolveReason?fact('Что проверено',h(r.resolveReason)):'');
 }
@@ -290,7 +292,7 @@ function networkCard(id:string,s:ChainGatewayStatus,open:boolean,n?:ChainNetwork
     +`<details class="network-tech"><summary>Технические данные</summary><p class="network-note">Код сети: <code>${h(id)}</code></p>`
     +(n?providerUsage(n,'primary')+providerUsage(n,'secondary')+`<p class="network-note">Счётчик обнулится ${h(date(s.resetAt))}.</p>`
       +(n.limited?'<p class="network-limited">Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут. Подтверждения, страховка и зачисления не замедляются.</p>':'')
-      +`<ul class="network-stats">${stat('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${stat('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${stat('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${stat('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${stat('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${n.risk?stat('Проверка отправителя',depositRiskText(n.risk),n.risk.review||n.risk.mode===null?'warning':''):''}${n.risk?.stranded&&(n.risk.stranded.addresses||n.risk.frozen)?stat('Зачислено, но не соберётся',h(chainStrandedText(n.risk.stranded,money)),n.risk.stranded.addresses?'warning':''):''}${n.finality?stat('Зачисление',h(finalityText(n.finality)),n.finality.rolledBack?'critical':n.finality.stuck?'warning':''):''}${stat('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}`:'')
+      +`<ul class="network-stats">${stat('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${stat('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${stat('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${stat('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${stat('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${n.risk?stat('Проверка отправителя',depositRiskText(n.risk),n.risk.review||n.risk.mode===null?'warning':''):''}${n.risk?.stranded&&(n.risk.stranded.addresses||n.risk.frozen)?stat('Зачислено, но не соберётся',h(chainStrandedText(n.risk.stranded,money)),n.risk.stranded.addresses?'warning':''):''}${n.finality?stat('Зачисление',h(finalityText(n.finality)),n.finality.rolledBack?'critical':n.finality.stuck?'warning':''):''}${stat('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.id,n.sweep):''}`:'')
     +(p?payoutBlock(p,s.enabled,s.payouts?.signer):'')+`</details></div></details>`;
 }
 const DEPOSIT_CHECK_STATE:Record<string,readonly[string,string]>={review:['pending','Зачисляется'],checking:['pending','Проверяется'],frozen:['failed','Заморожено']};
@@ -314,13 +316,13 @@ function payoutRecent(s:ChainGatewayStatus,name:(id:string)=>string){
     const [badgeClass,stateText]=PAYOUT_STATE[r.state]??['review',h(String(r.state))];
     const how=[r.approval==='auto'?'одобрен автоматически':r.approval==='owner'?'одобрен владельцем':'',r.endReason?PAYOUT_END[r.endReason]??r.endReason:'',r.cancelRequestedAt!==null&&!r.endReason?'отмена запрошена':'',
       r.depositWait?'ждёт окончательного подтверждения пополнения игрока':''].filter(Boolean).join(', ');
-    return`<tr><td>${playerLink(r.playerId,r.playerName)}<small>${h(date(r.createdAt))}</small></td><td class="number"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(name(r.network))}</small></td><td data-label="Адрес"><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td data-label="Транзакция">${r.txHash?`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`:'<span class="muted">нет</span>'}</td><td class="payout-how"><span class="badge ${badgeClass}">${stateText}</span>${how?`<small>${h(capital(how))}</small>`:''}</td></tr>`;
+    return`<tr><td>${playerLink(r.playerId,r.playerName)}<small>${h(date(r.createdAt))}</small></td><td class="number"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(name(r.network))}</small></td><td data-label="Адрес"><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td data-label="Транзакция">${r.txHash?`<code title="${h(shownHash(r.network,r.txHash))}">${h(shortHash(shownHash(r.network,r.txHash)))}</code>`:'<span class="muted">нет</span>'}</td><td class="payout-how"><span class="badge ${badgeClass}">${stateText}</span>${how?`<small>${h(capital(how))}</small>`:''}</td></tr>`;
   }).join('');
   return fold('gateway-payout-recent','Последние выводы',p.recent.length,table('<th>Игрок</th><th class="number">Сумма</th><th>Адрес</th><th>Транзакция</th><th>Состояние</th>',rows,5,'Выводов пока не было'));
 }
 export function networksView(s:ChainGatewayStatus,opened:ReadonlySet<string>){
   const name=networkNames(s),items=networkProblems(s),network=(id:string)=>id?h(name(id)):'Шлюз',payouts=s.payouts?.networks??[];
-  const reviews=s.reviews.map(r=>`<tr><td>${playerLink(r.playerId,r.playerName)}<small>${h(date(r.createdAt))}</small></td><td class="number"><strong>${money(r.units)} ${h(r.token)}</strong><small>${network(r.network)}</small></td><td data-label="Транзакция"><code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code></td></tr>`).join('');
+  const reviews=s.reviews.map(r=>`<tr><td>${playerLink(r.playerId,r.playerName)}<small>${h(date(r.createdAt))}</small></td><td class="number"><strong>${money(r.units)} ${h(r.token)}</strong><small>${network(r.network)}</small></td><td data-label="Транзакция"><code title="${h(shownHash(r.network,r.txHash))}">${h(shortHash(shownHash(r.network,r.txHash)))}</code></td></tr>`).join('');
   const alerts=s.alerts.map(a=>{
     const [badgeClass,levelText]=ALERT_LEVEL_TEXT[CHAIN_ALERT_LEVEL[a.code]??'warning'],text=chainAlertText(a,name(a.network),money);
     const detail=a.params?.detail??(a.code==='halt'?a.params?.reason:undefined);
@@ -331,7 +333,7 @@ export function networksView(s:ChainGatewayStatus,opened:ReadonlySet<string>){
     const [badgeClass,stateText]=SWEEP_STATE[r.state==='released'?r.endReason??'rejected':r.state]??['review',String(r.state)];
     const swept=r.sweptUnits!==null?money(r.sweptUnits):r.state==='open'?`<span class="muted">ожидается ${money(r.expectedUnits)}</span>`:'<span class="muted">не собрано</span>';
     const fee=r.feeWei!==null?`${chainNativeAmount(r.feeWei)} ${h(symbols.get(r.network)??'')}`.trim():`<span class="muted">${r.state==='open'?'ещё нет':'нет'}</span>`;
-    return`<tr><td>${network(r.network)}, ${h(r.token)}<small>${h(date(r.createdAt))}</small></td><td class="number" data-label="Собрано">${swept}<small>${count(r.addresses)} ${plural(r.addresses,'адрес','адреса','адресов')}</small></td><td class="number" data-label="Комиссия">${fee}</td><td data-label="Транзакция">${r.txHash?`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`:'<span class="muted">нет</span>'}</td><td><span class="badge ${badgeClass}">${stateText}</span></td></tr>`;
+    return`<tr><td>${network(r.network)}, ${h(r.token)}<small>${h(date(r.createdAt))}</small></td><td class="number" data-label="Собрано">${swept}<small>${count(r.addresses)} ${plural(r.addresses,'адрес','адреса','адресов')}</small></td><td class="number" data-label="Комиссия">${fee}</td><td data-label="Транзакция">${r.txHash?`<code title="${h(shownHash(r.network,r.txHash))}">${h(shortHash(shownHash(r.network,r.txHash)))}</code>`:'<span class="muted">нет</span>'}</td><td><span class="badge ${badgeClass}">${stateText}</span></td></tr>`;
   }).join('');
   const frozen=(s.frozen??[]).map(r=>`<tr><td>${playerLink(r.playerId,r.playerName)}<small>${network(r.network)}, ${h(r.token)}</small></td><td class="number"><strong>${money(r.units)}</strong>${r.emptiedAt!==undefined?`<small class="emptied">расхождение ${h(date(r.emptiedAt))}</small>`:''}</td><td data-label="Адрес"><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td data-label="Заморожен">${h(date(r.since))}</td><td data-label="Проверка">${h(date(r.checkedAt))}</td></tr>`).join('');
   const telegram=s.enabled?chainTelegramText(s.telegram,date):null,usage=s.depositRiskUsage;

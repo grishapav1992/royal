@@ -1,3 +1,4 @@
+import { chainAddress } from '../shared/chainTron';
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { language, t } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -27,14 +28,14 @@ export type ChainDeposit = { network: string; networkName: string; token: string
   operationId: string | null; createdAt: number; takenUnits?: string; writtenOffAt?: number };
 export type ChainSnapshot = { enabled: boolean; minDepositUnits: string; pooledUnits: string; networks: ChainNetworkView[]; searches: ChainSearch[]; deposits: ChainDeposit[] };
 
-const NETWORK_ID = /^[a-z][a-z0-9-]{1,31}$/, ADDRESS = /^0x[0-9a-fA-F]{40}$/, TX = /^0x[0-9a-fA-F]{64}$/;
+const NETWORK_ID = /^[a-z][a-z0-9-]{1,31}$/, TX = /^0x[0-9a-fA-F]{64}$/;
 const STATES: ChainDepositState[] = ['credited', 'below_minimum', 'review', 'checking', 'held', 'frozen', 'lost', 'written_off'];
 const time = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0;
-const validToken = (row: ChainToken) => !!row && ['USDC', 'USDT'].includes(row.symbol) && typeof row.contract === 'string' && ADDRESS.test(row.contract);
+const validToken = (row: ChainToken) => !!row && ['USDC', 'USDT'].includes(row.symbol) && typeof row.contract === 'string' && chainAddress(row.contract);
 const validName = (name: unknown) => typeof name === 'string' && name.trim().length > 0 && name.length <= 40;
 const validNetwork = (row: ChainNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && typeof row.paused === 'boolean' && Number.isSafeInteger(row.lookbackMinutes) && row.lookbackMinutes > 0 && row.lookbackMinutes <= 1440
-  && typeof row.address === 'string' && ADDRESS.test(row.address) && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(validToken)
+  && typeof row.address === 'string' && chainAddress(row.address) && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(validToken)
   && (row.addressChangedAt === undefined || row.addressChangedAt === null || time(row.addressChangedAt))
   && (row.creditAt === undefined || row.creditAt === 'safe' || row.creditAt === 'finalized')
   && (row.test === undefined || typeof row.test === 'boolean');
@@ -164,12 +165,13 @@ export const OPEN_PAYOUT_STATES: ChainPayoutPlayerState[] = ['checking', 'approv
 const validPayoutNetwork = (row: ChainPayoutNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(token => TOKENS.includes(token))
   && (row.manualApproval === undefined || typeof row.manualApproval === 'boolean') && (row.test === undefined || typeof row.test === 'boolean')
-  && (row.depositSender === undefined || typeof row.depositSender === 'string' && ADDRESS.test(row.depositSender))
+  && (row.offered === undefined || typeof row.offered === 'boolean')
+  && (row.depositSender === undefined || typeof row.depositSender === 'string' && chainAddress(row.depositSender))
   && (row.dailyWithdrawals === undefined || Number.isSafeInteger(row.dailyWithdrawals) && row.dailyWithdrawals > 0)
   && (row.withdrawalsLeft === undefined || Number.isSafeInteger(row.withdrawalsLeft) && row.withdrawalsLeft >= 0)
   && [row.minUnits, row.maxUnits, row.dailyUnits, row.leftUnits].every(nileUnits);
 const validPayout = (row: ChainPayoutView) => !!row && gameAccountId(row.id) && typeof row.network === 'string' && NETWORK_ID.test(row.network)
-  && validName(row.networkName) && TOKENS.includes(row.token) && typeof row.address === 'string' && ADDRESS.test(row.address) && nileUnits(row.units)
+  && validName(row.networkName) && TOKENS.includes(row.token) && typeof row.address === 'string' && chainAddress(row.address) && nileUnits(row.units)
   && PAYOUT_STATES.includes(row.state) && typeof row.text === 'string' && row.text.length <= 200 && typeof row.cancellable === 'boolean'
   && (row.txHash === null || typeof row.txHash === 'string' && TX.test(row.txHash)) && time(row.createdAt) && (row.endedAt === null || time(row.endedAt));
 const validRequest = (row: ChainPayoutRequest) => !!row && typeof row === 'object' && Object.keys(row).sort().join(',') === 'address,amountUnits,id,network,token'

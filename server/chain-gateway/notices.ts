@@ -3,6 +3,7 @@ import { CHAIN_ALERT_EVENTS, CHAIN_ALERT_LEVEL, CHAIN_ALERT_TELEGRAM_AFTER, chai
   type ChainAlertRow, type ChainGatewayStatus, type ChainTelegramFault } from '../../src/shared/chainGatewayAdmin';
 import { isTestNetwork } from './config';
 import type { ChainDepositStore } from './deposits';
+import { withShownAddresses } from './family';
 import { TELEGRAM_TEXT_MAX, TelegramFault, type OwnerMessenger } from './telegram';
 
 // Writes to the owner about alerts of the gateway journal (chain_alerts), with the cabinet's own texts. It only reads the journal: no
@@ -61,7 +62,7 @@ const clip = (text: string, limit: number) => (text.length <= limit ? text : tex
 
 function describe(row: ChainAlertRow, networkName: string): { title: string; advice: string } {
   // A row the texts cannot describe must not hold back every other notice.
-  try { return chainAlertText(row, networkName, money); } catch { return { title: `Событие шлюза ${row.code}.`, advice: `Подробности ${CABINET}.` }; }
+  try { return chainAlertText(withShownAddresses(row), networkName, money); } catch { return { title: `Событие шлюза ${row.code}.`, advice: `Подробности ${CABINET}.` }; }
 }
 
 /** One block: the alerts of one code and network, the first NOTICE_LISTED of them written out; advice they share is written once. */
