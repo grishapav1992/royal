@@ -18,7 +18,7 @@ import { chainGatewayAvailable, isMainnetPayout, isOpStack, isTestNetwork, payou
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
-import { DEPOSITED_SQL, ONLY_SENDER_SQL } from './sender-schema';
+import { DEPOSITED_SQL, HOME_NETWORKS_SQL, ONLY_SENDER_SQL } from './sender-schema';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsLookup } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainBlock, type ChainLog } from './rpc';
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type RemoteSignerKind, type SignerOutage, type SignerRefusal,
@@ -515,9 +515,9 @@ export class ChainPayouts {
         AND (state='paid' OR id<>?)`).get(q.since, accountId, accountId, network.id, q.included ? q.inFlight : '');
     if (!holds || Number(holds.completed) !== q.completed) return fail(503, safeUnavailable);
     const slots = max(0n, q.slots - BigInt(holds.slots));
-    const remaining = min(q.playerLeft - BigInt(holds.personal), min(q.casinoLeft, q.surplus) - BigInt(holds.total));
+    const casino = min(q.casinoLeft, q.surplus) - BigInt(holds.total), remaining = min(q.playerLeft - BigInt(holds.personal), casino);
     const minimum = max(limits.minUnits, q.minimum), maximum = min(limits.maxUnits, q.maximum);
-    return { minimum, maximum, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
+    return { minimum, maximum, casino, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
   }
 
   /** The module's limits as the owner's card last showed them (ChainLimits): null before the first read, undefined without a Safe. */
@@ -559,21 +559,64 @@ export class ChainPayouts {
     return Math.max(0, this.directLimit - Number(row!.taken));
   }
 
+  /** Takes new requests: nothing blocks it and it has a coin to pay. */
+  private accepts(network: ChainNetwork, stops: Map<string, unknown>) {
+    return !this.block(network, stops.has(network.id)) && !this.atBudget(network) && payoutTokens(network).length > 0;
+  }
+
+  /**
+   * The networks of `open` the player's money came in by (25.12.2026). Each network has a casino wallet of its own, filled by its own
+   * deposits: money goes out where it came in, or one wallet runs dry while another one fills up. Asked only when there is a choice.
+   */
+  private async homes(accountId: string, open: ChainNetwork[]): Promise<Set<string>> {
+    if (open.length < 2) return new Set();
+    const rows = await this.db.prepare(HOME_NETWORKS_SQL).all(accountId);
+    return new Set(rows.map(row => String(row.network)).filter(id => open.some(n => n.id === id)));
+  }
+
+  /**
+   * The limits and the room of one network for the player now. full: the casino's side of it pays the largest withdrawal of the settings, so a
+   * player whose money came in by it needs no other network. A wallet with less leaves the choice to the player.
+   */
+  private async reading(network: ChainNetwork, accountId: string, now: number) {
+    const [limits, used, casino, q] = await Promise.all([this.store.limits.payout(network), this.used(network, now, accountId), this.used(network, now),
+      this.safeSnapshot(network, accountId)]);
+    const room = q ? await this.safeRoom(network, accountId, q, limits) : null, left = network.payout!.casinoDailyUnits - casino;
+    return { limits, used, casino, q, room, full: min(left, room ? min(room.casino, room.maximum) : left) >= limits.maxUnits };
+  }
+
+  /** Refuses a request for a network the money did not come in by while one it came in by pays in full. The form shows the same (player). */
+  private async refuseElsewhere(network: ChainNetwork, accountId: string, now: number, stops: Map<string, unknown>) {
+    const open = this.config.networks.filter(n => this.accepts(n, stops)), home = await this.homes(accountId, open);
+    if (!home.size || home.has(network.id)) return;
+    const own = open.filter(n => home.has(n.id));
+    const full = await Promise.all(own.map(n => this.reading(n, accountId, now).then(r => r.full, error => {
+      // Silent now: it may well pay in a minute.
+      if (error instanceof CryptoError && error.status === 503) return true;
+      throw error;
+    })));
+    if (full.includes(true)) fail(409, `Выбери сеть, из которой пришло пополнение: ${own.map(n => n.name).join(', ')}.`);
+  }
+
   /** Payouts of the player and the networks open to the player, with what is left of the player's 24 hours. */
   async player(accountId: string): Promise<ChainPayoutsSnapshot> {
     await this.store.ready;
     if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
     const enabled = chainGatewayAvailable(this.config, accountId), stops = enabled ? await this.stops() : new Map(), now = this.now();
-    const networks: ChainPayoutsSnapshot['networks'] = [];
     const directSlots = enabled && this.config.networks.some(n => n.payout) ? await this.directSlots(accountId, now, true) : 0;
-    for (const network of enabled ? this.config.networks : []) {
-      if (this.block(network, stops.has(network.id)) || this.atBudget(network)) continue;
-      const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT');
-      if (!tokens.length) continue;
-      const limits = await this.store.limits.payout(network);
-      const used = await this.used(network, now, accountId), casino = await this.used(network, now);
-      const q = await this.safeSnapshot(network, accountId);
-      const room = q ? await this.safeRoom(network, accountId, q, limits) : null;
+    const open = enabled ? this.config.networks.filter(n => this.accepts(n, stops)) : [], home = await this.homes(accountId, open);
+    // One network whose providers are silent does not close the others; all of them silent is no answer at all.
+    const read = await Promise.all(open.map(network => this.reading(network, accountId, now).catch(error => {
+      if (error instanceof CryptoError && error.status === 503) return null;
+      throw error;
+    })));
+    // The same rule as refuseElsewhere: the money goes out by a network it came in by while one of them pays in full or is only silent.
+    const homeOnly = open.some((n, i) => home.has(n.id) && (!read[i] || read[i]!.full)), offered = (n: ChainNetwork) => !homeOnly || home.has(n.id);
+    if (open.length && !open.some((n, i) => read[i] && offered(n))) fail(503, safeUnavailable);
+    const networks: ChainPayoutsSnapshot['networks'] = [];
+    for (const [i, network] of open.entries()) {
+      if (!read[i]) continue;
+      const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT'), { limits, used, casino, q, room } = read[i]!;
       // In Safe mode the module's count and the service's own (playerDailyWithdrawals): the smaller one.
       const withdrawalsLeft = room ? Math.min(room.slots, directSlots) : directSlots;
       const left = withdrawalsLeft ? min(limits.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? limits.playerDailyUnits) : 0n;
@@ -581,8 +624,12 @@ export class ChainPayouts {
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? limits.minUnits),
         maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay) : limits.playerDailyUnits),
         leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft,
-        ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), ...(sender ? { depositSender: checksumAddress(String(sender)) } : {}) });
+        ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), ...(sender ? { depositSender: checksumAddress(String(sender)) } : {}),
+        ...(offered(network) ? {} : { offered: false as const }) });
     }
+    // The form opens on the first one: where the money came by, when it pays anything now.
+    const place = (n: ChainPayoutsSnapshot['networks'][number]) => (n.offered === false ? 4 : 0) + (n.leftUnits === '0' ? 2 : 0) + (home.has(n.id) ? 0 : 1);
+    networks.sort((a, b) => place(a) - place(b));
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     // Queued payouts the money of deposits that are not final keeps waiting (DEPOSIT_COVERED_SQL), and whether that money will become final
     // by itself: a rolled back deposit or one of a network no longer in the settings waits for the owner, so no time is promised then.
@@ -697,7 +744,8 @@ export class ChainPayouts {
       return this.replay(accountId, prior, v);
     }
     await this.refuseVoided(id, accountId);
-    if (this.block(network, (await this.stops()).has(network.id)) || this.atBudget(network)) fail(503, 'Вывод в этой сети сейчас недоступен.');
+    const stops = await this.stops();
+    if (this.block(network, stops.has(network.id)) || this.atBudget(network)) fail(503, 'Вывод в этой сети сейчас недоступен.');
     const settings = network.payout!, limits = await this.store.limits.payout(network), token = payoutTokens(network).find(t => t.symbol === v.token);
     if (!token) fail(400, 'Эта монета не выводится в выбранной сети.');
     const destination = payoutDestination(v.address);
@@ -711,6 +759,7 @@ export class ChainPayouts {
     if (units < limits.minUnits) fail(400, `Минимальная сумма вывода ${payoutUsd(limits.minUnits, 'up')} USD.`);
     if (units > limits.maxUnits) fail(400, `Максимальная сумма одного вывода ${payoutUsd(limits.maxUnits, 'down')} USD.`);
     if (fundUnits < 0n || fundUnits % UNITS_PER_CENT || fundUnits >= units + UNITS_PER_CENT) fail(400, 'Некорректная заявка на вывод.');
+    await this.refuseElsewhere(network, accountId, now, stops);
     const raw = tokenUnits(units, token!.decimals);
     const key = JSON.stringify([accountId, 'chain-payout', network.id, token!.symbol, address, String(units)]);
     const createdBlock = await this.startBlock(network);

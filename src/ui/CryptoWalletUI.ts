@@ -637,9 +637,11 @@ export class CryptoWalletUI {
     if (!chainPayouts.enabled) return 'off';
     return this.step === 'confirm' && this.request ? 'confirm' : 'form';
   }
+  /** The networks the form offers: without the ones this player's money does not go out by now. */
+  private payoutNetworks() { return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered !== false); }
   /** The network chosen in the form while it takes requests; otherwise the first one. */
   private payoutNetwork(): ChainPayoutNetworkView | undefined {
-    const networks = chainPayouts.snapshot?.networks ?? [];
+    const networks = this.payoutNetworks();
     return networks.find(item => item.id === this.draft.network) ?? networks[0];
   }
   private payoutToken(network?: ChainPayoutNetworkView): 'USDC' | 'USDT' | undefined {
@@ -716,10 +718,10 @@ export class CryptoWalletUI {
   }
   private renderWithdraw() {
     const body = this.$('#cashier-withdraw-body'), mode = this.payoutMode(), network = this.payoutNetwork(), token = this.payoutToken(network);
-    const networks = chainPayouts.snapshot?.networks ?? [], pending = chainPayouts.pending;
+    const networks = this.payoutNetworks(), pending = chainPayouts.pending;
     // The form is rebuilt only when its choices change, so typing, focus and a selected address survive refreshes.
     const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request] : null,
-      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), network?.id, network?.manualApproval, token] : null,
+      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), chainPayouts.snapshot?.networks.length, network?.id, network?.manualApproval, token] : null,
       mode === 'error' ? chainPayouts.loadError : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
     if (key !== this.withdrawKey || !body.childElementCount) {
       this.withdrawKey = key;
@@ -798,6 +800,7 @@ export class CryptoWalletUI {
     for (const line of [
       tr`${token} выводится один к одному: сколько долларов спишется с баланса, столько ${token} придёт на адрес.`,
       translateText('Сумма уходит в резерв сразу после заявки. Пока перевод не отправлен, вывод можно отменить, и деньги вернутся на баланс.'),
+      ...networks.length < (chainPayouts.snapshot?.networks.length ?? 0) ? [tr`Вывод идёт в сеть, из которой пришло пополнение: ${networks.map(item => item.name).join(', ')}.`] : [],
       network.manualApproval ? translateText('Каждую заявку на вывод проверяет администратор.')
         : translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
     ]) rules.append(el('li', '', line));

@@ -14,7 +14,9 @@ export type ChainPayoutNetworkView = { id: string; name: string; tokens: ('USDC'
   /** A test network: its coins are worth nothing, and the cashier says so. */
   test?: boolean;
   /** The one wallet all deposits of the player came from; the form offers it. Absent when there are more of them or it is not known. */
-  depositSender?: string };
+  depositSender?: string;
+  /** Not for this player now: the money goes out by the network it came in by, and that one can pay (ChainPayouts.reading). Absent when offered. */
+  offered?: false };
 /**
  * The most the player can really receive on the network in 24 hours, in whole cents: the daily amount, or fewer withdrawals at their
  * maximum. Null when the number of withdrawals is not known or the network pays nothing now (the maximum fell below the minimum).

@@ -222,6 +222,8 @@ export const cashierEnglish: Record<string, string> = {
   'Номер заявки уже использован.': 'This request number is already used.',
   'Номер заявки уже использован для другого вывода.': 'This request number is already used for another withdrawal.',
   'Вывод в этой сети сейчас недоступен.': 'Withdrawals on this network are unavailable right now.',
+  'Вывод идёт в сеть, из которой пришло пополнение: {0}.': 'The withdrawal goes out on the network your deposit came by: {0}.',
+  'Выбери сеть, из которой пришло пополнение: {0}.': 'Choose the network your deposit came by: {0}.',
   'Эта монета не выводится в выбранной сети.': 'This coin cannot be withdrawn on the chosen network.',
   'В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.': 'The address has an error: its checksum does not match. Copy the address from your wallet again.',
   'Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.': 'The address must start with 0x and contain 40 characters 0-9 and a-f.',

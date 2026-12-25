@@ -25,6 +25,9 @@ const KEPT = `d.state='credited' AND NOT EXISTS(SELECT 1 FROM chain_deposit_fina
 export const ONLY_SENDER_SQL = `SELECT min(d.sender) AS sender FROM chain_deposits d WHERE d.account_id=? AND ${KEPT}
   HAVING count(DISTINCT d.sender)=1 AND count(*)=count(d.sender) AND bool_or(d.network=?)`;
 
+/** The networks the player's deposits came by; parameter: account. */
+export const HOME_NETWORKS_SQL = `SELECT DISTINCT d.network FROM chain_deposits d WHERE d.account_id=? AND ${KEPT}`;
+
 /**
  * What the player deposited on all networks: from the address of the payout `p`, in all, and in deposits whose sender is not known.
  * Ledger units.

@@ -164,6 +164,7 @@ export const OPEN_PAYOUT_STATES: ChainPayoutPlayerState[] = ['checking', 'approv
 const validPayoutNetwork = (row: ChainPayoutNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(token => TOKENS.includes(token))
   && (row.manualApproval === undefined || typeof row.manualApproval === 'boolean') && (row.test === undefined || typeof row.test === 'boolean')
+  && (row.offered === undefined || typeof row.offered === 'boolean')
   && (row.depositSender === undefined || typeof row.depositSender === 'string' && ADDRESS.test(row.depositSender))
   && (row.dailyWithdrawals === undefined || Number.isSafeInteger(row.dailyWithdrawals) && row.dailyWithdrawals > 0)
   && (row.withdrawalsLeft === undefined || Number.isSafeInteger(row.withdrawalsLeft) && row.withdrawalsLeft >= 0)

@@ -8,6 +8,7 @@ import { RLP } from '@ethereumjs/rlp';
 import { createEVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { PostgresDatabase } from '../../server/database';
+import { CryptoError } from '../../server/crypto/config';
 import { CryptoStore } from '../../server/crypto/store';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { checksumAddress, depositAddressForAccount, forwarderImplementation, depositAddressForVersion } from '../../server/chain-gateway/address';
@@ -3657,4 +3658,67 @@ test('the turnkey block is read from the gateway file and refused when malformed
   assert.equal(chainGatewayConfig(env, read({})).turnkey, undefined);
   assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, apiKey: 'secret' } })), /Invalid turnkey settings: expected exactly/);
   assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, userId: 'x' } })), /Invalid turnkey\.userId/);
+});
+
+/** The fixture with a second network of its own chain beside Base Sepolia; silent: the networks whose providers do not answer. */
+async function twoNetworks() {
+  const f = await fixture(), silent = new Set<string>(), other = new FakeRpc(Object.assign(new FakeChain(), { chainId: 80002 }));
+  const second: ChainNetwork = { ...f.network, id: 'polygon-amoy', name: 'Polygon Amoy', chainId: 80002 };
+  f.config.networks.push(second);
+  f.payouts = new ChainPayouts(f.store, f.wallet, f.config, network => network.id === second.id ? { primary: other, secondary: other } : { primary: f.primary, secondary: f.secondary }, SIGNER,
+    { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  // A Safe quote is the only thing the form asks the chain for: a direct network is made silent where that is read.
+  const inner = f.payouts as unknown as { safeSnapshot(network: ChainNetwork): Promise<null> };
+  inner.safeSnapshot = async network => { if (silent.has(network.id)) throw new CryptoError(503, 'silent'); return null; };
+  return { ...f, second, silent,
+    offer: async (player: string) => (await f.payouts.player(player)).networks.map(n => n.offered === false ? '-' + n.id : n.id),
+    ask: (player: string, network: string, units = 10_000_000n) => f.payouts.create(player, { id: randomUUID(), network, token: 'USDC', address: PLAYER_WALLET, amountUnits: String(units) }) };
+}
+
+test('money goes out by the network it came in by while its casino wallet pays in full; otherwise the player chooses', async () => {
+  const f = await twoNetworks(), refused = /^Выбери сеть, из которой пришло пополнение: Polygon Amoy\.$/;
+  // Nothing says where the money came from (a credit of the owner): every network is open.
+  const credited = await f.player();
+  assert.deepEqual(await f.offer(credited), ['base-sepolia', 'polygon-amoy']);
+  assert.equal((await f.ask(credited, 'polygon-amoy')).network, 'polygon-amoy');
+
+  const player = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  await rejects(f.ask(player, 'base-sepolia'), 409, refused);
+  assert.equal(cashierEnglish['Выбери сеть, из которой пришло пополнение: {0}.'], 'Choose the network your deposit came by: {0}.');
+  // A deposit the network took back says nothing about the player's network.
+  const lost = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, lost, 20_000_000n, 'rolled_back', 'polygon-amoy');
+  assert.deepEqual(await f.offer(lost), ['base-sepolia', 'polygon-amoy']);
+  // Money that came by both goes out by either.
+  const both = await f.player();
+  for (const id of ['polygon-amoy', 'base-sepolia']) await unfinalDeposit(f as unknown as Fixture, both, 20_000_000n, 'provisional', id);
+  assert.deepEqual(await f.offer(both), ['base-sepolia', 'polygon-amoy']);
+
+  // The network of the deposit cannot pay the largest withdrawal today: it stays the first choice, and the others open.
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: 400_000_000n };
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', 'base-sepolia']);
+  // With nothing left there the form opens on a network that pays.
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: 10_000_000n };
+  assert.deepEqual(await f.offer(player), ['base-sepolia', 'polygon-amoy']);
+  assert.equal((await f.ask(player, 'base-sepolia')).state, 'checking');
+});
+
+test('a network whose providers are silent closes no other one, and is not replaced by another for the money that came by it', async () => {
+  const f = await twoNetworks(), player = await f.player(), credited = await f.player();
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  f.silent.add('base-sepolia');
+  assert.deepEqual([await f.offer(player), await f.offer(credited)], [['polygon-amoy'], ['polygon-amoy']]);
+  f.silent.clear(); f.silent.add('polygon-amoy');
+  assert.deepEqual(await f.offer(credited), ['base-sepolia']);
+  // It answers again in a minute, so the player is asked to wait, not sent elsewhere.
+  await rejects(f.payouts.player(player), 503);
+  await rejects(f.ask(player, 'base-sepolia'), 409, /Polygon Amoy/);
+  f.silent.add('base-sepolia');
+  await rejects(f.payouts.player(credited), 503);
+  // The owner closed the network: the money may go out by another one.
+  f.silent.clear(); f.second.payout = { ...f.second.payout!, enabled: false };
+  assert.deepEqual(await f.offer(player), ['base-sepolia']);
+  assert.equal((await f.ask(player, 'base-sepolia')).network, 'base-sepolia');
 });
