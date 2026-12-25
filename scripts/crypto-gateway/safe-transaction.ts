@@ -28,13 +28,13 @@ const label = (address: string) => checksumAddress(address);
 export const AGAIN = 'Повтори запуск позже: он продолжит с того же места.';
 
 /** Both providers answer for the chain that is meant, before anything else is asked of it. */
-export async function checkChainId(rpc: ProviderPair, network: Pick<SafeNetwork, 'chainId'>) {
+export async function checkChainId(rpc: ProviderPair, network: Pick<SafeNetwork, 'chainId'>, again = AGAIN) {
   let ids: number[] = [];
   for (let i = 0; i < READ_RETRY.attempts && !ids.length; i++) {
     if (i) await pause();
     ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]).catch(() => []);
   }
-  if (!ids.length) throw new Error('Провайдеры сети не отвечают. ' + AGAIN);
+  if (!ids.length) throw new Error('Провайдеры сети не отвечают. ' + again);
   if (ids.some(id => id !== network.chainId)) throw new Error(`Провайдер отвечает номером сети ${ids.join(' и ')} вместо ${network.chainId}. Ничего не сделано.`);
 }
 

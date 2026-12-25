@@ -116,7 +116,7 @@ export type TronStage = 'status' | 'nothing' | 'look' | 'done';
 export async function operateTron(s: TronSettings, name: TronOperation, args: string[], o: TronOperateOptions): Promise<TronStage> {
   const log = o.log ?? console.log, { rpc } = o, read = tronReader(rpc), at = tronAddresses(s.network, o.directory);
   if (!at) throw new Error('Рядом с файлом настроек нет ни журнала развёртывания, ни готовых настроек сети: неизвестно, где кошелёк казино. Нужна та же папка, что при развёртывании. Ничего не сделано.');
-  await checkChainId(rpc, s.network);
+  await checkChainId(rpc, s.network, AGAIN);
   if (!await ourContracts(read, s.network, s.delay, at)) {
     throw new Error(`В сети ${s.network.title} по адресу ${tronAddress(at.vault)} нет кошелька казино с задержкой ${s.delay / 3600} ч и его фабрики. Нужны тот же файл и та же версия кода, что при развёртывании. Ничего не сделано.`);
   }
@@ -151,6 +151,7 @@ export async function operateTron(s: TronSettings, name: TronOperation, args: st
   if (signer.address !== s.deployer) throw new UsageError(`Файл ключа не от адреса deployer ${both(s.deployer)}. Ничего не отправлено.`);
 
   const phone = o.phone ?? phonePage({ log });
+  let held = state;
   if (operation.proof) {
     // Before the order itself: once the owners of now have signed it, anybody who has their signatures can carry it.
     const wanted = harmless(s, { ...operation.proof, data: operation.data, deadline: await tronTime(rpc) + ORDER_SECONDS, title: 'Проверка новых владельцев',
@@ -158,18 +159,23 @@ export async function operateTron(s: TronSettings, name: TronOperation, args: st
     log('');
     log('Сначала проверка новых владельцев. Эта подпись ничего не меняет.');
     if (missing(wanted, await phone(wanted))) throw new Error('Новые владельцы не подтвердили, что могут подписывать. Приказ не подписан, ничего не отправлено.');
+    // The proof takes minutes, and another order may have been carried meanwhile.
+    held = await vaultState(read, s.network, at);
+    if (!sameOwners(held.owners, state.owners) || held.threshold !== state.threshold) throw new Error('За это время владельцы кошелька казино сменились. Приказ не подписан, ничего не отправлено. Запусти status и посмотри, кто они.');
     log('');
     log('Новые владельцы подписывают, как нужно. Теперь сам приказ, его подписывают прежние владельцы.');
   }
-  const order: VaultOrder = { chainId: s.network.chainId, vault: at.vault, target, data: operation.data, number: state.orders, deadline: await tronTime(rpc) + ORDER_SECONDS };
+  const order: VaultOrder = { chainId: s.network.chainId, vault: at.vault, target, data: operation.data, number: held.orders, deadline: await tronTime(rpc) + ORDER_SECONDS };
   const hash = orderHash(order);
-  if (await read.view(at.vault, orderHashCall(order)) !== hash) throw new Error('Кошелёк казино считает подпись этого приказа иначе, чем эта программа. Ничего не подписывай.');
+  if (await read.view(at.vault, orderHashCall(order)) !== hash) {
+    throw new Error('Кошелёк казино считает подпись этого приказа иначе, чем эта программа. Ничего не подписывай. Возможно, прямо сейчас прошёл другой приказ: запусти эту же команду снова.');
+  }
   const request: PhoneRequest = { title: operation.title, lines: [...operation.lines.map(line => line.trim()), `Приказ действует до ${when(order.deadline)}.`], typedData: orderTypedData(order), hash, who: state.owners, count: state.threshold };
   const given = await phone(request);
   if (missing(request, given)) throw new Error('Подписей не хватает. Ничего не отправлено.');
   // The wallet takes exactly as many signatures as it needs, of its owners of now, in the order of their addresses.
   const signatures = '0x' + state.owners.filter(a => given.has(a)).sort().slice(0, state.threshold).map(a => given.get(a)!.slice(2)).join('');
-  let after = state;
+  let after = held;
   const done = async () => operation.done(after = await vaultState(read, s.network, at));
   /** Why the order does not work any more, once something says so; null when it still may. */
   const dead = async () => after.orders !== order.number ? 'кошелёк казино за это время выполнил другое распоряжение, и этот приказ больше не действует'

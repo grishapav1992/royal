@@ -213,6 +213,16 @@ test('nodes that forgot the old transactions, or both call them failed, do not m
   assert.equal(s.node.sent.length, 2);
 });
 
+test('one node without the old history does not stop a run whose contracts stand', async t => {
+  const s = await stage(t);
+  await s.send();
+  s.trouble.answer = (who, path, _body, own) => who === 'one' && path.endsWith('gettransactioninfobyid') ? {} : own;
+  // Not while the transaction could still be on its way.
+  await assert.rejects(s.look(), /Развёртывание уже закончено/);
+  await s.later(3600);
+  assert.deepEqual([await s.look(), await s.send(), s.node.sent.length], ['done', 'done', 2]);
+});
+
 test('of two runs at once only one deploys', async t => {
   const s = await stage(t), phone = phones(KEYS.phone);
   await assert.rejects(s.send({ phone: async r => { assert.equal(await s.send(), 'done', text(s)); return phone(r); } }), /идёт ещё один запуск\. Ничего не отправлено/);

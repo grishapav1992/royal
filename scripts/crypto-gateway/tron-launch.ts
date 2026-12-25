@@ -180,7 +180,7 @@ export async function ourContracts(read: TronReader, network: TronNetwork, delay
 /** The chain itself, before anything else is asked of it: its number, the coin, and accounts that are plain keys. */
 async function checkChain(rpc: TronPair, read: TronReader, s: TronSettings) {
   const { token } = s.network;
-  await checkChainId(rpc, s.network);
+  await checkChainId(rpc, s.network, AGAIN);
   if (await read.code(token.contract) === '0x' || await read.view(token.contract, selector('decimals()')) !== '0x' + word(BigInt(token.decimals))) {
     throw new Error(`По адресу ${tronAddress(token.contract)} нет ${token.symbol}. Ничего не сделано.`);
   }
@@ -195,6 +195,8 @@ async function checkChain(rpc: TronPair, read: TronReader, s: TronSettings) {
 
 export interface TronLaunchOptions { rpc: TronPair; directory: string; send?: { code: string; signer: () => GasSigner }; phone?: Phone; log?: (line: string) => void }
 interface Run { s: TronSettings; rpc: TronPair; read: TronReader; journal: Journal; keep: () => void; log: (line: string) => void }
+/** After the end of a transaction, in milliseconds, its block is final in any case. */
+const OVER_MS = 300_000n;
 const written = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : null;
 /** Nodes may forget old transactions, or call one failed: what stands at the address tells whether its contract is there. */
 const stands = async (read: TronReader, entry: Entry) => await read.code(entry.address) !== '0x';
@@ -223,10 +225,12 @@ export async function launchTron(s: TronSettings, o: TronLaunchOptions): Promise
     const entry = journal[name];
     if (!entry) { said.push(`  ${TITLES[name]}: ещё нет`); continue; }
     const found = await follow(rpc, entry, true, true), id = entry.id.slice(2), failed = found === 'gone' || typeof found === 'object' && !found.ok;
+    // Long over, and one node has forgotten it: the contract itself tells, and its numbers are checked below.
+    const old = found === 'waiting' && await tronTime(rpc) * 1000n > BigInt(entry.end) + OVER_MS && await stands(read, entry);
     if (failed && !await stands(read, entry)) {
       drop(journal, name);
       said.push(`  ${TITLES[name]}: ещё нет, прошлая транзакция ${id} ` + (found === 'gone' ? 'не попала в блок' : `не удалась (${found.reason}), списано ${trx(found.fee)}`));
-    } else if (failed || typeof found === 'object') {
+    } else if (failed || old || typeof found === 'object') {
       ready.add(name);
       said.push(`  ${TITLES[name]}: ${tronAddress(entry.address)}, развёрнут`);
     } else said.push(`  ${TITLES[name]}: отправлен ${id}, в окончательном блоке его ещё нет`);

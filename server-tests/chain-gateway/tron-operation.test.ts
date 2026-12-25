@@ -138,6 +138,25 @@ test('new owners sign too before they get the money; then the old phone alone or
   assert.equal(await s.operate('pause', [], { phone: phones(SECOND, KEYS.phone) }), 'done', text(s));
 });
 
+test('another order carried while the new owners prove themselves only moves the number', async t => {
+  const s = await launched(t), both = phones(KEYS.phone, SECOND);
+  let proofs = 0;
+  assert.equal(await s.operate('owners', ['1', checksumAddress(SECOND.address)], { phone: async r => { if (!proofs++) await s.operate('limits', ['reserve=150']); return both(r); } }), 'done', text(s));
+  assert.deepEqual([(await s.state()).owners, both.seen.at(-1)!.typedData.message.number], [[SECOND.address], '1']);
+  // And when the owners themselves have changed, nothing is signed.
+  const again = await launched(t);
+  await assert.rejects(again.operate('owners', ['1', checksumAddress(THIRD.address)], { phone: async r => {
+    if (r.title === 'Проверка новых владельцев') await again.operate('owners', ['1', checksumAddress(SECOND.address)], { phone: both });
+    return phones(KEYS.phone, THIRD)(r);
+  } }), /владельцы кошелька казино сменились\. Приказ не подписан/);
+});
+
+test('a silent node: the way around it is named at once', async t => {
+  const s = await launched(t);
+  s.trouble.lost = who => who === 'two';
+  await assert.rejects(s.operate('pause'), /Провайдеры сети не отвечают[\s\S]*CHAIN_GATEWAY_RPC_TRON_SECONDARY/);
+});
+
 test('with three owners and two signatures the wallet gets exactly two, in the order it wants', async t => {
   const s = await launched(t, f => { f.vault = { owners: [KEYS.phone, SECOND, THIRD].map(k => checksumAddress(k.address)), threshold: 2 }; }, SECOND);
   assert.equal(await s.operate('pause', [], { phone: phones(THIRD, KEYS.phone, SECOND) }), 'done', text(s));
