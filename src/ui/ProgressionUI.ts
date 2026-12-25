@@ -11,6 +11,8 @@ import { fruitSymbol, FRUITS_SYMBOL_NAMES } from './FruitsArtwork';
 import { registerGameChatDialog } from './GameChat';
 import { ProgressionNotices } from './ProgressionNotices';
 import { PromoCodeField } from './PromoCodeField';
+import { clearRewardsRequest, rewardsRequested } from './rewardsRequest';
+import { cashGamesShown } from '../network/apiBase';
 import { promoCodes } from '../wallet/PromoClient';
 import './InvitationLink';
 import './progression.css';
@@ -26,6 +28,7 @@ function rewardText(reward: LevelReward | ProgressionGrant):string {
 export class ProgressionUI {
   readonly dialog = document.createElement('dialog');
   private button = document.createElement('button');
+  private promoButton = document.createElement('button');
   private selectedLevel = 1;
   private tab: 'track' | 'rewards' = 'track';
   private rewardLevel?: number;
@@ -39,6 +42,19 @@ export class ProgressionUI {
     this.button.type = 'button'; this.button.id = 'progression-button'; this.button.className = 'progression-button';
     this.button.hidden = true; this.button.onclick = () => this.show();
     document.querySelector('.profile-name')?.after(this.button);
+    this.promoButton.type = 'button'; this.promoButton.id = 'promo-button'; this.promoButton.className = 'wallet-button';
+    this.promoButton.textContent = t('Промокод'); this.promoButton.hidden = true;
+    this.promoButton.onclick = () => {
+      if (!this.client.accountId || document.querySelector('dialog[open]')) return;
+      this.openRewards(); this.promo.focus();
+    };
+    // The header row has room for one more button only on a wide screen; otherwise it is the first line of the player menu.
+    const narrow = matchMedia('(max-width:1279px)');
+    const place = () => {
+      const menu = document.querySelector('.profile-header-items');
+      if (narrow.matches && menu) menu.prepend(this.promoButton); else document.querySelector('.header-wallets')?.append(this.promoButton);
+    };
+    narrow.addEventListener('change', place); place();
     this.dialog.id = 'progression-dialog'; this.dialog.setAttribute('aria-labelledby', 'progression-title');
     this.dialog.innerHTML = tr`<header class="progression-heading"><div><span class="eyebrow">Твой прогресс</span><h2 id="progression-title">Уровни локации</h2></div><button type="button" class="icon-button" data-progression-close aria-label="Закрыть уровни">×</button></header>
       <div class="progression-scroll"><p class="progression-status" data-progression-loading role="status"></p>
@@ -97,11 +113,13 @@ export class ProgressionUI {
       }
     });
     window.addEventListener('royal-account', event => this.client.setAccount((event as CustomEvent<string | null>).detail));
-    client.addEventListener('change', () => this.render());
+    client.addEventListener('change', () => { this.render(); this.openRequested(); });
     demoWallet.addEventListener('change', () => this.render());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void client.refresh(); });
     setInterval(() => { if (client.accountId && !document.hidden) void client.refresh(); }, 15000);
     new ProgressionNotices(client, locked => scene.setLocked(locked), level => this.showRewards(level));
+    // The first visit may start with the choice of a character: the rewards wait until that window is closed.
+    document.addEventListener('close', () => this.openRequested(), true);
     client.setAccount(demoWallet.accountId); this.render();
   }
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.dialog.querySelector<T>(selector)!; }
@@ -111,6 +129,12 @@ export class ProgressionUI {
   }
   private open() {
     this.scene.setLocked(true); this.dialog.showModal(); this.render(); void this.client.refresh(); this.promo.refresh();
+  }
+  private openRewards() { this.tab = 'rewards'; this.filter = 'all'; this.open(); }
+  /** The player chose to play the promo spins on the entry page. */
+  private openRequested() {
+    if (!rewardsRequested() || !this.client.accountId || !this.client.snapshot || document.querySelector('dialog[open]')) return;
+    clearRewardsRequest(); this.openRewards();
   }
   /** Opened from a level reward, possibly over a running game, whose stakes then wait. */
   private showRewards(level: number) {
@@ -149,6 +173,8 @@ export class ProgressionUI {
     const rewardsTab = this.find('[data-progression-tab="rewards"]');
     rewardsTab.textContent = t('Мои награды') + (choices ? ' · ' + tr`На выбор (${choices})` : '');
     this.button.hidden = !client.accountId;
+    // Promo codes fill the test balance, which an account playing with the money of the cashier does not use.
+    this.promoButton.hidden = !client.accountId || cashGamesShown();
     this.button.textContent = tr`Уровень ${snapshot?.level ?? '…'}`;
     this.button.setAttribute('aria-label', t('Уровни локации') + (choices ? ' · ' + tr`На выбор (${choices})` : ''));
     if (!this.dialog.open) return;

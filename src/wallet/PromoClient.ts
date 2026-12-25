@@ -1,7 +1,8 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
+import { redeemPromo } from '../network/PromoCode';
 import { t } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
-import { validPlayerPromoList, validPromoRedeemResult, type PlayerPromo, type PromoRedeemResult } from '../shared/promoContract';
+import { validPlayerPromoList, type PlayerPromo, type PromoRedeemResult } from '../shared/promoContract';
 import { progression } from './ProgressionClient';
 import { demoWallet } from './WalletClient';
 
@@ -39,14 +40,7 @@ export class PromoClient extends EventTarget {
     if (!account) throw Error(t('Войди в аккаунт, чтобы ввести промокод.'));
     this.busy = true; this.notify();
     try {
-      let response: Response, data: any;
-      try {
-        response = await fetch(apiUrl('/api/promo/redeem'), { method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store',
-          headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account }, body: JSON.stringify({ code }) });
-        data = await response.json();
-      } catch { throw Error(t('Ответ сервера не получен. Проверь соединение и введи код ещё раз.')); }
-      if (!response.ok) throw Error(typeof data?.error === 'string' && data.error ? data.error : t('Промокод не проверен. Повтори через минуту.'));
-      if (!validPromoRedeemResult(data)) throw Error(t('Промокод не проверен. Повтори через минуту.'));
+      const data = await redeemPromo(account, code);
       if (epoch === this.epoch) {
         this.promos = [data.promo, ...this.promos.filter(p => p.id !== data.promo.id)];
         if (data.promo.rewardGrantId) void progression.refresh();
