@@ -11,6 +11,8 @@ import { loadGasSigner, loadSafeSenderKey, loadTreasurySigner, treasuryKeyFileAd
 import { loadSigningServerSigner } from '../chain-gateway/signing-server';
 import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
+import { TronClient } from '../chain-gateway/tron-rpc';
+import { isTron } from '../chain-gateway/family';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
 import { ChainCasino } from '../chain-gateway/casino';
@@ -42,8 +44,11 @@ export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
 }
 
 const sweepClients = (chain: ChainDepositStore) => (network: ChainNetwork) => {
-  const source = (role: 'primary' | 'secondary') => chain.providers?.place(network, role) ?? (role === 'primary' ? network.primaryRpc : network.secondaryRpc);
-  return { primary: new JsonRpcSweepClient(source('primary')), secondary: new JsonRpcSweepClient(source('secondary')) };
+  const client = (role: 'primary' | 'secondary') => {
+    const source = chain.providers?.place(network, role) ?? (role === 'primary' ? network.primaryRpc : network.secondaryRpc);
+    return isTron(network) ? new TronClient(source) : new JsonRpcSweepClient(source);
+  };
+  return { primary: client('primary'), secondary: client('secondary') };
 };
 
 /**

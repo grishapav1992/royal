@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isMainnetPayout, isMainnetToken, isOpStack, MAINNET_TOKENS, MISTTRACK_CHAIN, NATIVE_SYMBOL, networkOfChain, paymentGatewayConfig, payoutTokens, TEST_CHAIN_IDS } from '../../server/chain-gateway/config';
+import { isMainnetPayout, isMainnetToken, isOpStack, MAINNET_TOKENS, MISTTRACK_CHAIN, NATIVE_SYMBOL, networkOfChain, paymentGatewayConfig, payoutTokens, SAFE_NETWORKS, TEST_CHAIN_IDS } from '../../server/chain-gateway/config';
 import { readRawSafeLimits, readSafeLimits, readSafeQuote, tokenUnits } from '../../server/chain-gateway/safe';
 import { blacklistCall, payoutGasCap } from '../../server/chain-gateway/transaction';
 import { RECHECK_MS } from '../../server/chain-gateway/payouts';
@@ -12,7 +12,8 @@ import { onMainnet, safeGatewayConfig, safePayments, safeSettingsFile } from './
 import { DESTINATION, TEST_LIMITS, USD, USDT_STATE, type UsdtNetwork } from './safe-fixture';
 
 // The production networks of the cashier (owner decision of 25.12.2026): USDC on Base, USDT on six more. The payment tests run on the real code of
-// each USDT, copied from its network (usdt-networks.json), with the module's limits in the units of that very coin.
+// each USDT, copied from its network (usdt-networks.json), with the module's limits in the units of that very coin. TRON has tests of its own
+// (tron-config, sweep-tron, payout-tron).
 const NETWORKS = Object.keys(USDT_STATE) as UsdtNetwork[];
 const A = { factory: '0x' + 'f'.repeat(40), usdc: '0x' + 'c'.repeat(40), safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40) };
 type Edit = (network: Record<string, unknown>) => void;
@@ -31,7 +32,7 @@ test('the coins of the settings are the contracts read from their networks, and 
     const real = USDT_STATE[id], coin = MAINNET_TOKENS[id];
     assert.deepEqual([coin.chainId, coin.contract, coin.decimals, coin.symbol, coin.blacklist], [real.chainId, real.usdt, real.decimals, 'USDT', real.view ?? 'absent'], id);
   }
-  assert.deepEqual(Object.keys(MAINNET_TOKENS).map(id => [id, NATIVE_SYMBOL[id], MISTTRACK_CHAIN[id]]), [['base', 'ETH', 'Base'], ['ethereum', 'ETH', 'ERC20'], ['optimism', 'ETH', 'Optimism'],
+  assert.deepEqual(SAFE_NETWORKS.map(id => [id, NATIVE_SYMBOL[id], MISTTRACK_CHAIN[id]]), [['base', 'ETH', 'Base'], ['ethereum', 'ETH', 'ERC20'], ['optimism', 'ETH', 'Optimism'],
     ['bnb', 'BNB', 'BEP20'], ['polygon', 'POL', 'Polygon'], ['arbitrum', 'ETH', 'Arbitrum'], ['avalanche', 'AVAX', 'Avalanche']]);
   assert.deepEqual(Object.keys(MAINNET_TOKENS).filter(isOpStack), ['base', 'optimism']);
   for (const [id, coin] of Object.entries(MAINNET_TOKENS)) {
@@ -44,7 +45,7 @@ test('the coins of the settings are the contracts read from their networks, and 
 });
 
 test('the deployed service takes the seven networks alone or together, each with exactly its own coin', () => {
-  const all = Object.keys(MAINNET_TOKENS);
+  const all = SAFE_NETWORKS;
   for (const id of all) assert.deepEqual([read(id).payoutError, read(id).payout?.safe?.module, payoutTokens(read(id)).length], [undefined, A.module, 1], id);
   assert.deepEqual(deployed(all.map(id => file(id))).networks.map(n => n.id), all);
   const refused = /^Error: Only the approved coin of a production network is allowed in the payment service/;
@@ -61,7 +62,7 @@ test('the deployed service takes the seven networks alone or together, each with
   assert.throws(() => deployed([file('ethereum', n => { n.tokens = [...n.tokens as object[], { symbol: 'USDC', contract: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', decimals: 6 }]; })]), refused);
   assert.throws(() => deployed([file('optimism', token({ contract: '0x94b008aa00579c1307b0ef2c499ad98a8ce58e58' }))]), refused);
   assert.throws(() => read('ethereum', undefined, 10), /Payouts on ethereum \(chain id 10\) are not approved/);
-  assert.throws(() => read('ethereum', n => { delete n.payout; n.id = 'tron'; }), /not supported by address screening/);
+  assert.throws(() => read('ethereum', n => { delete n.payout; n.id = 'gnosis'; }), /not supported by address screening/);
 });
 
 test('going without a blacklist is no choice of the settings: only the USDT of BNB Chain may say that it keeps none', () => {

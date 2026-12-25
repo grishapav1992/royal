@@ -67,7 +67,8 @@ export function providerErrorKind(message: unknown): ChainRpcErrorKind {
  */
 export function rpcErrorReason(code: unknown, message: unknown): ChainRpcErrorReason | undefined {
   const text = typeof message === 'string' ? message.slice(0, 500) : '';
-  if (code === 3 || /execution reverted|revert/i.test(text)) return 'reverted';
+  // The last wording is TRON's for a call of an address without code, which the EVM networks answer with nothing.
+  if (code === 3 || /execution reverted|revert|contract is not exist/i.test(text)) return 'reverted';
   if (/already ?known|known transaction|already imported|already in mempool|already_exists|existing tx with same hash/i.test(text)) return 'known';
   if (/nonce too low|nonce has already been used|old ?nonce/i.test(text)) return 'nonce-low';
   if (/exceeds the configured cap|fee ?cap exceeded|feecap_exceeded/i.test(text)) return 'rejected';
@@ -112,17 +113,28 @@ export function parseLog(raw: unknown): ChainLog {
 
 /** Where a client sends its requests: one URL, or a place that may change the provider behind it (server/chain-gateway/providers.ts). */
 export interface RpcSource { request(method: string, params: unknown[]): Promise<unknown> }
-export interface RpcOptions { fetcher?: typeof fetch; timeoutMs?: number; maxBytes?: number; id?: number }
+export interface RpcOptions { fetcher?: typeof fetch; timeoutMs?: number; maxBytes?: number; id?: number; headers?: Record<string, string> }
 
 /** One JSON-RPC request to one provider, without a repeat. */
 export async function rpcRequest(url: string, method: string, params: unknown[], options: RpcOptions = {}): Promise<unknown> {
-  const { fetcher = fetch, timeoutMs = 15000, maxBytes = 8 * 1024 * 1024, id = 1 } = options;
+  const body = await postJson(url, method, { jsonrpc: '2.0', id: options.id ?? 1, method, params }, options) as
+    { result?: unknown; error?: { code?: number; message?: string } };
+  if (body.error) {
+    throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message),
+      rpcErrorReason(body.error.code, body.error.message));
+  }
+  return body.result;
+}
+
+/** One POST of JSON to one provider and its JSON answer; `method` only names the request in errors. */
+export async function postJson(url: string, method: string, content: unknown, options: RpcOptions = {}): Promise<unknown> {
+  const { fetcher = fetch, timeoutMs = 15000, maxBytes = 8 * 1024 * 1024, headers = {} } = options;
   let response: Response;
   try {
     response = await fetcher(url, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(content),
     });
   } catch {
     throw new ChainRpcError(method + ' failed: provider unreachable', 'transport');
@@ -142,13 +154,7 @@ export async function rpcRequest(url: string, method: string, params: unknown[],
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
   const text = await readCapped(response, method, maxBytes);
-  let body: { result?: unknown; error?: { code?: number; message?: string } };
-  try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
-  if (body.error) {
-    throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message),
-      rpcErrorReason(body.error.code, body.error.message));
-  }
-  return body.result;
+  try { return JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
 }
 
 // The body is read in pieces and abandoned as soon as it exceeds the cap.

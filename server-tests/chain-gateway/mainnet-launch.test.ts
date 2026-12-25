@@ -13,7 +13,7 @@ import { APPLY, pad, safeExecCall, safeExecWith, scheduleCall, selector, setPaye
 import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
 import { RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress, depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
-import { BASE_USDC, MAINNET_TOKENS, paymentGatewayConfig } from '../../server/chain-gateway/config';
+import { BASE_USDC, SAFE_NETWORKS, paymentGatewayConfig } from '../../server/chain-gateway/config';
 import { MODULE_SELECTORS, readRawSafeLimits, safePayCall, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { DESTINATION, send, USD, USDT_STATE, type UsdtNetwork } from './safe-fixture';
@@ -546,8 +546,8 @@ for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: th
 });
 
 test('the networks of the launch: the coin of each, two public providers, and a poor one-time key told in the coin of the network', async t => {
-  assert.deepEqual(Object.keys(LAUNCH_NETWORKS), Object.keys(MAINNET_TOKENS));
-  assert.deepEqual(Object.keys(NETWORK_EXAMPLES).sort(), Object.keys(MAINNET_TOKENS).filter(id => id !== 'base').sort());
+  assert.deepEqual(Object.keys(LAUNCH_NETWORKS), SAFE_NETWORKS);
+  assert.deepEqual(Object.keys(NETWORK_EXAMPLES).sort(), SAFE_NETWORKS.filter(id => id !== 'base').sort());
   for (const n of Object.values(LAUNCH_NETWORKS)) assert.doesNotThrow(() => launchProviders(n, {}), n.id);
   const f = await fixture(t, { usdt: 'bnb', deployerEth: 1000n });
   assert.equal(await f.run(), 'deploy');

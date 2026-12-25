@@ -16,6 +16,11 @@ const sha256 = (data: Uint8Array) => Uint8Array.from(createHash('sha256').update
 export const TRON_CHAIN_ID = 728126428;
 /** Nile, the test network of TRON. */
 export const TRON_NILE_CHAIN_ID = 3448148188;
+/**
+ * A sun, the smallest part of TRX, in the units of the gateway: amounts of a network coin have 18 decimals everywhere here (wei), TRX has six.
+ * tron-rpc.ts turns what a node says into them, transaction.ts turns them back into sun.
+ */
+export const SUN = 10n ** 12n;
 export const isTronChain = (chainId: number | bigint) => Number(chainId) === TRON_CHAIN_ID || Number(chainId) === TRON_NILE_CHAIN_ID;
 
 // ---------------------------------------------------------------- addresses
@@ -44,14 +49,17 @@ export function readTronAddress(text: string): string | null {
 
 // ---------------------------------------------------------------- transactions
 
-/** A signed call of a contract as TRON packs it (protobuf Transaction.raw with one TriggerSmartContract), numbers in milliseconds and sun. */
-export interface TronCall {
-  owner: string; to: string; data: string;
+/** What ties a transaction to the chain and to a time, in milliseconds. */
+export interface TronReference {
   /** The block the transaction refers to: the last two bytes of its number and the middle eight of its hash. */
   refBytes: string; refHash: string;
-  /** No block after this time takes the transaction; that is all that ends an unsent one on TRON. */
+  /** Once a block of this time or a later one exists, no block after it takes the transaction: all that ends an unsent one on TRON. */
   expiration: bigint; timestamp: bigint;
-  /** The highest price of the energy the call may burn. */
+}
+/** A signed call of a contract as TRON packs it (protobuf Transaction.raw with one TriggerSmartContract). */
+export interface TronCall extends TronReference {
+  owner: string; to: string; data: string;
+  /** The most the energy of the call may cost, in sun. */
   feeLimit: bigint;
 }
 

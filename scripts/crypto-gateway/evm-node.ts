@@ -43,7 +43,7 @@ export class EvmNode {
   /** The safe block (OP Stack: its batch is posted to the parent chain); null answers the final block, as a node without the tag. */
   safe: bigint | null = null;
   pool = new Map<string, NodeTx>(); seen = new Set<string>(); sent: string[] = [];
-  mined: { block: bigint; from: string; nonce: bigint; hash: string; type: 0 | 2 }[] = [];
+  mined: { block: bigint; from: string; nonce: bigint; hash: string; type: 0 | 2 | 41 }[] = [];
   receipts = new Map<string, Record<string, unknown>>();
   /** Seconds of each mined block, for eth_getBlockByNumber; blocks mined by tests without a clock have none. */
   times = new Map<bigint, number>();
@@ -53,15 +53,17 @@ export class EvmNode {
    */
   l1Fee: bigint | null = null;
   /** Only the last block stays revertible; older ones are committed. */
-  private open = false;
+  protected open = false;
   /** senders: the only addresses whose signatures are accepted; null accepts any signer with the coin to pay. */
-  constructor(readonly chainId: number, private senders: Set<string> | null) {}
+  constructor(readonly chainId: number, protected senders: Set<string> | null) {}
+  /** The machine contracts run on. */
+  protected machine(): Promise<EVM> { return createEVM({ common: createCustomCommon({ chainId: this.chainId }, Mainnet) }); }
   /** A node with these funded addresses and nothing deployed; null senders accepts any signer. */
   static async blank<T extends EvmNode>(this: new (chainId: number, senders: Set<string> | null) => T, chainId: number,
     o: { funded: [address: string, wei: bigint][]; anySender?: boolean; l1Fee?: bigint }): Promise<T> {
     const node = new this(chainId, o.anySender ? null : new Set(o.funded.map(([address]) => address.toLowerCase())));
     node.l1Fee = o.l1Fee ?? null;
-    node.evm = await createEVM({ common: createCustomCommon({ chainId }, Mainnet) });
+    node.evm = await node.machine();
     await node.evm.stateManager.putAccount(A(DEPLOYER), createAccount({ balance: 10n ** 21n }));
     for (const [address, wei] of o.funded) await node.evm.stateManager.putAccount(A(address), createAccount({ balance: wei }));
     return node;
@@ -115,28 +117,31 @@ export class EvmNode {
       assert.ok(!result.execResult.exceptionError, 'a test call failed');
       logs.push((result.execResult.logs ?? []).map(() => index++));
     }
-    for (;;) {
-      const tx = [...this.pool.values()].find(t => t.nonce === this.nonceOf(t.from, this.head) && t.maxFee >= this.baseFee);
-      if (!tx) break;
-      this.pool.delete(tx.from + '|' + tx.nonce);
-      const price = tx.type === 2 ? min(tx.maxFee, this.baseFee + tx.tip) : tx.maxFee;
-      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(tx.from), ...(tx.to ? { to: A(tx.to) } : {}), value: tx.value, data: tx.data,
-        gasLimit: tx.gasLimit - tx.floor });
-      const ok = !result.execResult.exceptionError, gasUsed = tx.floor + result.execResult.executionGasUsed;
-      const account = (await this.evm.stateManager.getAccount(A(tx.from)))!;
-      account.balance -= gasUsed * price + (this.l1Fee ?? 0n);
-      await this.evm.stateManager.putAccount(A(tx.from), account);
-      const receiptLogs = (ok ? result.execResult.logs ?? [] : []).map(([address, topics, data]) => ({ address: '0x' + hex(address),
-        topics: topics.map(t => '0x' + hex(t)), data: '0x' + hex(data), blockNumber: hexq(block), blockHash: this.blockHash(block), transactionHash: tx.hash,
-        logIndex: hexq(index++), removed: false }));
-      this.mined.push({ block, from: tx.from, nonce: tx.nonce, hash: tx.hash, type: tx.type });
-      this.receipts.set(tx.hash, { transactionHash: tx.hash, blockNumber: hexq(block), blockHash: this.blockHash(block), from: tx.from, to: tx.to,
-        status: ok ? '0x1' : '0x0', gasUsed: hexq(gasUsed), effectiveGasPrice: hexq(price), logs: receiptLogs,
-        // Like go-ethereum: a creation names its contract address even when it failed and no contract exists there.
-        contractAddress: tx.to ? null : ok && result.createdAddress ? result.createdAddress.toString().toLowerCase() : createdBy(tx.from, tx.nonce),
-        ...(this.l1Fee === null ? {} : { l1Fee: hexq(this.l1Fee) }) });
-    }
+    while (await this.include(block, () => index++));
     return { block, logs };
+  }
+  /** Runs the next pooled transaction in `block` and writes its receipt; false when none is left. */
+  protected async include(block: bigint, next: () => number): Promise<boolean> {
+    const tx = [...this.pool.values()].find(t => t.nonce === this.nonceOf(t.from, this.head) && t.maxFee >= this.baseFee);
+    if (!tx) return false;
+    this.pool.delete(tx.from + '|' + tx.nonce);
+    const price = tx.type === 2 ? min(tx.maxFee, this.baseFee + tx.tip) : tx.maxFee;
+    const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(tx.from), ...(tx.to ? { to: A(tx.to) } : {}), value: tx.value, data: tx.data,
+      gasLimit: tx.gasLimit - tx.floor });
+    const ok = !result.execResult.exceptionError, gasUsed = tx.floor + result.execResult.executionGasUsed;
+    const account = (await this.evm.stateManager.getAccount(A(tx.from)))!;
+    account.balance -= gasUsed * price + (this.l1Fee ?? 0n);
+    await this.evm.stateManager.putAccount(A(tx.from), account);
+    const receiptLogs = (ok ? result.execResult.logs ?? [] : []).map(([address, topics, data]) => ({ address: '0x' + hex(address),
+      topics: topics.map(t => '0x' + hex(t)), data: '0x' + hex(data), blockNumber: hexq(block), blockHash: this.blockHash(block), transactionHash: tx.hash,
+      logIndex: hexq(next()), removed: false }));
+    this.mined.push({ block, from: tx.from, nonce: tx.nonce, hash: tx.hash, type: tx.type });
+    this.receipts.set(tx.hash, { transactionHash: tx.hash, blockNumber: hexq(block), blockHash: this.blockHash(block), from: tx.from, to: tx.to,
+      status: ok ? '0x1' : '0x0', gasUsed: hexq(gasUsed), effectiveGasPrice: hexq(price), logs: receiptLogs,
+      // Like go-ethereum: a creation names its contract address even when it failed and no contract exists there.
+      contractAddress: tx.to ? null : ok && result.createdAddress ? result.createdAddress.toString().toLowerCase() : createdBy(tx.from, tx.nonce),
+      ...(this.l1Fee === null ? {} : { l1Fee: hexq(this.l1Fee) }) });
+    return true;
   }
   /** The last block is replaced by a reorganisation: its transactions are gone and its state is undone. */
   async reorg() {
@@ -193,7 +198,7 @@ export class EvmNode {
     this.seen.add(hash); this.sent.push(hash);
     return hash;
   }
-  private block(tag: unknown, lag: bigint) {
+  protected block(tag: unknown, lag: bigint) {
     const n = tag === 'finalized' ? this.final - lag : tag === 'safe' ? this.safeHead() - lag : tag === 'latest' || tag === 'pending' ? this.head
       : typeof tag === 'string' && /^0x[0-9a-f]+$/i.test(tag) ? BigInt(tag) : null;
     if (n === null) throw new NodeError(-32602, 'invalid block tag');

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_SANCTIONS_LISTS, type ChainRemoteSigner, type ChainSanctionsListId } from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, normalizeAddress } from './address';
+import { SUN, TRON_CHAIN_ID, TRON_NILE_CHAIN_ID, isTronChain, readTronAddress } from './tron';
 
 // Configuration of the own crypto gateway. Off unless CHAIN_GATEWAY_ENABLED=true.
 // Networks and token contracts come from a JSON file (CHAIN_GATEWAY_CONFIG_FILE), never from player input.
@@ -10,9 +11,9 @@ import { checksumAddress, normalizeAddress } from './address';
 // from the same names with _SPARE: CHAIN_GATEWAY_RPC_<NETWORK>_PRIMARY_SPARE[_FILE] and CHAIN_GATEWAY_RPC_<NETWORK>_SECONDARY_SPARE[_FILE].
 
 export type ChainTokenSymbol = 'USDC' | 'USDT' | 'EURC';
-export type ChainNativeSymbol = 'ETH' | 'POL' | 'BNB' | 'AVAX';
+export type ChainNativeSymbol = 'ETH' | 'POL' | 'BNB' | 'AVAX' | 'TRX';
 /**
- * How the issuer's blacklist of a token is read before a payout (check 1): usdt isBlackListed(address) of Tether on Ethereum,
+ * How the issuer's blacklist of a token is read before a payout (check 1): usdt isBlackListed(address) of Tether on Ethereum and TRON,
  * circle isBlacklisted(address) of USDC and EURC, blocked isBlocked(address) of the newer USDT of Tether on the other networks; absent: the
  * contract keeps no list at all (only the USDT of BNB Chain, MAINNET_TOKENS); none only on test chain ids. A token without it is never paid out.
  */
@@ -27,11 +28,11 @@ export interface ChainSweepSettings {
   enabled: boolean;
   /** Casino wallet expected in the factory code, checked before any sweep. */
   treasury: string;
-  /** legacy (EIP-155) for BNB Chain, eip1559 elsewhere. */
-  txType: 'eip1559' | 'legacy';
-  /** op-stack adds the L1 data fee of Base and Optimism to the fee share. */
-  l1Fee: 'none' | 'op-stack';
-  /** Ceiling of maxFeePerGas (eip1559) or gasPrice (legacy) for new transactions and replacements. */
+  /** legacy (EIP-155) for BNB Chain, tron for TRON, eip1559 elsewhere. */
+  txType: 'eip1559' | 'legacy' | 'tron';
+  /** op-stack adds the L1 data fee of Base and Optimism to the fee share, tron the price of the transaction's bytes. */
+  l1Fee: 'none' | 'op-stack' | 'tron';
+  /** Ceiling of maxFeePerGas (eip1559) or gasPrice (legacy) for new transactions and replacements; on TRON of the price of energy. */
   maxFeeWei: bigint;
   /** Lowest priority fee (eip1559) or gas price (legacy). */
   minTipWei: bigint;
@@ -67,7 +68,7 @@ export interface ChainPayoutSettings {
   /** A risk score (check 3) at or above this sends the payout to the owner; the score never rejects by itself. */
   riskReviewScore: number;
   risk: 'misttrack' | 'testnet-skip';
-  txType: 'eip1559' | 'legacy';
+  txType: 'eip1559' | 'legacy' | 'tron';
   /** Ceiling of maxFeePerGas (eip1559) or gasPrice (legacy) of every payout attempt. */
   maxFeeWei: bigint; minTipWei: bigint;
   /** Warning threshold of the treasury's native coin, in wei (in Safe mode: of the payer, which pays the gas). */
@@ -78,6 +79,8 @@ export interface ChainPayoutSettings {
    * payout module `module` (contracts/crypto-gateway/RoyalSafePayoutModule.sol) within its limits. The payout key is the module's payer:
    * it signs and pays the gas, holds no money and no right in the Safe. One dollar token, eip1559 and no automatic approval: the owner
    * approves each payout in the cabinet.
+   * On TRON, where there is no Safe, the casino's own vault (contracts/crypto-gateway/RoyalTronVault.sol) is both: module and treasury are
+   * one address, with the same rights of the payout key and of the owner.
    */
   safe?: ChainPayoutSafe;
 }
@@ -108,6 +111,11 @@ export interface ChainNetwork {
   maxBlockRange: number;
   /** How far before the button press the first search starts. */
   lookbackSeconds: number;
+  /**
+   * TRON only, and required there: the casino's vault, which the factory names in its code. Every deposit address follows from the factory and
+   * the vault together. sweep.treasury and payout.treasury are this address.
+   */
+  treasury?: string;
   tokens: ChainToken[]; primaryRpc: string; secondaryRpc: string;
   /** The spare of each provider, on a host of its own; never shared by the two (server/chain-gateway/providers.ts). */
   primarySpareRpc?: string; secondarySpareRpc?: string;
@@ -214,18 +222,21 @@ export interface ChainSigningServerSettings { url: string; address: string }
 const SCREENED: Record<string, ChainTokenSymbol[]> = {
   base: ['USDC', 'USDT', 'EURC'], ethereum: ['USDC', 'USDT', 'EURC'],
   arbitrum: ['USDC', 'USDT'], polygon: ['USDC', 'USDT'], bnb: ['USDC', 'USDT'], optimism: ['USDC', 'USDT'], avalanche: ['USDC', 'USDT'],
+  tron: ['USDT'],
 };
 // Coin that pays gas on each network; it is fixed by the network, not configured.
 export const NATIVE_SYMBOL: Readonly<Record<string, ChainNativeSymbol>> = {
   base: 'ETH', 'base-sepolia': 'ETH', ethereum: 'ETH', 'ethereum-sepolia': 'ETH', arbitrum: 'ETH', 'arbitrum-sepolia': 'ETH', local: 'ETH',
   optimism: 'ETH', 'optimism-sepolia': 'ETH', polygon: 'POL', 'polygon-amoy': 'POL', bnb: 'BNB', 'bnb-testnet': 'BNB', avalanche: 'AVAX', 'avalanche-fuji': 'AVAX',
+  tron: 'TRX', 'tron-nile': 'TRX',
 };
 const TESTNET_IDS = new Map([
   ['base-sepolia', 84532], ['ethereum-sepolia', 11155111], ['polygon-amoy', 80002], ['arbitrum-sepolia', 421614], ['bnb-testnet', 97],
-  ['optimism-sepolia', 11155420], ['avalanche-fuji', 43113],
+  ['optimism-sepolia', 11155420], ['avalanche-fuji', 43113], ['tron-nile', TRON_NILE_CHAIN_ID],
 ]);
 /**
- * Chain ids of test networks: Base Sepolia, Ethereum Sepolia, Polygon Amoy, Arbitrum Sepolia, BNB Chain testnet, Optimism Sepolia, Avalanche Fuji.
+ * Chain ids of test networks: Base Sepolia, Ethereum Sepolia, Polygon Amoy, Arbitrum Sepolia, BNB Chain testnet, Optimism Sepolia, Avalanche Fuji,
+ * TRON Nile.
  * Only here may the treasury key come from a file, a token go without a blacklist check, and the risk check be skipped.
  */
 export const TEST_CHAIN_IDS: ReadonlySet<number> = new Set(TESTNET_IDS.values());
@@ -248,7 +259,11 @@ export const MAINNET_TOKENS: Readonly<Record<string, MainnetToken>> = {
   polygon: { chainId: 137, symbol: 'USDT', contract: '0xc2132d05d31c914a87c6611c10748aeb04b58e8f', decimals: 6, blacklist: 'blocked' },
   arbitrum: { chainId: 42161, symbol: 'USDT', contract: '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9', decimals: 6, blacklist: 'blocked' },
   avalanche: { chainId: 43114, symbol: 'USDT', contract: '0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7', decimals: 6, blacklist: 'blocked' },
+  // TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t
+  tron: { chainId: TRON_CHAIN_ID, symbol: 'USDT', contract: '0xa614f803b6fd780986a42c78ec9c7f77e6ded13c', decimals: 6, blacklist: 'usdt' },
 };
+/** The production networks where the casino wallet is a Safe: all but TRON, which has a vault of our own. */
+export const SAFE_NETWORKS = Object.keys(MAINNET_TOKENS).filter(id => !isTronChain(MAINNET_TOKENS[id].chainId));
 /** The entry of MAINNET_TOKENS for a network, or undefined for a test network, an unknown one and a chain id that is not the network's own. */
 export const mainnetToken = (id: string, chainId: number): MainnetToken | undefined => {
   const entry = Object.hasOwn(MAINNET_TOKENS, id) ? MAINNET_TOKENS[id] : undefined;
@@ -271,7 +286,7 @@ export const payoutsOpen = (config: Pick<ChainGatewayConfig, 'mainnetPayouts'>, 
 export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
   base: 'Base', 'base-sepolia': 'Base', ethereum: 'ERC20', 'ethereum-sepolia': 'ERC20', arbitrum: 'Arbitrum', 'arbitrum-sepolia': 'Arbitrum',
   polygon: 'Polygon', 'polygon-amoy': 'Polygon', bnb: 'BEP20', 'bnb-testnet': 'BEP20', optimism: 'Optimism', 'optimism-sepolia': 'Optimism',
-  avalanche: 'Avalanche', 'avalanche-fuji': 'Avalanche',
+  avalanche: 'Avalanche', 'avalanche-fuji': 'Avalanche', tron: 'TRC20', 'tron-nile': 'TRC20',
 };
 export const ZERO_ADDRESS = '0x' + '0'.repeat(40);
 /** The longest delay of a Safe payout module the settings accept, in seconds (30 days): a delay in milliseconds by mistake is refused. */
@@ -282,6 +297,14 @@ const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasB
   'risk', 'riskReviewScore', 'treasury', 'txType'];
 // Safe mode adds one key, safe: { module, delay }.
 const SAFE_PAYOUT_KEYS = [...PAYOUT_KEYS, 'safe'].sort();
+// TRON has one price, of energy, and no choice of a transaction type; the casino wallet is the vault of the network itself.
+const TRON_SWEEP_KEYS = ['batchUsd', 'enabled', 'lowGasBalance', 'maxAddresses', 'maxEnergySun', 'maxFeeShareBps', 'maxWaitHours', 'nativeUsd'];
+const TRON_PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxEnergySun', 'maxUnits', 'minUnits', 'playerDailyUnits',
+  'risk', 'riskReviewScore', 'vaultDelay'];
+/** A block of TRON may work 80 ms on one transaction, so a sweep there takes fewer addresses, and a log request there spans at most 5 000 blocks. */
+const TRON_SWEEP_ADDRESSES = 20, TRON_BLOCK_RANGE = 5000;
+/** The highest price of a unit of energy in the settings, in sun; the network itself decides on the price (getEnergyFee, 100 on 25.12.2026). */
+const ENERGY_SUN = /^[1-9][0-9]{0,3}$/;
 const DEPOSIT_RISK_KEYS = 'holdScore,mode';
 const TURNKEY_KEYS = 'apiPublicKey,organizationId,signWith,userId';
 const TURNKEY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -299,6 +322,10 @@ export function isTestNetwork(id: string, chainId?: number): boolean {
   return TESTNET_IDS.has(id) && (chainId === undefined || TESTNET_IDS.get(id) === chainId);
 }
 
+/** An address of a network from the settings: T... or 0x on TRON, 0x elsewhere. Null for anything that is not one. */
+const networkAddress = (chainId: number, value: unknown) => typeof value !== 'string' ? null
+  : /^0x[0-9a-fA-F]{40}$/.test(value) ? normalizeAddress(value) : isTronChain(chainId) ? readTronAddress(value) : null;
+
 // The parser below also covers networks and coins used in offline tests. Only this policy of the payment service determines what may share
 // the player ledger.
 export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFile?: (path: string) => string): ChainGatewayConfig {
@@ -313,7 +340,7 @@ export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readF
   if (trial === 'true') return testNetworkOnServer(config);
   if (!networks.every(n => { const coin = mainnetToken(n.id, n.chainId); return !!coin && n.tokens.length === 1 && isMainnetToken(coin, n.tokens[0]); })) {
     throw new Error('Only the approved coin of a production network is allowed in the payment service: native USDC on Base, and USDT on '
-      + 'Ethereum, Optimism, BNB Chain, Polygon, Arbitrum and Avalanche');
+      + 'Ethereum, Optimism, BNB Chain, Polygon, Arbitrum, Avalanche and TRON');
   }
   return config;
 }
@@ -505,7 +532,10 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 60) throw new Error('Invalid blockSeconds for ' + id);
     return value;
   };
-  const chainId = int('chainId', 1, 2 ** 40);
+  const chainId = int('chainId', 1, 2 ** 40), tron = isTronChain(chainId);
+  // The addresses and transactions of TRON are its own, so there the id and the chain id must be one network.
+  if (tron ? networkOfChain(chainId) !== id : id === 'tron' || id === 'tron-nile') throw new Error('Invalid chainId for ' + id);
+  const at = (key: string, value: unknown) => networkAddress(chainId, value) ?? (() => { throw new Error(tron ? 'Invalid ' + key + ' for ' + id : 'Invalid EVM address'); })();
   const tokens = (Array.isArray(n.tokens) ? n.tokens : []).map(t => {
     const token = t as Record<string, unknown>;
     const symbol = token.symbol as ChainTokenSymbol;
@@ -518,7 +548,7 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     const blacklist = token.blacklist;
     if (blacklist !== undefined && !['usdt', 'circle', 'blocked', 'absent', 'none'].includes(blacklist as string)) throw new Error('Invalid blacklist for ' + symbol + ' on ' + id);
     if (blacklist === 'none' && !TEST_CHAIN_IDS.has(chainId)) throw new Error('blacklist none for ' + symbol + ' on ' + id + ' is allowed only on test chain ids');
-    const read = { symbol, contract: normalizeAddress(String(token.contract)), decimals: token.decimals, currency: 'USD',
+    const read = { symbol, contract: at('contract of ' + symbol, token.contract), decimals: token.decimals, currency: 'USD',
       ...(blacklist === undefined ? {} : { blacklist }) } as ChainToken;
     // Going without the check is no choice of the settings: only a coin known to keep no list may say so.
     const coin = mainnetToken(id, chainId);
@@ -548,8 +578,13 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     || !(['primary', 'secondary'] as const).every(r => Number.isInteger(budget[r]) && (budget[r] as number) >= 1000 && (budget[r] as number) <= 100_000_000)) {
     throw new Error('Invalid dailyRequestBudget for ' + id);
   }
-  const factory = normalizeAddress(String(n.factory));
-  const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
+  const factory = at('factory', n.factory);
+  // On TRON the deposit addresses depend on the vault too, so the network names it even without sweeps and payouts.
+  if (!tron && n.treasury !== undefined) throw new Error('The treasury of ' + id + ' belongs into its sweep and payout settings');
+  const treasury = tron ? at('treasury', n.treasury) : undefined;
+  if (treasury !== undefined && [ZERO_ADDRESS, factory, gasPayer, ...tokens.map(t => t.contract)].includes(treasury)) throw new Error('Invalid treasury for ' + id);
+  const maxBlockRange = int('maxBlockRange', 10, tron ? TRON_BLOCK_RANGE : 100000);
+  const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer, treasury);
   // Payouts run on test chain ids and on the networks of MAINNET_TOKENS. There payoutSettings requires the Safe payout module with the owner's
   // limits (owner decision of 17.12.2026), and payouts.ts a remote signer: a key file signs on test networks only.
   if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId) && !isMainnetPayout({ id, chainId })) {
@@ -568,13 +603,13 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   // An invalid payout block turns payouts off on this network and says why, instead of stopping deposits and sweeps.
   let payout: ChainPayoutSettings | undefined, payoutError: string | undefined;
   if (n.payout !== undefined) {
-    try { payout = payoutSettings(id, chainId, n.payout, factory, gasPayer, sweep, tokens); }
+    try { payout = payoutSettings(id, chainId, n.payout, factory, gasPayer, sweep, tokens, treasury); }
     catch (error) { payoutError = (error as Error).message; }
   }
   return {
     id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId, factory,
-    blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
-    tokens, primaryRpc, secondaryRpc, ...(primarySpareRpc ? { primarySpareRpc } : {}), ...(secondarySpareRpc ? { secondarySpareRpc } : {}),
+    blockSeconds: blockTime(n.blockSeconds), maxBlockRange, lookbackSeconds: int('lookbackSeconds', 60, 86400),
+    ...(treasury ? { treasury } : {}), tokens, primaryRpc, secondaryRpc, ...(primarySpareRpc ? { primarySpareRpc } : {}), ...(secondarySpareRpc ? { secondarySpareRpc } : {}),
     dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number }, depositRisk,
     ...(creditAt ? { creditAt } : {}), ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
   };
@@ -606,15 +641,16 @@ export const payoutTokens = (network: ChainNetwork) => network.tokens.filter(t =
 /**
  * The payout block of one network: exactly the thirteen keys, and safe as the fourteenth in Safe mode, no defaults. Ledger amounts are
  * strings of whole units (six decimals of USD), so 10 USD is "10000000". Any fault refuses the whole block: payouts are then off on this
- * network.
+ * network. On TRON exactly the eleven keys of TRON_PAYOUT_KEYS: the vault of the network is the treasury and the module, its delay is vaultDelay.
  */
 function payoutSettings(id: string, chainId: number, raw: unknown, factory: string, gasPayer: string | undefined, sweep: ChainSweepSettings | undefined,
-  tokens: ChainToken[]): ChainPayoutSettings {
+  tokens: ChainToken[], vault: string | undefined): ChainPayoutSettings {
   const keys = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.keys(raw).sort().join(',') : null;
-  if (keys !== PAYOUT_KEYS.join(',') && keys !== SAFE_PAYOUT_KEYS.join(',')) {
+  if (vault ? keys !== TRON_PAYOUT_KEYS.join(',') : keys !== PAYOUT_KEYS.join(',') && keys !== SAFE_PAYOUT_KEYS.join(',')) {
     throw new Error('Invalid payout settings for ' + id);
   }
-  const s = raw as Record<string, unknown>;
+  const given = raw as Record<string, unknown>;
+  const s = vault ? { ...given, treasury: vault, txType: 'tron', safe: { module: vault, delay: given.vaultDelay } } as Record<string, unknown> : given;
   const fail = (key: string): never => { throw new Error('Invalid payout.' + key + ' for ' + id); };
   const units = (key: string, min: bigint) => {
     const value = s[key];
@@ -649,9 +685,9 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
   // MistTrack scores only the networks it lists; skipping the risk check is for test networks only.
   if (s.risk === 'misttrack' && !MISTTRACK_CHAIN[id]) fail('risk');
   if (s.risk === 'testnet-skip' && !TEST_CHAIN_IDS.has(chainId)) fail('risk');
-  if (s.txType !== 'eip1559' && s.txType !== 'legacy') fail('txType');
-  const maxFeeWei = decimal('maxFeeGwei', GWEI, 9, 1n, 10_000n * 10n ** 9n);
-  const minTipWei = decimal('minTipGwei', GWEI, 9, 0n, maxFeeWei);
+  if (!vault && s.txType !== 'eip1559' && s.txType !== 'legacy') fail('txType');
+  const maxFeeWei = vault ? decimal('maxEnergySun', ENERGY_SUN, 12, SUN, 10_000n * SUN) : decimal('maxFeeGwei', GWEI, 9, 1n, 10_000n * 10n ** 9n);
+  const minTipWei = vault ? 0n : decimal('minTipGwei', GWEI, 9, 0n, maxFeeWei);
   const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
   if (!tokens.some(t => t.currency === 'USD' && t.blacklist !== undefined)) throw new Error('No token of ' + id + ' has a blacklist check for payouts');
   const safe = s.safe === undefined ? undefined : payoutSafe(id, chainId, s, treasury, factory, gasPayer, tokens, autoApproveUnits);
@@ -672,7 +708,8 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
  */
 function payoutSafe(id: string, chainId: number, s: Record<string, unknown>, treasury: string, factory: string, gasPayer: string | undefined,
   tokens: ChainToken[], autoApproveUnits: bigint): ChainPayoutSafe {
-  const fail = (reason: string): never => { throw new Error('Invalid payout.safe for ' + id + ': ' + reason); };
+  const tron = isTronChain(chainId);
+  const fail = (reason: string): never => { throw new Error((tron ? 'Invalid payout for ' : 'Invalid payout.safe for ') + id + ': ' + reason); };
   const raw = s.safe;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== 'delay,module') {
     fail('give { "module": "0x...", "delay": <seconds> }');
@@ -684,22 +721,23 @@ function payoutSafe(id: string, chainId: number, s: Record<string, unknown>, tre
   const payable = payoutTokens({ tokens } as ChainNetwork);
   const coin = mainnetToken(id, chainId);
   if (!TEST_CHAIN_IDS.has(chainId) && !coin) fail('allowed only on ' + Object.keys(MAINNET_TOKENS).join(', ') + ' and on test chain ids');
-  if (new Set([ZERO_ADDRESS, treasury, factory, gasPayer, ...tokens.map(t => t.contract)]).has(address)) fail('module is another address of the network');
-  if (s.txType !== 'eip1559') fail('txType must be eip1559');
+  // The vault of TRON was compared with the others when the network was read.
+  if (!tron && new Set([ZERO_ADDRESS, treasury, factory, gasPayer, ...tokens.map(t => t.contract)]).has(address)) fail('module is another address of the network');
+  if (!tron && s.txType !== 'eip1559') fail('txType must be eip1559');
   if (payable.length !== 1) fail('the module pays one coin: exactly one token of the network may have a blacklist');
   if (coin && !isMainnetToken(coin, payable[0])) fail(`the coin must be the ${coin.symbol} ${coin.contract} with ${coin.decimals} decimals and blacklist ${coin.blacklist}`);
   if (autoApproveUnits !== 0n) fail('autoApproveUnits must be "0": the owner approves every payout');
   // A JSON number of whole seconds, never a string, a fraction or zero; 30 days at most, far above any delay the owner would wait.
-  if (typeof delay !== 'number' || !Number.isSafeInteger(delay) || delay < 1 || delay > SAFE_DELAY_MAX) fail('delay must be whole seconds from 1 to 2592000');
+  if (typeof delay !== 'number' || !Number.isSafeInteger(delay) || delay < 1 || delay > SAFE_DELAY_MAX) fail((tron ? 'vaultDelay' : 'delay') + ' must be whole seconds from 1 to 2592000');
   return { module: address, delay: delay as number };
 }
 
-/** The sweep block of one network: exactly the twelve keys, no defaults. */
-function sweepSettings(id: string, raw: unknown, factory: string, gasPayer: string | undefined): ChainSweepSettings {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== SWEEP_KEYS.join(',')) {
+/** The sweep block of one network: exactly the twelve keys, no defaults; on TRON (`vault`: its treasury) exactly the eight of TRON_SWEEP_KEYS. */
+function sweepSettings(id: string, raw: unknown, factory: string, gasPayer: string | undefined, vault: string | undefined): ChainSweepSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== (vault ? TRON_SWEEP_KEYS : SWEEP_KEYS).join(',')) {
     throw new Error('Invalid sweep settings for ' + id);
   }
-  const s = raw as Record<string, unknown>;
+  const s = vault ? { ...raw, treasury: vault, txType: 'tron', l1Fee: 'tron' } as Record<string, unknown> : raw as Record<string, unknown>;
   const fail = (key: string): never => { throw new Error('Invalid sweep.' + key + ' for ' + id); };
   const int = (key: string, min: number, max: number) => {
     const value = s[key];
@@ -719,17 +757,17 @@ function sweepSettings(id: string, raw: unknown, factory: string, gasPayer: stri
   if (typeof s.treasury !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(s.treasury)) fail('treasury');
   else treasury = normalizeAddress(s.treasury);
   if (treasury === ZERO_ADDRESS || treasury === factory || treasury === gasPayer) fail('treasury');
-  if (s.txType !== 'eip1559' && s.txType !== 'legacy') fail('txType');
+  if (!vault && s.txType !== 'eip1559' && s.txType !== 'legacy') fail('txType');
   // Base and Optimism charge an L1 data fee on top of gas; the local test chain may model either. Arbitrum counts it in its own gas; others have none.
   const l1Fees = isOpStack(id) ? ['op-stack'] : id === 'local' ? ['op-stack', 'none'] : ['none'];
-  if (!l1Fees.includes(s.l1Fee as string)) fail('l1Fee');
-  const maxFeeWei = decimal('maxFeeGwei', gwei, 9, 1n, 10_000n * 10n ** 9n);
-  const minTipWei = decimal('minTipGwei', gwei, 9, 0n, maxFeeWei);
+  if (!vault && !l1Fees.includes(s.l1Fee as string)) fail('l1Fee');
+  const maxFeeWei = vault ? decimal('maxEnergySun', ENERGY_SUN, 12, SUN, 10_000n * SUN) : decimal('maxFeeGwei', gwei, 9, 1n, 10_000n * 10n ** 9n);
+  const minTipWei = vault ? 0n : decimal('minTipGwei', gwei, 9, 0n, maxFeeWei);
   const nativeUsdCents = decimal('nativeUsd', /^(0|[1-9][0-9]{0,6})([.][0-9]{1,2})?$/, 2, 1n, 100_000_000n);
   const maxFeeShareBps = int('maxFeeShareBps', 1, 1000);
   const batchUsd = int('batchUsd', 1, 1_000_000);
   const maxWaitHours = int('maxWaitHours', 1, 720);
-  const maxAddresses = int('maxAddresses', 1, 100);
+  const maxAddresses = int('maxAddresses', 1, vault ? TRON_SWEEP_ADDRESSES : 100);
   const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
   return {
     enabled: s.enabled as boolean, treasury, txType: s.txType as ChainSweepSettings['txType'], l1Fee: s.l1Fee as ChainSweepSettings['l1Fee'],

@@ -1,5 +1,7 @@
 import type { ChainGatewayConfig, ChainNetwork } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, addressTopic, rpcRequest, type RpcOptions, type RpcSource } from './rpc';
+import { isTronChain } from './tron';
+import { TRON_SEND, tronRequest } from './tron-rpc';
 import type { ChainAlertCode, ChainProviderRole, ChainProviderSpare } from '../../src/shared/chainGatewayAdmin';
 
 // The gateway takes a decision only when two providers of a network answer alike. A provider that refuses a request for a moment is asked
@@ -32,11 +34,12 @@ const PROBE_RECIPIENT = '0x000000000000000000000000000000000000dead';
 const REST_MS = MINUTE;
 /** So many requests of one method in a row out of time, within HEAVY_MS of each other: the provider answers small ones only. */
 const TOO_HEAVY = 3, HEAVY_MS = 15 * MINUTE;
-const SEND = 'eth_sendRawTransaction';
+const SENDS: ReadonlySet<string> = new Set(['eth_sendRawTransaction', TRON_SEND]);
 const HEADS: ReadonlySet<string> = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber']);
 /** Plain reads of the chain. Whatever error a provider has for them, in whatever words, it is trouble of the provider. */
 const READS: ReadonlySet<string> = new Set([...HEADS, 'eth_getLogs', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getTransactionCount',
-  'eth_getBalance', 'eth_getCode', 'eth_gasPrice', 'eth_feeHistory', 'eth_maxPriorityFeePerGas']);
+  'eth_getBalance', 'eth_getCode', 'eth_gasPrice', 'eth_feeHistory', 'eth_maxPriorityFeePerGas', 'wallet/getaccountresource', 'wallet/gettransactioninfobyid',
+  'wallet/gettransactionfrompending', 'walletsolidity/triggerconstantcontract']);
 type Head = 'latest' | 'finalized' | 'safe';
 
 /** The provider refused or did not answer; a size limit, and an error a call or a transaction earned (a revert), are no such case. */
@@ -90,14 +93,19 @@ export class ProviderPlace implements RpcSource {
     this.sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   }
 
+  /** One request to one provider; a node of TRON takes some of them in its own way. */
+  private exchange(url: string, method: string, params: unknown[]) {
+    return isTronChain(this.network.chainId) ? tronRequest(url, method, params, this.options) : rpcRequest(url, method, params, this.options);
+  }
+
   async request(method: string, params: unknown[]): Promise<unknown> {
     let sent = 0, failed = 0, thrown = 0;
     const send: Send = async (url, name, values) => {
       sent++;
-      try { return await rpcRequest(url, name, values, this.options); } catch (error) { failed++; throw error; }
+      try { return await this.exchange(url, name, values); } catch (error) { failed++; throw error; }
     };
     try {
-      if (this.at !== 0 && this.now() >= this.returnAt && method !== SEND) await this.goBack(send);
+      if (this.at !== 0 && this.now() >= this.returnAt && !SENDS.has(method)) await this.goBack(send);
       return await this.ask(method, params, send);
     } catch (error) {
       thrown = 1;
@@ -125,7 +133,7 @@ export class ProviderPlace implements RpcSource {
         // Failures far apart are not one outage: nothing was asked in between.
         if (this.failingSince === null || now - this.failedAt > APART_MS) this.failingSince = now;
         this.failedAt = now;
-        if (method === SEND) throw error;
+        if (SENDS.has(method)) throw error;
         // Another request has changed the provider meanwhile: this one starts anew at the one in use, once.
         if (at !== this.at && !changed) { changed = true; tries = 0; continue; }
         // Out of time: a small request is given a second chance, a larger one is not repeated.
@@ -277,7 +285,7 @@ export class ProviderPlace implements RpcSource {
     let sent = 0, failed = 0;
     const send: Send = async (url, method, params) => {
       sent++;
-      try { return await rpcRequest(url, method, params, this.options); } catch (error) { failed++; throw error; }
+      try { return await this.exchange(url, method, params); } catch (error) { failed++; throw error; }
     };
     try {
       this.spareFault = await this.fault(1, send);

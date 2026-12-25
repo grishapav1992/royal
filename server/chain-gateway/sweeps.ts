@@ -3,20 +3,24 @@ import {
   chainUtcDay, type ChainAlertCode, type ChainFrozenRow, type ChainGatewayStatus, type ChainSweepNetworkStatus, type ChainSweepRow,
   type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
-import { depositAddressForSalt, forwarderImplementation, versionSalt } from './address';
+import { versionSalt } from './address';
 import type { ChainGatewayConfig, ChainNetwork, ChainToken } from './config';
 import { ledgerUnits, type ChainDepositStore } from './deposits';
+import { counterOn, depositAddressOfSalt, derivationKey, factoryBuildOn, forwarderLogicOn, forwarderMatchesOn, isTron, isTronId } from './family';
 import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, factoryBuild, forwarderMatches, l1FeeCall, payoutGasCap, signedRaw,
-  signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, unsignedTransaction, word,
+  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, l1FeeCall, payoutGasCap, signedRaw,
+  signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, tronBandwidthFee, tronForwardCall, unsignedTransaction, word, type TronPart,
 } from './transaction';
+import { SUN, readTronSigned } from './tron';
 
 // Moves money already on player deposit addresses to the casino wallet (treasury) fixed in the factory.
 // Crediting is untouched: the sweeper only reads chain_deposits, chain_addresses and chain_networks, never takes the ledger lock
 // and never halts a network. While the scanner has halted a network, the sweeper sends no request there.
+// On TRON the same work has other means: the factory numbers the sweeps itself, a transaction waits for a block only until its own end and its
+// price is never raised (renew), and energy from staked coin is spent before the coin.
 // It signs one kind of transaction only: factory.sweep(salts, token) with value 0, paid by the gas payer. The factory accepts a sweep only
 // from its sweeper (set to the gas payer) and from the treasury, so the sweeper reads factory.sweeper() at both providers before every new
 // sweep.
@@ -46,9 +50,15 @@ const BUDGET_WAIT_MS = 15 * MINUTE;
 export const GAS_TX = 30_000n, GAS_NEW = 100_000n, GAS_KNOWN = 50_000n;
 /** An estimate above GAS_TX + addresses × this is abnormal: nothing is signed. */
 export const GAS_ANOMALY_PER_ADDRESS = 200_000n;
+/**
+ * The same on TRON, in units of energy. Its USDT takes 64 285 of them for a transfer, 130 285 to a wallet that holds none yet, and a new clone
+ * about 58 000 (read from the network on 25.12.2026). own: what the factory itself takes beside the transfers, first: once more for its first count.
+ */
+const TRON_ENERGY = { tx: 12_000n, known: 95_000n, fresh: 155_000n, anomaly: 350_000n, own: 12_000n, first: 15_000n };
+const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
 /** Arbitrum counts the data a transaction brings to Ethereum in its own gas, and that part follows the prices there: as much more as a payout may take. */
 export const abnormalGas = (network: Pick<ChainNetwork, 'id'>, addresses: number) =>
-  GAS_TX + payoutGasCap(network) - MAX_PAYOUT_GAS + BigInt(addresses) * GAS_ANOMALY_PER_ADDRESS;
+  sweepGas(network.id).tx + payoutGasCap(network) - MAX_PAYOUT_GAS + BigInt(addresses) * sweepGas(network.id).anomaly;
 /** Gas estimates one decision may spend looking for frozen addresses. */
 export const BISECT_LIMIT = 32;
 export const RECHECK_MS = DAY, RECHECK_PER_STEP = 5;
@@ -66,6 +76,8 @@ export const MAX_ATTEMPTS = 10;
  * No attempt is signed above it; a batch is halved instead.
  */
 export const RPC_FEE_CAP_WEI = 10n ** 18n;
+/** TRON itself takes no transaction whose energy may cost more than 15 000 TRX (getMaxFeeLimit). */
+const feeCap = (network: ChainNetwork) => isTron(network) ? 15_000n * 10n ** 18n : RPC_FEE_CAP_WEI;
 /** Rounds in which every provider refused a never accepted attempt in words this code does not know, before that refusal counts as final. */
 export const UNCLASSIFIED_ROUNDS = 3;
 /** Checks at least RETRY_MS apart that find no receipt of ours for a final nonce, before the nonce counts as used outside. */
@@ -161,14 +173,15 @@ interface NetworkState {
    */
   waited: Map<string, number>;
   /** The price (capped at maxFeeWei) of the last decision at which nothing waiting could pay its own gas, kept until `until`. */
-  smallAt: { P: bigint; until: number } | null;
+  smallAt: { P: bigint; energy: bigint; until: number } | null;
   /** What the last decision required on the gas payer before signing (gas limit at the highest price plus the L1 fee); for the cabinet. */
   reserve: bigint | null;
 }
 interface Lasting { since: number; last: number }
 interface Candidate { address: string; accountId: string; salt: string; units: bigint; oldest: number; sweptBlock: number | null; sweptLog: number | null }
 interface Batch { token: ChainToken; items: Candidate[]; units: bigint; reason: 'amount' | 'age' | 'full' }
-interface Price { P: bigint; tip: bigint; maxFee: bigint }
+/** energy: what the gas payer of TRON has from staked coin; that much gas costs nothing. */
+interface Price { P: bigint; tip: bigint; maxFee: bigint; energy: bigint }
 /**
  * A batch that cannot go for a cause of its own token: an abnormal estimate, too much gas even halved, or a fee share the real
  * estimate and the L1 fee break. Another token's batch may still go; the network waits only when every batch fails.
@@ -179,12 +192,16 @@ const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
 const max = (...values: bigint[]) => values.reduce((a, b) => a > b ? a : b);
 const min = (...values: bigint[]) => values.reduce((a, b) => a < b ? a : b);
 const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n);
+/** The gas of `gas` that is paid with coin. */
+const burned = (gas: bigint, price: Pick<Price, 'energy'>) => gas > price.energy ? gas - price.energy : 0n;
 /** At least 12.5% more, which every client accepts as a replacement (geth asks for 10%). */
 const bump = (value: bigint) => ceilDiv(9n * value, 8n) + 1n;
 const gwei = (wei: bigint) => {
   const fraction = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
   return (wei / 1_000_000_000n).toString() + (fraction ? '.' + fraction : '');
 };
+/** What a token that moved the money answers: nothing or true. The USDT of TRON answers false to every transfer, so there only a failed call counts. */
+const moves = (network: ChainNetwork, answer: string) => answer === '0x' || answer === '0x' + word(1n) || isTron(network);
 const uniqueViolation = (error: unknown) => (error as { code?: unknown })?.code === '23505';
 const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
 const halves = <T>(group: T[]) => { const half = Math.ceil(group.length / 2); return [group.slice(0, half), group.slice(half)]; };
@@ -206,7 +223,7 @@ const resendTarget = (attempts: DatabaseRow[]) => [...attempts].reverse().find(a
 export class ChainSweeper {
   private states = new Map<string, NetworkState>();
   private clients = new Map<string, SweepRpcs>();
-  /** `${factory}|${account}|${version}` -> deposit address, so a decision does not hash every candidate again. */
+  /** `${what the addresses of the network follow from}|${account}|${version}` -> deposit address, so a decision does not hash every candidate again. */
   private addresses = new Map<string, string>();
   /** `${network}|${code}` -> UTC day of the last alert of codes given at most once a day. */
   private dailyAlerts = new Map<string, string>();
@@ -307,6 +324,7 @@ export class ChainSweeper {
         balance: a => m(() => rpc.balance(a)), estimateGas: (from, to, data) => m(() => rpc.estimateGas(from, to, data)),
         send: (raw, hash) => m(() => rpc.send(raw, hash)), transaction: hash => m(() => rpc.transaction(hash)),
         receipt: (hash, factory, logs) => m(() => rpc.receipt(hash, factory, logs)),
+        ...(rpc.reference ? { reference: () => m(() => rpc.reference!()) } : {}), ...(rpc.energy ? { energy: (owner: string) => m(() => rpc.energy!(owner)) } : {}),
       };
     };
     return { primary: wrap('primary'), secondary: wrap('secondary') };
@@ -389,9 +407,9 @@ export class ChainSweeper {
     const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]);
     if (ids.some(id => id !== network.chainId)) return this.factoryFailed(network, 'chain-id');
     if (network.sweep) {
-      const treasury = network.sweep.treasury, logic = forwarderImplementation(network.factory);
+      const treasury = network.sweep.treasury, logic = forwarderLogicOn(network);
       const factory = await Promise.all([rpc.primary.code(network.factory), rpc.secondary.code(network.factory)]);
-      const builds = factory.map(code => factoryBuild(code, network.factory, treasury));
+      const builds = factory.map(code => factoryBuildOn(network, code, treasury));
       if (builds.every(build => build === 'legacy')) {
         this.factoryFailed(network, 'legacy');
         state.legacy = { seq, until: this.now() + CHECK_WAIT_MS };
@@ -399,7 +417,7 @@ export class ChainSweeper {
       }
       if (builds.some(build => build !== 'current')) return this.factoryFailed(network, 'factory');
       const forwarder = await Promise.all([rpc.primary.code(logic), rpc.secondary.code(logic)]);
-      if (forwarder.some(code => !forwarderMatches(code, network.factory, treasury))) return this.factoryFailed(network, 'forwarder');
+      if (forwarder.some(code => !forwarderMatchesOn(network, code, treasury))) return this.factoryFailed(network, 'forwarder');
     }
     state.verifiedSeq = seq;
     if (state.wait?.reason === 'factory') { state.wait = null; state.nextDecisionAt = 0; }
@@ -470,11 +488,11 @@ export class ChainSweeper {
    * The deposit address of an account's address version under the factory; cached, since the factory derives it from the salt alone.
    * The version is the stored one of the address (chain_addresses.version), so a new address after a freeze is swept with its own salt.
    */
-  private depositAddress(factory: string, accountId: string, version: number) {
-    const key = factory + '|' + accountId + '|' + version;
+  private depositAddress(network: ChainNetwork, accountId: string, version: number) {
+    const key = derivationKey(network) + '|' + accountId + '|' + version;
     let address = this.addresses.get(key);
     if (address === undefined) {
-      address = depositAddressForSalt(factory, versionSalt(accountId, version));
+      address = depositAddressOfSalt(network, versionSalt(accountId, version));
       if (this.addresses.size >= ADDRESS_CACHE) this.addresses.clear();
       this.addresses.set(key, address);
     }
@@ -507,7 +525,7 @@ export class ChainSweeper {
       let salt = '';
       if (version !== null) try { salt = versionSalt(accountId, version); } catch { /* not a valid account or version: skipped below */ }
       // A row the configured factory no longer derives is skipped, as the scanner hides such addresses.
-      if (!salt || this.depositAddress(network.factory, accountId, version!) !== address) {
+      if (!salt || this.depositAddress(network, accountId, version!) !== address) {
         this.alert(network, 'address', {}, `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`, true);
         continue;
       }
@@ -537,13 +555,14 @@ export class ChainSweeper {
       WHERE network=? AND swept_block IS NOT NULL AND address=ANY(?)`).all(network.id, all)).map(row => String(row.address)));
     // A token waits only for addresses that pay for their own gas at the price: smaller amounts are safe on their addresses and go
     // once more arrives, so they never hold up a sweep or count as a fee wait. Most units first.
-    const ready = (P: bigint) => waiting.map(w => this.select(network, w.token, w.candidates, P, deployed, now)).filter((b): b is Batch => b !== null)
+    const ready = (price: Pick<Price, 'P' | 'energy'>) => waiting.map(w => this.select(network, w.token, w.candidates, price, deployed, now)).filter((b): b is Batch => b !== null)
       .sort((a, b) => a.units > b.units ? -1 : a.units < b.units ? 1 : 0);
     // Nothing could pay at the price kept from a recent decision: no new price is asked yet.
-    if (state.smallAt && now < state.smallAt.until && !ready(state.smallAt.P).length) { this.pause(network, 'amount', DECIDE_MS); return; }
-    const price = this.price(network, await this.rpc(network).primary.fees(settings.txType));
-    const capped = min(price.P, settings.maxFeeWei), batches = ready(capped);
-    if (!batches.length) { state.smallAt = { P: capped, until: now + PRICE_KEEP_MS }; this.pause(network, 'amount', DECIDE_MS); return; }
+    if (state.smallAt && now < state.smallAt.until && !ready(state.smallAt).length) { this.pause(network, 'amount', DECIDE_MS); return; }
+    const rpc = this.rpc(network).primary, energy = await rpc.energy?.(this.gasPayer) ?? 0n;
+    const price = { ...this.price(network, await rpc.fees(settings.txType)), energy };
+    const capped = min(price.P, settings.maxFeeWei), batches = ready({ P: capped, energy });
+    if (!batches.length) { state.smallAt = { P: capped, energy, until: now + PRICE_KEEP_MS }; this.pause(network, 'amount', DECIDE_MS); return; }
     state.smallAt = null;
     if (price.over) { this.feePause(network); return; }
     // The factory must accept a sweep from the gas payer at both providers before anything is estimated: a refused estimate would look like
@@ -562,7 +581,7 @@ export class ChainSweeper {
   }
 
   /** The market price of gas for a new sweep; over when it is above maxFeeWei, which leaves only the fee pause. */
-  private price(network: ChainNetwork, fees: SweepFees): Price & { over: boolean } {
+  private price(network: ChainNetwork, fees: SweepFees): Omit<Price, 'energy'> & { over: boolean } {
     const settings = network.sweep!;
     if (settings.txType === 'eip1559') {
       if (fees.nextBase === null) throw new ChainRpcError('Invalid fee history');
@@ -589,24 +608,33 @@ export class ChainSweeper {
   }
 
   /** Addresses of one token for one transaction: each must pay for its own gas, and the batch for the transaction too. */
-  private select(network: ChainNetwork, token: ChainToken, candidates: Candidate[], P: bigint, deployed: Set<string>, now: number): Batch | null {
-    const settings = network.sweep!, S = BigInt(settings.maxFeeShareBps);
-    const gas = (c: Candidate) => deployed.has(c.address) ? GAS_KNOWN : GAS_NEW;
-    const fee = (g: bigint) => this.feeUnits(network, g * P);
+  private select(network: ChainNetwork, token: ChainToken, candidates: Candidate[], price: Pick<Price, 'P' | 'energy'>, deployed: Set<string>, now: number): Batch | null {
+    const settings = network.sweep!, S = BigInt(settings.maxFeeShareBps), costs = sweepGas(network.id);
+    const gas = (c: Candidate) => deployed.has(c.address) ? costs.known : costs.fresh;
+    // TRON takes a price for every byte as well: about 420 of them for the transaction and 32 for each address.
+    const bytes = (addresses: number) => isTron(network) ? BigInt(420 + 32 * addresses) * 1000n * SUN : 0n;
+    const fee = (g: bigint, addresses = 0) => this.feeUnits(network, burned(g, price) * price.P + (addresses ? bytes(addresses) : 0n));
     const old = (c: Candidate) => now - c.oldest >= settings.maxWaitMs;
     const list = candidates.filter(c => fee(gas(c)) * 10_000n <= S * c.units)
       .sort((a, b) => Number(old(b)) - Number(old(a)) || (a.units === b.units ? (a.address < b.address ? -1 : 1) : a.units > b.units ? -1 : 1))
       .slice(0, settings.maxAddresses);
-    while (list.length && fee(GAS_TX + sum(list.map(gas))) * 10_000n > S * sum(list.map(c => c.units))) list.pop();
+    while (list.length && fee(costs.tx + sum(list.map(gas)), list.length) * 10_000n > S * sum(list.map(c => c.units))) list.pop();
     if (!list.length) return null;
     const units = sum(list.map(c => c.units));
     const reason = units >= settings.batchUnits ? 'amount' : list.some(old) ? 'age' : list.length === settings.maxAddresses ? 'full' : null;
     return reason ? { token, items: list, units, reason } : null;
   }
 
-  /** eth_estimateGas from the gas payer; null when the sweep would revert. */
+  /**
+   * eth_estimateGas from the gas payer; null when the sweep would revert. The factory of TRON answers a sweep that cannot move an address
+   * without failing (a failed transaction would not use its number up), so there the transfers alone are estimated, as the casino wallet
+   * may ask for them (forward), and the factory's own work is added.
+   */
   private async estimate(network: ChainNetwork, items: { salt: string }[], token: string): Promise<bigint | null> {
     try {
+      if (isTron(network)) {
+        return await this.rpc(network).primary.estimateGas(network.sweep!.treasury, network.factory, tronForwardCall(items.map(i => i.salt), token)) + TRON_ENERGY.own;
+      }
       return await this.rpc(network).primary.estimateGas(this.gasPayer, network.factory, sweepCalldata(items.map(i => i.salt), token));
     } catch (error) {
       if (error instanceof ChainRpcError && error.reason === 'reverted') return null;
@@ -663,15 +691,16 @@ export class ChainSweeper {
     }
     const abnormal = (value: bigint, count: number) => value > abnormalGas(network, count);
     if (abnormal(estimate, items.length)) return this.anomaly(network, token, estimate, items.length);
-    let gasLimit = ceilDiv(estimate * 6n, 5n);
+    const limited = (value: bigint) => ceilDiv(value * 6n, 5n) + sweepGas(network.id).first;
+    let gasLimit = limited(estimate);
     // Half the addresses while the gas limit is above MAX_TX_GAS, or the gas limit at the highest price is above the providers' fee cap.
-    const fits = (limit: bigint) => limit <= MAX_TX_GAS && limit * price.maxFee <= RPC_FEE_CAP_WEI;
+    const fits = (limit: bigint) => limit <= MAX_TX_GAS && limit * price.maxFee <= feeCap(network);
     while (!fits(gasLimit) && items.length > 1) {
       items = items.slice(0, Math.ceil(items.length / 2));
       const again = await this.estimate(network, items, token.contract);
       if (again === null) return { kind: 'estimate' };
       if (abnormal(again, items.length)) return this.anomaly(network, token, again, items.length);
-      estimate = again; gasLimit = ceilDiv(again * 6n, 5n);
+      estimate = again; gasLimit = limited(again);
     }
     if (gasLimit > MAX_TX_GAS) return { kind: 'estimate' };
     const units = sum(items.map(i => i.units)), now = this.now();
@@ -679,10 +708,10 @@ export class ChainSweeper {
     // Nonce: one request in normal work; the second provider must agree when the saved nonce is missing or older than the chain.
     const saved = await this.db.prepare('SELECT payer,next_nonce FROM chain_sweep_networks WHERE network=?').get(network.id);
     const known = { payer: saved ? String(saved.payer) : null, next: saved && saved.next_nonce !== null ? BigInt(saved.next_nonce) : null };
-    const latest = await rpc.primary.nonce(this.gasPayer, 'latest');
+    const counter = counterOn(network, this.gasPayer, network.factory), latest = await rpc.primary.nonce(counter, 'latest');
     let nonce: bigint;
-    if (known.payer !== this.gasPayer || known.next === null) {
-      if (await rpc.secondary.nonce(this.gasPayer, 'latest') !== latest) { this.disagree(network, now); return; }
+    if (known.payer !== counter || known.next === null) {
+      if (await rpc.secondary.nonce(counter, 'latest') !== latest) { this.disagree(network, now); return; }
       nonce = latest;
     } else if (latest === known.next) {
       nonce = latest;
@@ -695,7 +724,7 @@ export class ChainSweeper {
       }
       return;
     } else {
-      if (await rpc.secondary.nonce(this.gasPayer, 'latest') !== latest) { this.disagree(network, now); return; }
+      if (await rpc.secondary.nonce(counter, 'latest') !== latest) { this.disagree(network, now); return; }
       // Both providers count more transactions of the gas payer than this service made.
       this.alert(network, 'sweep-key', { nonce: String(known.next) },
         `Chain gateway sweep on ${network.id}: nonce ${known.next} of the gas payer was used outside the payment service`, false, String(known.next));
@@ -706,22 +735,26 @@ export class ChainSweeper {
 
     // L1 data fee of OP Stack networks: the upper bound for the unsigned size plus 8 bytes for a later price change.
     let l1 = 0n;
+    const tron: TronPart | undefined = isTron(network) ? { owner: this.gasPayer, ...await rpc.primary.reference!() } : undefined;
+    const build = (limit: bigint) => buildSweepTransaction(network, token.contract, items.map(i => i.salt), nonce, price, limit, tron);
+    if (tron) l1 = tronBandwidthFee(unsignedTransaction(build(gasLimit)));
     if (settings.l1Fee === 'op-stack') {
-      const unsigned = unsignedTransaction(buildSweepTransaction(network, token.contract, items.map(i => i.salt), nonce, price, gasLimit));
+      const unsigned = unsignedTransaction(build(gasLimit));
       const answer = await rpc.primary.call(GAS_PRICE_ORACLE, l1FeeCall(unsigned.length + 8));
       if (!/^0x[0-9a-f]{64}$/.test(answer)) throw new ChainRpcError('Invalid L1 fee');
       l1 = BigInt(answer);
     }
-    if (this.feeUnits(network, estimate * price.P + l1) * 10_000n > BigInt(settings.maxFeeShareBps) * units) return { kind: 'fee' };
+    if (this.feeUnits(network, burned(estimate, price) * price.P + l1) * 10_000n > BigInt(settings.maxFeeShareBps) * units) return { kind: 'fee' };
     // Every attempt of the sweep stays within the ceiling, the fee share at the estimate with the L1 fee, and the providers' fee cap.
     // The share passed at P, so only the fee cap can leave less than P for a single address.
-    const maxFee = min(price.maxFee, this.shareCap(network, units, estimate, l1), RPC_FEE_CAP_WEI / (gasLimit + BigInt(MAX_ATTEMPTS)));
+    // TRON has one price, which no attempt raises.
+    const maxFee = min(price.maxFee, tron ? price.P : this.shareCap(network, units, estimate, l1), feeCap(network) / (gasLimit + BigInt(MAX_ATTEMPTS)));
     if (maxFee < price.P) return { kind: 'fee' };
-    price = { P: price.P, tip: min(price.tip, maxFee), maxFee };
+    price = { ...price, tip: min(price.tip, maxFee), maxFee };
 
     const balance = await rpc.primary.balance(this.gasPayer);
     await this.saveGas(network, balance);
-    const worst = gasLimit * price.maxFee + l1;
+    const worst = burned(gasLimit, price) * price.maxFee + l1;
     state.reserve = worst;
     if (balance < worst) { this.gasShort(network, worst, balance); return; }
     // The balance itself against the threshold, as the idle refresh, the card and the attention list compare it.
@@ -733,7 +766,7 @@ export class ChainSweeper {
     for (let extra = 0n; extra < BigInt(MAX_ATTEMPTS) && !fields; extra++) {
       let candidate: ReturnType<typeof buildSweepTransaction>;
       try {
-        candidate = buildSweepTransaction(network, token.contract, items.map(i => i.salt), nonce, price, gasLimit + extra);
+        candidate = build(gasLimit + extra);
       } catch { break; }
       const signature = this.sign(candidate);
       if (!signature) return;
@@ -741,13 +774,14 @@ export class ChainSweeper {
       if (!await this.db.prepare('SELECT 1 AS used FROM chain_sweep_txs WHERE hash=?').get(hash)) fields = candidate;
     }
     if (!fields) { this.retry(network); return; }
-    if (fields.gasLimit !== gasLimit && balance < fields.gasLimit * price.maxFee + l1) { this.gasShort(network, fields.gasLimit * price.maxFee + l1, balance); return; }
+    const need = burned(fields.gasLimit, price) * price.maxFee + l1;
+    if (fields.gasLimit !== gasLimit && balance < need) { this.gasShort(network, need, balance); return; }
     gasLimit = fields.gasLimit;
     let id: number | null;
     try {
       id = await this.write(network, async () => {
         const db = this.db;
-        await db.prepare('INSERT INTO chain_sweep_networks(network,payer,updated_at) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(network.id, this.gasPayer, now);
+        await db.prepare('INSERT INTO chain_sweep_networks(network,payer,updated_at) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(network.id, counter, now);
         const row = (await db.prepare('SELECT payer,next_nonce FROM chain_sweep_networks WHERE network=? FOR UPDATE').get(network.id))!;
         const next = row.next_nonce === null ? null : BigInt(row.next_nonce);
         // Another process or a finished sweep moved the nonce since it was chosen: these bytes are dropped unsent.
@@ -773,7 +807,7 @@ export class ChainSweeper {
           .run(hash, sweepId, raw, price.maxFee, price.tip, now);
         // next_nonce moves only when the sweep ends; a nonce saved for another gas payer says nothing about this one.
         await db.prepare('UPDATE chain_sweep_networks SET payer=?,next_nonce=CASE WHEN payer=? THEN next_nonce END,updated_at=? WHERE network=?')
-          .run(this.gasPayer, this.gasPayer, now, network.id);
+          .run(counter, counter, now, network.id);
         return sweepId;
       });
     } catch (error) {
@@ -852,7 +886,7 @@ export class ChainSweeper {
       probe = null;
     }
     // A token that answers false would otherwise look like every address being frozen.
-    if (probe === null || (probe !== '0x' && probe !== '0x' + word(1n))) { this.tokenPause(network, token); return null; }
+    if (probe === null || !moves(network, probe)) { this.tokenPause(network, token); return null; }
     const good: Candidate[][] = [], frozen: Candidate[] = [];
     const queue = items.length > 1 ? halves(items) : [];
     if (items.length === 1) frozen.push(items[0]);
@@ -900,7 +934,7 @@ export class ChainSweeper {
       if (!/^0x[0-9a-f]{64}$/.test(held)) return true;
       if (BigInt(held) < 1n) return false;
       const moved = await rpc.primary.call(token.contract, transferCall(treasury, 1n), treasury);
-      return moved !== '0x' && moved !== '0x' + word(1n);
+      return !moves(network, moved);
     } catch (error) {
       if (error instanceof ChainRpcError && error.reason === 'reverted') return true;
       throw error;
@@ -966,7 +1000,7 @@ export class ChainSweeper {
         }
         // Without its address row, or with a factory that no longer derives it, the address cannot be estimated: it stays frozen.
         const salt = row.version === null ? null : versionSalt(String(row.account_id), Number(row.version));
-        if (balance !== 0n && salt && depositAddressForSalt(network.factory, salt) === address) {
+        if (balance !== 0n && salt && depositAddressOfSalt(network, salt) === address) {
           sweeper ??= await this.sweeperReady(network);
           // Not the gas payer at both providers: only the estimate of this row waits; its shortfall is still written below.
           if (sweeper === 'ready') passed = await this.estimate(network, [{ salt }], token.contract) !== null;
@@ -1222,12 +1256,13 @@ export class ChainSweeper {
 
   /** The sweep is not seen in a block: replace or resend while the nonce is unused, find the receipt once it is used. */
   private async followUnseen(network: ChainNetwork, sweep: DatabaseRow) {
-    const rpc = this.rpc(network), db = this.db, id = Number(sweep.id), nonce = BigInt(sweep.nonce), payer = String(sweep.payer);
-    const latest = await rpc.primary.nonce(payer, 'latest');
+    const rpc = this.rpc(network), db = this.db, id = Number(sweep.id), nonce = BigInt(sweep.nonce);
+    const counter = counterOn(network, String(sweep.payer), String(sweep.factory)), latest = await rpc.primary.nonce(counter, 'latest');
     if (latest <= nonce) {
       const attempts = await this.attempts(id);
       // A network without its sweep block only resends what is saved.
-      const replacement = network.sweep ? await this.replace(network, sweep, attempts) : null;
+      const replacement = isTron(network) ? await this.renew(network, sweep, attempts) : network.sweep ? await this.replace(network, sweep, attempts) : null;
+      if (replacement === 'released') return;
       let outcome: SendOutcome | undefined;
       if (replacement) outcome = await this.send(network, id, replacement);
       else {
@@ -1279,7 +1314,7 @@ export class ChainSweeper {
     }
     // None of our attempts: once both providers count the nonce as final over FOREIGN_CHECKS checks, someone else used it.
     // A short gap in the providers' answers must not release our own mined sweep.
-    const final = await Promise.all([rpc.primary.nonce(payer, 'finalized'), rpc.secondary.nonce(payer, 'finalized')]);
+    const final = await Promise.all([rpc.primary.nonce(counter, 'finalized'), rpc.secondary.nonce(counter, 'finalized')]);
     if (final.every(n => n > nonce)) {
       if (await this.missed(network, sweep)) await this.foreign(network, sweep);
       return;
@@ -1384,7 +1419,12 @@ export class ChainSweeper {
     } catch { return this.blocked(network, sweep, 'build'); }
     const signature = this.sign(fields);
     if (!signature) return null;
-    const raw = signedRaw(fields, signature), hash = transactionHash(raw), attempt = Number(newest.attempt) + 1, at = this.now();
+    return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), { tip, maxFee });
+  }
+
+  /** Saves the next attempt of an open sweep, unless another process or a block was faster; its hash, to be sent. */
+  private async another(network: ChainNetwork, sweep: DatabaseRow, attempt: number, raw: string, fees: { tip: bigint; maxFee: bigint }): Promise<string | null> {
+    const hash = transactionHash(raw), at = this.now(), { tip, maxFee } = fees;
     let written: boolean;
     try {
       written = await this.write(network, async () => {
@@ -1402,6 +1442,45 @@ export class ChainSweeper {
     if (!written) return null;
     this.log(`Chain gateway sweep ${sweep.id} on ${network.id}: nonce ${sweep.nonce}, ${sweep.addresses} addresses, attempt ${attempt} signed`);
     return hash;
+  }
+
+  /**
+   * TRON: an attempt waits for a block until its own end at the price it was signed with. Once the final blocks of both providers are past that
+   * end and the factory's final count still stands at the sweep's number, the attempt can never move anything any more. When no block took it, the
+   * same sweep is signed anew with a new end. When a block took it and it failed there, or it cannot be signed again (ten attempts, no key,
+   * other settings, a dearer price), the sweep is given up: its number is unused, and the next decision after the pause takes it.
+   * Null while the attempt may still run, or while the coin for another is missing.
+   */
+  private async renew(network: ChainNetwork, sweep: DatabaseRow, attempts: DatabaseRow[]): Promise<string | 'released' | null> {
+    const rpc = this.rpc(network), state = this.state(network), newest = attempts[attempts.length - 1], id = Number(sweep.id), nonce = BigInt(sweep.nonce);
+    const end = readTronSigned(String(newest.raw))!.call.expiration;
+    if (BigInt(this.now()) < end || (state.wait?.reason === 'gas' && state.wait.until > this.now())) return null;
+    const roles = [rpc.primary, rpc.secondary], heads = await Promise.all(roles.map(r => r.finalized()));
+    if (heads.some(h => h.timestamp === undefined || h.timestamp * 1000n < end)) return null;
+    // Read after the heads: this state holds everything up to them.
+    if ((await Promise.all(roles.map(r => r.nonce(String(sweep.factory), 'finalized')))).some(n => n > nonce)) return null;
+    const failed = (await Promise.all(roles.map(r => r.transaction(String(newest.hash))))).includes(true);
+    const settings = network.sweep, price = settings && !failed ? { ...this.price(network, await rpc.primary.fees('tron')), energy: await rpc.primary.energy!(this.gasPayer) } : null;
+    if (price && !price.over && attempts.length < MAX_ATTEMPTS && this.signer?.address === sweep.payer && !this.signerBroken && sweep.factory === network.factory
+      && Number(sweep.chain_id) === network.chainId && network.tokens.some(t => t.contract === sweep.token)) {
+      const items = await this.db.prepare('SELECT salt FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(id);
+      const saved = { ...network, sweep: { ...settings!, maxAddresses: Number(sweep.addresses) } }, gasLimit = BigInt(sweep.gas_limit);
+      const balance = await rpc.primary.balance(this.gasPayer), need = burned(gasLimit, price) * price.maxFee + BigInt(String(sweep.l1_fee_wei));
+      await this.saveGas(network, balance);
+      if (balance < need) { this.gasShort(network, need, balance); return null; }
+      const fields = buildSweepTransaction(saved, String(sweep.token), items.map(i => String(i.salt)), nonce, price, gasLimit,
+        { owner: this.gasPayer, ...await rpc.primary.reference!() });
+      const signature = this.sign(fields);
+      if (signature) return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), price);
+    }
+    const now = this.now();
+    const released = (await this.write(network, () => this.db.prepare(`UPDATE chain_sweeps SET state='released',end_reason='rejected',ended_at=?,updated_at=?
+      WHERE id=? AND state='open' AND seen_block IS NULL`).run(now, now, id))).changes > 0;
+    if (released) {
+      this.alert(network, 'sweep-rejected', { sweep: id }, `Chain gateway sweep ${id} on ${network.id}: number ${nonce}, ${failed ? 'the transaction failed in a block'
+        : 'no block took the transaction before its end'}; nothing was moved and the network waits 6 hours`, false, String(id));
+    }
+    return released ? 'released' : null;
   }
 
   /** A due replacement cannot be signed: the owner hears the cause at most every ten minutes; the saved bytes are still resent. */
@@ -1487,7 +1566,7 @@ export class ChainSweeper {
     }
     const total = sum([...swept.values()]), units = ledgerUnits(total, Number(sweep.decimals));
     const advance = () => db.prepare(`UPDATE chain_sweep_networks SET next_nonce=?,updated_at=? WHERE network=? AND payer=?
-      AND (next_nonce IS NULL OR next_nonce<=?)`).run(nonce + 1n, now, network.id, sweep.payer, nonce);
+      AND (next_nonce IS NULL OR next_nonce<=?)`).run(nonce + 1n, now, network.id, counterOn(network, String(sweep.payer), String(sweep.factory)), nonce);
     const done = await this.write(network, async () => {
       if (receipt.status) {
         const changed = await db.prepare(`UPDATE chain_sweeps SET state='final',final_hash=?,final_block=?,final_block_hash=?,mark_log=?,gas_used=?,fee_wei=?,

@@ -4,12 +4,14 @@ import { CHAIN_SANCTIONS_FROZEN_DAYS, chainSanctionsWarnMs, type ChainSanctionsF
 import type { ChainSanctionsSettings } from './config';
 import type { ChainDepositStore } from './deposits';
 import type { SanctionsList, SanctionsLookup, SanctionsStatus } from './payout-checks';
+import { readTronAddress } from './tron';
 
 // Check 2 of a payout, the official sanctions lists: the service reads them from their publishers itself, without a key or an account.
 //   ofac: the SDN list of the US Treasury; uk: the UK Sanctions List of the Foreign Office. Both name wallet addresses. The UN list names
 //   none, and the EU asks for a login, so neither is read here.
 // Every 0x address anywhere in the document counts, whatever the currency or the field it stands in: one key owns the same address on
-// every EVM network, and publishers write addresses into free text too.
+// every EVM network, and publishers write addresses into free text too. An address of TRON (T and 33 more) is the same 20 bytes in other
+// letters, so it is kept as 0x as well and refused on every network; its last letters check the others, so no other word is taken for one.
 // A copy is used only as a whole: a document that is cut, of another kind or older than the copy is refused and the copy stays. The copy
 // is kept in the database, so a restart does not wait for a download.
 // An address taken off a list is refused for another week and the owner is told: a faulty publication opens no address before someone sees it.
@@ -35,7 +37,7 @@ const SKEW_MS = 5 * MINUTE;
 const AHEAD_MS = 2 * HOUR;
 const REDIRECTS = [301, 302, 303, 307, 308], MAX_REDIRECTS = 3;
 /** Raised with every change of what a document is read into: copies read by older code are then read again. */
-const READER = 1;
+const READER = 2;
 /** Characters between two tags at most, and how far into the document its root stands. */
 const MAX_TEXT = 1024 * 1024, ROOT_WITHIN = 4096;
 
@@ -88,6 +90,12 @@ export class SanctionsDocumentReader {
     // The first 40 digits also of a longer run: a digit too many in the list must not let its address through.
     for (const match of text.matchAll(/0x[0-9a-f]{40}/gi)) {
       this.addresses.add(match[0].toLowerCase());
+      if (this.addresses.size > SANCTIONS_MAX_ADDRESSES) throw new SanctionsFault('too-large');
+    }
+    // Wherever 34 such letters stand, also inside a longer run.
+    for (const match of text.matchAll(/T(?=([1-9A-HJ-NP-Za-km-z]{33}))/g)) {
+      const address = readTronAddress('T' + match[1]);
+      if (address) this.addresses.add(address);
       if (this.addresses.size > SANCTIONS_MAX_ADDRESSES) throw new SanctionsFault('too-large');
     }
   }

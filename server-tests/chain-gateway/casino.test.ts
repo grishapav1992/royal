@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { ChainCasino, safeSite, type SafeSite } from '../../server/chain-gateway/casino';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { checksumAddress } from '../../server/chain-gateway/address';
-import { MAINNET_TOKENS } from '../../server/chain-gateway/config';
+import { SAFE_NETWORKS } from '../../server/chain-gateway/config';
 import { CryptoError } from '../../server/crypto/config';
 import { SafeServiceSilent, safeExecCall, safeTransactionHash } from '../../server/chain-gateway/safe-owner';
 import { loadSafeSenderKey } from '../../server/chain-gateway/signer';
@@ -649,8 +649,8 @@ for (const id of ['bnb', 'polygon'] as const) test(`${id}: the owner takes the c
   await assert.rejects(f.send(next.id), refused(409, new RegExp(`не хватает ${native} на комиссию`)));
 });
 
-test('the site of Safe is known for every production network, and Polygon has two names there', () => {
-  const names = Object.keys(MAINNET_TOKENS).map(id => [id, safeSite({ id } as never)?.prefix]);
+test('the site of Safe is known for every production network that has one, and Polygon has two names there', () => {
+  const names = SAFE_NETWORKS.map(id => [id, safeSite({ id } as never)?.prefix]);
   assert.deepEqual(names, [['base', 'base'], ['ethereum', 'eth'], ['optimism', 'oeth'], ['bnb', 'bnb'], ['polygon', 'matic'], ['arbitrum', 'arb1'], ['avalanche', 'avax']]);
   assert.deepEqual([safeSite({ id: 'base-sepolia' } as never)?.prefix, safeSite({ id: 'polygon-amoy' } as never)], ['basesep', null]);
 });
