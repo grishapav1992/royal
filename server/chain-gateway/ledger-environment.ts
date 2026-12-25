@@ -11,14 +11,20 @@ export const ENVIRONMENT_MIGRATION = {
 
 const conflict = () => new Error('Test networks and mainnet require separate payment databases');
 
+/** Which journal of money the settings belong to; undefined while the gateway is off. Test coins and real money never share one. */
+export function ledgerEnvironment(config: ChainGatewayConfig): 'test' | 'mainnet' | undefined {
+  if (!config.enabled) return undefined;
+  const environments = new Set(config.networks.map(n =>
+    TEST_CHAIN_IDS.has(n.chainId) || (n.id === 'local' && n.chainId === 31337) ? 'test' as const : 'mainnet' as const));
+  if (environments.size !== 1) throw conflict();
+  return [...environments][0];
+}
+
 // A player's balance and pool of small deposits survive configuration changes. Even an empty
 // ledger must have a single environment before two competing services can start taking deposits.
 export async function bindLedgerEnvironment(db: PostgresDatabase, config: ChainGatewayConfig) {
-  if (!config.enabled) return;
-  const environments = new Set(config.networks.map(n =>
-    TEST_CHAIN_IDS.has(n.chainId) || (n.id === 'local' && n.chainId === 31337) ? 'test' : 'mainnet'));
-  if (environments.size !== 1) throw conflict();
-  const [environment] = environments;
+  const environment = ledgerEnvironment(config);
+  if (!environment) return;
   await db.transaction(async () => {
     const saved = await db.prepare('SELECT environment FROM chain_ledger_environment WHERE singleton').get();
     if (saved) {

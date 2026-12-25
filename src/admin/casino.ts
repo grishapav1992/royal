@@ -145,8 +145,9 @@ export function createCasinoTab(deps: Deps) {
   /** Вывод в TRON: владелец подписывает его здесь же, кошельком, в браузере которого открыта страница. */
   function vaultRequest(w: ChainCasinoWithdrawal, head: string, by: string, note: string, copy: (value: string, what: string) => string) {
     const units = BigInt(w.units), line = (name: string, value: string, what: string) => `<span class="casino-value">${what}, ${name}: <b class="full-address">${h(value)}</b></span>`;
+    // Прежние подсказки («отправь ещё раз») здесь уже не к месту: осталась только отмена.
     if (w.signUntil !== undefined && !w.typedData) return `<section class="panel casino-open">${head}
-      ${note ? `<div class="undated">${note}</div>` : ''}
+      ${note ? `<div class="undated">Подпись этой заявки уже уходила в сеть. Прежде чем создавать новую, посмотри в переводах кошелька казино, не прошёл ли этот перевод.</div>` : ''}
       <p class="panel-copy">${view!.generatedAt >= w.signUntil ? 'Срок подписи вышел, она действует сутки. Этот перевод уже не отправить: отмени заявку и создай новую.'
         : 'Монеты этой заявки больше нет в настройках сети, отправить её нельзя. Отмени заявку.'}<br>${by}</p>
       <div class="section-actions casino-actions"><button class="secondary" data-casino-cancel>Отменить</button></div>
@@ -172,6 +173,8 @@ export function createCasinoTab(deps: Deps) {
   function render() {
     const { networks, recent, total } = view!;
     environment(networks.some(n => n.test));
+    // Причина прошлого нажатия нужна, только пока заявка ждёт подписи: перевод, который с тех пор ушёл, её снимает.
+    for (const id of failures.keys()) if (!networks.some(n => n.open?.id === id && n.open.state === 'signing')) failures.delete(id);
     content.innerHTML = (networks.map(n => (n.open ? request(n, n.open) : '') + free(n)).join('')
       || '<section class="panel"><div class="table-empty">Собственный шлюз выключен, забирать пока нечего.</div></section>')
       + `<section class="panel casino-history"><div class="section-head"><h2>Что уже забрано</h2>${total > recent.length ? `<span class="muted">Последние ${recent.length} из ${total}</span>` : ''}</div>
@@ -242,7 +245,7 @@ export function createCasinoTab(deps: Deps) {
           if (ended.state !== 'cancelled') notice(`Отменять нечего: этот перевод уже прошёл${vault ? '' : ' через сайт Safe'}.`, true);
           else if (ended.note === 'used') notice(vault ? `Заявка отменена. Операция владельца с номером ${w.safeNonce} уже выполнена: посмотри в переводах кошелька казино, не этот ли это перевод, потом создавай новую.`
             : `Заявка отменена. Операция ${w.safeNonce} в Safe уже выполнена: посмотри в истории Safe, не этот ли это перевод, потом создавай новую.`, true);
-          else if (vault && ended.note) notice('Вывод отменён, но его подпись уже уходила в сеть. До конца суток после заявки перевод ещё может пройти, на тот же адрес: проверь его, прежде чем забирать эти деньги снова.', true);
+          else if (vault && ended.note && (w.signUntil === undefined || view!.generatedAt < w.signUntil + 600_000)) notice('Вывод отменён, но его подпись уже уходила в сеть. До конца суток после заявки перевод ещё может пройти, на тот же адрес: проверь его, прежде чем забирать эти деньги снова.', true);
           else notice(`Вывод отменён, деньги остались в ${vault ? 'кошельке казино' : 'Safe'}.`);
           settle(w, ended);
         }

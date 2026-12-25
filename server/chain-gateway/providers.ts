@@ -261,7 +261,7 @@ export class ProviderPlace implements RpcSource {
           });
           if (!Array.isArray(logs)) return 'no transfer search';
           // A node of TRON may serve /jsonrpc and not the requests of its own, without which nothing is swept or paid.
-          if (isTronChain(this.network.chainId)) await finalSequence(ask, this.network.factory);
+          if (isTronChain(this.network.chainId) && (this.network.sweep || this.network.payout)) await finalSequence(ask, this.network.factory);
           return null;
         }
         if (tries >= CATCH_UP_TRIES) return 'behind the network';

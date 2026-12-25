@@ -1293,8 +1293,10 @@ test('owner takes the casino money on TRON: without a wallet the page says where
   await panel.getByRole('button',{name:'Отправить с прежней подписью'}).click();await expect(panel).toContainText('Деньги уже на твоём адресе');expect(sends.at(-1)).toEqual({id:open.id});
   await expect(panel.getByRole('link')).toHaveAttribute('href','https://tronscan.org/#/transaction/'+'ab'.repeat(32));
   // The day of the signature is over: nothing to sign or to send, only to cancel; what was in the network once may still go through.
-  open=row({state:'signing',signUntil:Date.UTC(2026,0,1),note:'lost'});recent=[];await again('signs');await expect(panel).toContainText('Срок подписи вышел');
-  await expect(panel.getByRole('button')).toHaveText(['Отменить']);await panel.getByRole('button',{name:'Отменить'}).click();
-  await modal.getByRole('button',{name:'Отменить вывод'}).click();await expect(page.locator('body')).toContainText('перевод ещё может пройти, на тот же адрес');
+  for(const [signUntil,said] of [[Date.now()-60_000,'перевод ещё может пройти, на тот же адрес'],[Date.UTC(2026,0,1),'деньги остались в кошельке казино']] as const){
+    open=row({state:'signing',signUntil,note:'lost'});recent=[];await again('signs');await expect(panel).toContainText('Срок подписи вышел');await expect(panel).toContainText('Подпись этой заявки уже уходила в сеть');
+    await expect(panel).not.toContainText('ещё раз');await expect(panel.getByRole('button')).toHaveText(['Отменить']);await panel.getByRole('button',{name:'Отменить'}).click();
+    await modal.getByRole('button',{name:'Отменить вывод'}).click();await expect(page.locator('body')).toContainText(said);
+  }
   await expect(page.locator('body')).not.toContainText('Safe');await expect(page.locator('body')).not.toContainText('\u2014');
 });

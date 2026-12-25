@@ -21,14 +21,14 @@ import { loadTelegramToken, TelegramMessenger, type OwnerMessenger } from '../ch
 import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
 import { OfficialSanctions, SanctionsScreen } from '../chain-gateway/sanctions';
 
-export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
+export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env, database?: PostgresDatabase) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
   const requestSecret = validateServiceSecret(secret('PAYMENTS_REQUEST_SECRET')), eventSecret = validateServiceSecret(secret('PAYMENTS_EVENT_SECRET'));
   const chainConfig = paymentGatewayConfig(env);
   const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';
   const url = new URL(destination);
   if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || url.pathname !== '/internal/payments/events') throw new Error('Invalid game payment-event URL');
-  const db = new PostgresDatabase('royal_payments', { existingSchema: true });
+  const db = database ?? new PostgresDatabase('royal_payments', { existingSchema: true });
   const ready = db.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, destination, eventSecret, ready);
   const store = new CryptoStore(db, outbox.ready, undefined, change => outbox.record(change),

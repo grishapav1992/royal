@@ -70,7 +70,7 @@ node --import tsx scripts/crypto-gateway/tron-launch.ts ~/royal-launch-tron/laun
 
 Сначала телефон подписывает проверку. Она ничего не отправляет и доказывает, что телефон владеет ключом: иначе контракт был бы оплачен, а управлять им было бы некому. Потом команда ставит оба контракта, ждёт окончательных блоков, около минуты на каждый, сверяет всё у двух узлов и записывает `tron-networks.json`.
 
-**5. Дальше.** Условие политики с экрана внести в Turnkey. Оно написано по описанию Turnkey и в работе не проверено, сначала испытать его в Nile. На сервере сначала задать узлы (`CHAIN_GATEWAY_RPC_TRON_PRIMARY_FILE`, `CHAIN_GATEWAY_RPC_TRON_SECONDARY_FILE` и запасные), потом собрать общий файл сетей командой `join-networks.ts` ([crypto-gateway.md](crypto-gateway.md), «Настройки сетей»).
+**5. Дальше.** Условие политики с экрана внести в Turnkey. Оно написано по описанию Turnkey и в работе не проверено, сначала испытать его в Nile. На сервере сначала задать узлы (`CHAIN_GATEWAY_RPC_TRON_PRIMARY_FILE`, `CHAIN_GATEWAY_RPC_TRON_SECONDARY_FILE` и запасные), потом собрать общий файл сетей командой `join-networks.ts` ([crypto-gateway.md](crypto-gateway.md), «Настройки сетей»). Ставит их вместе скрипт [cashier-live](../deployment/cashier-live/README.md).
 
 Папку не удалять. В ней лежат файл настроек, разовый ключ и журнал `tron-contracts.json`: по ним команды находят кошелёк казино. Записать и коммит, с которого запускали.
 

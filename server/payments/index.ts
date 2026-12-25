@@ -5,6 +5,15 @@ import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
 import { ChainReserve } from '../chain-gateway/reserve';
+import { checkSettings } from './check-settings';
+
+// Asked by deployment/cashier-live/switch.py before it stops anything: the settings are read as at a start, and nothing else happens.
+if (process.argv.includes('--check-settings')) {
+  let answer: object, code = 0;
+  try { answer = checkSettings(); } catch (error) { answer = { error: error instanceof Error ? error.message : 'Unknown error' }; code = 2; }
+  await new Promise(resolve => process.stdout.write(JSON.stringify(answer) + '\n', resolve));
+  process.exit(code);
+}
 
 const { db, store, outbox, requestSecret, chain } = createPaymentRuntime();
 await Promise.all([store.ready, chain.ready]);

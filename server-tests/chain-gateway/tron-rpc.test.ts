@@ -149,7 +149,7 @@ test('the key of a provider goes into the header and never into an address or an
 
 test('a place of TRON changes to its spare for reads and never sends a transaction twice', async () => {
   const f = await setup(), clock = { now: Number(f.node.time) }, calls: string[] = [], dead = new Set<string>();
-  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
+  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, payout: {}, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
     primaryRpc: 'https://main.example/#A', primarySpareRpc: 'https://spare.example/#B', secondaryRpc: 'https://other.example' } as unknown as ChainNetwork;
   const fetcher = (async (url: string, init: RequestInit) => {
     const host = new globalThis.URL(url).host;
@@ -175,7 +175,7 @@ test('a place of TRON changes to its spare for reads and never sends a transacti
 
 test('a spare that serves only the requests other networks know never takes over: nothing could be swept or paid with it', async () => {
   const f = await setup(), clock = { now: Number(f.node.time) };
-  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
+  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, payout: {}, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
     primaryRpc: 'https://main.example', primarySpareRpc: 'https://spare.example', secondaryRpc: 'https://other.example' } as unknown as ChainNetwork;
   let half = true;
   const fetcher = (async (url: string, init: RequestInit) => {
