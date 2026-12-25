@@ -9,6 +9,7 @@ import { inspect } from 'node:util';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { ecrecover, privateToAddress, publicToAddress, setLengthLeft } from '@ethereumjs/util';
 import { SignerFault, createGasSigner, createTreasurySigner, gasKeyFileAddress, loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../../server/chain-gateway/signer';
+import { readTronAddress } from '../../server/chain-gateway/tron';
 import { constants as FS } from 'node:fs';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
@@ -189,6 +190,7 @@ test('gas-key.ts writes a new key only outside every Git checkout, whatever the 
       assert.match(made.stdout, /^0x[0-9a-fA-F]{40}\n$/);
       assert.equal(statSync(path).mode & 0o777, 0o400);
       assert.equal(run('address', path).stdout, made.stdout);
+      assert.equal(readTronAddress(run('tron', path).stdout.trim()), made.stdout.trim().toLowerCase());
     }
     assert.match(run('new', key).stderr, /already exists/);
     // Reading the address of a file inside a checkout is allowed; its texts name neither the path nor the key.

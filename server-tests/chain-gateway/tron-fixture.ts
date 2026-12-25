@@ -52,6 +52,14 @@ export const orderDigest = (chainId: number, vault: string, target: string, data
   keccak('Order(address target,uint256 value,bytes data,uint256 number,uint256 deadline)') + pad(target) + pad(0n) + keccak(toBytes(data)) + pad(number) + pad(deadline))));
 export const withdrawalDigest = (chainId: number, vault: string, to: string, dollars: bigint, cents: bigint, number: bigint, deadline: bigint) => digestOf(chainId, vault, keccak(toBytes(
   keccak('Withdrawal(string recipient,uint256 dollars,uint256 cents,uint256 number,uint256 deadline)') + keccak(tronAddress(to)) + pad(dollars) + pad(cents) + pad(number) + pad(deadline))));
+export type TypedData = { types: Record<string, { name: string; type: string }[]>; primaryType: string; domain: Record<string, string>; message: Record<string, string> };
+/** The digest a wallet signs for eth_signTypedData_v4, from the typed data alone (EIP-712; the types our orders use). */
+export function typedHash(data: TypedData): Uint8Array {
+  const value = (type: string, v: string) => type === 'string' ? keccak(v) : type === 'bytes' ? keccak(toBytes(v)) : pad(type === 'uint256' ? BigInt(v) : v);
+  const struct = (name: string, values: Record<string, string>) => keccak(toBytes(keccak(`${name}(${data.types[name].map(f => f.type + ' ' + f.name).join(',')})`)
+    + data.types[name].map(f => value(f.type, values[f.name])).join('')));
+  return toBytes(keccak(toBytes('1901' + struct('EIP712Domain', data.domain) + struct(data.primaryType, data.message))));
+}
 /** The signatures of the first `count` owners over a digest, as the vault takes them and as a wallet gives them (v is 27 or 28). */
 export const ownerSign = (digest: Uint8Array, count = 1) => OWNERS.slice(0, count).map(({ key }) => {
   const s = secp256k1.sign(digest, key, { prehash: false, format: 'recovered' });

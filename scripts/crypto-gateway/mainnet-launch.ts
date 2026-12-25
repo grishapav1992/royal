@@ -40,8 +40,10 @@ import {
 // Prints addresses, amounts and transaction hashes only, never a key or a provider address.
 
 const label = (address: string) => checksumAddress(address);
+/** The coin of a network: all that its amounts need. */
+export type Coin = Pick<LaunchNetwork, 'token'>;
 /** Ledger units (6 digits) of the coin of a network. */
-export const money = (units: bigint, { token }: LaunchNetwork) => {
+export const money = (units: bigint, { token }: Coin) => {
   const [whole, fraction] = formatCoins(units, 6).split(',');
   return whole.replace(/\B(?=(\d{3})+$)/g, ' ') + (fraction ? ',' + fraction : '') + ' ' + token.symbol;
 };
@@ -68,7 +70,7 @@ const ZERO_SALT = word(0n);
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // The settings file
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 export interface LaunchSettings {
   /** limits: in ledger units (6 digits), like every amount of the cashier; the module itself is given them in the units of the coin (rawLimits). */
   network: LaunchNetwork; deployer: string; owners: string[]; threshold: number; limits: SafeLimits; delay: number;
@@ -76,7 +78,7 @@ export interface LaunchSettings {
   gateway: Row; gasPayer: string; payer: string; payerIs: 'turnkey' | 'server'; reserve: string | null;
 }
 
-const row = (value: unknown, path: string, keys: readonly string[]): Row => {
+export const row = (value: unknown, path: string, keys: readonly string[]): Row => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new UsageError(`Файл настроек: нет раздела ${path}.`);
   const has = Object.keys(value), missing = keys.filter(k => !has.includes(k)), extra = has.filter(k => !keys.includes(k));
   if (missing.length || extra.length) {
@@ -112,13 +114,13 @@ export function limitsFault(l: SafeLimits): string | null {
   if (l.playerBps > l.casinoBps || l.casinoBps > 10_000) return 'playerPercent не может быть больше casinoPercent, а тот больше 100';
   return null;
 }
-function whole(value: unknown, path: string, min: number, max: number) {
+export function whole(value: unknown, path: string, min: number, max: number) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
     throw new UsageError(`Файл настроек, ${path}: нужно целое число от ${min} до ${max}. Сейчас: ${JSON.stringify(value)}.`);
   }
   return value;
 }
-function address(value: unknown, path: string, strict = false) {
+export function address(value: unknown, path: string, strict = false) {
   let lower = '';
   try { lower = typedAddress(typeof value === 'string' ? value : undefined); } catch { /* refused below */ }
   if (!lower || lower === ZERO_ADDRESS) throw new UsageError(`Файл настроек, ${path}: это не адрес или в нём опечатка. Скопируй его целиком из кошелька.`);
@@ -131,51 +133,74 @@ function address(value: unknown, path: string, strict = false) {
 
 const MODULE_KEYS = ['minimum', 'maximum', 'playerDay', 'casinoDay', 'reserve', 'withdrawals', 'singlePercent', 'playerPercent', 'casinoPercent', 'delayHours'];
 
-/** Reads and checks the settings file: everything that can be wrong without looking at the chain is refused here. */
-export function launchSettings(text: string, rehearsal = false): LaunchSettings {
+/** The file as JSON with every place filled in. */
+export function filledFile(text: string): unknown {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new UsageError('Файл настроек не читается как JSON: проверь запятые и кавычки.'); }
   const empty = placeholders(raw, '');
   if (empty.length) throw new UsageError('Файл настроек: ещё не заполнено ' + empty.join(', ') + '.');
-  const file = row(raw, 'целиком', ['deployer', 'safe', 'module', 'gateway']), { gateway, network } = gatewayDraft(file.gateway, rehearsal), usd = (units: bigint) => money(units, network);
-  const safe = row(file.safe, 'safe', ['owners', 'threshold']), m = row(file.module, 'module', MODULE_KEYS);
+  return raw;
+}
+/** The limits of the section `path` and the delay of their change in seconds. */
+export function limitsOf(value: unknown, path: string): { limits: SafeLimits; delay: number } {
+  const m = row(value, path, MODULE_KEYS), at = (key: string) => path + '.' + key;
+  const coins = (key: string) => amount(m[key], at(key), 6), share = (key: string) => Number(amount(m[key], at(key), 2));
+  const limits: SafeLimits = { minimum: coins('minimum'), maximum: coins('maximum'), playerDay: coins('playerDay'), casinoDay: coins('casinoDay'),
+    reserve: coins('reserve'), withdrawals: whole(m.withdrawals, at('withdrawals'), 1, 100), singleBps: share('singlePercent'),
+    playerBps: share('playerPercent'), casinoBps: share('casinoPercent') };
+  const delay = whole(m.delayHours, at('delayHours'), 1, 720) * 3600, fault = limitsFault(limits);
+  if (fault) throw new UsageError(`Файл настроек, ${path}: ${fault}.`);
+  return { limits, delay };
+}
+/** What the texts call the contract with the limits («модуль», «модуля», «в модуле») and where the money lies («денег Safe», «остаётся в Safe»). */
+export interface Names { it: string; of: string; in: string; moneyOf: string; moneyIn: string }
+export const MODULE_NAMES: Names = { it: 'модуль', of: 'модуля', in: 'в модуле', moneyOf: 'Safe', moneyIn: 'Safe' };
+/** The cashier must not promise what the contract with the limits refuses, and the contract must not let out more than the cashier's own daily limit. */
+export function cashierAgrees(config: ChainGatewayConfig, l: SafeLimits, coin: Coin, names = MODULE_NAMES) {
+  const payout = config.networks[0].payout!, usd = (units: bigint) => money(units, coin), it = names.it;
+  const agree = (fits: boolean, text: string) => { if (!fits) throw new UsageError(`Файл настроек, касса и ${it} расходятся: ${text}.`); };
+  agree(payout.minUnits >= l.minimum, `касса выводит от ${usd(payout.minUnits)}, ${it} от ${usd(l.minimum)}`);
+  agree(payout.maxUnits <= l.maximum, `касса выводит до ${usd(payout.maxUnits)}, ${it} до ${usd(l.maximum)}`);
+  agree(payout.playerDailyUnits <= l.playerDay, `игроку за сутки в кассе ${usd(payout.playerDailyUnits)}, ${names.in} ${usd(l.playerDay)}`);
+  agree(payout.casinoDailyUnits === l.casinoDay, `всем игрокам за сутки в кассе ${usd(payout.casinoDailyUnits)}, ${names.in} ${usd(l.casinoDay)}`);
+  agree(config.playerDailyWithdrawals! <= l.withdrawals, `выводов игрока за сутки в кассе ${config.playerDailyWithdrawals}, ${names.in} ${l.withdrawals}`);
+}
+/** Who signs the payouts by the settings of the payment service, and the other signer of the file, if any. */
+export function payoutKeys(config: ChainGatewayConfig) {
+  if (!config.payoutSigner) throw new UsageError('Файл настроек, gateway: нужен turnkey или signingServer с payoutSigner, ключ из файла в основной сети не подписывает.');
+  const server = config.payoutSigner === 'server';
+  return { payerIs: config.payoutSigner, payer: server ? config.signingServer!.address : config.turnkey!.signWith,
+    reserve: (server ? config.turnkey?.signWith : config.signingServer?.address) ?? null };
+}
+/** Every role has a key of its own, and on a production network none of them was a key of the tests. */
+export function distinctRoles(roles: readonly (readonly [address: string, name: string])[], test: boolean, show: (address: string) => string = label) {
+  roles.forEach(([a, name], i) => {
+    const twin = roles.slice(0, i).find(([b]) => a === b);
+    if (twin) throw new UsageError(`Файл настроек: ${twin[1]} и ${name} это один адрес ${show(a)}. У каждой роли должен быть свой ключ.`);
+    if (!test && TEST_ACCOUNTS.includes(a)) throw new UsageError(`Файл настроек: ${name} ${show(a)} это ключ из тестовой сети. Для основной сети нужен новый.`);
+  });
+}
+
+/** Reads and checks the settings file: everything that can be wrong without looking at the chain is refused here. */
+export function launchSettings(text: string, rehearsal = false): LaunchSettings {
+  const raw = filledFile(text);
+  const file = row(raw, 'целиком', ['deployer', 'safe', 'module', 'gateway']), { gateway, network } = gatewayDraft(file.gateway, rehearsal);
+  const safe = row(file.safe, 'safe', ['owners', 'threshold']);
+  row(file.module, 'module', MODULE_KEYS);
   const deployer = address(file.deployer, 'deployer');
   if (!Array.isArray(safe.owners) || !safe.owners.length || safe.owners.length > 10) throw new UsageError('Файл настроек, safe.owners: нужен список от 1 до 10 адресов.');
   const owners = safe.owners.map((owner, i) => address(owner, `safe.owners[${i}]`, true));
   const threshold = whole(safe.threshold, 'safe.threshold', 1, owners.length);
-
-  const coins = (key: string) => amount(m[key], 'module.' + key, 6), share = (key: string) => Number(amount(m[key], 'module.' + key, 2));
-  const limits: SafeLimits = { minimum: coins('minimum'), maximum: coins('maximum'), playerDay: coins('playerDay'), casinoDay: coins('casinoDay'),
-    reserve: coins('reserve'), withdrawals: whole(m.withdrawals, 'module.withdrawals', 1, 100), singleBps: share('singlePercent'),
-    playerBps: share('playerPercent'), casinoBps: share('casinoPercent') };
-  const delay = whole(m.delayHours, 'module.delayHours', 1, 720) * 3600;
-  const fault = limitsFault(limits);
-  if (fault) throw new UsageError('Файл настроек, module: ' + fault + '.');
+  const { limits, delay } = limitsOf(file.module, 'module');
 
   // The addresses this script deploys are not known yet; any three stand in while the payment service's own reader checks the rest.
   const config = gatewayConfig(complete(gateway, { safe: '0x' + 'a1'.repeat(20), module: '0x' + 'a2'.repeat(20), factory: '0x' + 'a3'.repeat(20) }, delay), network);
-  const [chain] = config.networks, payout = chain.payout!;
   const gasPayer = config.gasPayer!; // the reader above refuses sweep settings without it, and gatewayDraft a file without sweep
-  if (!config.payoutSigner) throw new UsageError('Файл настроек, gateway: нужен turnkey или signingServer с payoutSigner, ключ из файла в основной сети не подписывает.');
-  const payer = config.payoutSigner === 'server' ? config.signingServer!.address : config.turnkey!.signWith;
-  const other = config.payoutSigner === 'server' ? config.turnkey?.signWith : config.signingServer?.address;
-
-  // The cashier must not promise what the module refuses, and the module must not let out more than the cashier's own daily limit.
-  const agree = (fits: boolean, text: string) => { if (!fits) throw new UsageError('Файл настроек, касса и модуль расходятся: ' + text + '.'); };
-  agree(payout.minUnits >= limits.minimum, `касса выводит от ${usd(payout.minUnits)}, модуль от ${usd(limits.minimum)}`);
-  agree(payout.maxUnits <= limits.maximum, `касса выводит до ${usd(payout.maxUnits)}, модуль до ${usd(limits.maximum)}`);
-  agree(payout.playerDailyUnits <= limits.playerDay, `игроку за сутки в кассе ${usd(payout.playerDailyUnits)}, в модуле ${usd(limits.playerDay)}`);
-  agree(payout.casinoDailyUnits === limits.casinoDay, `всем игрокам за сутки в кассе ${usd(payout.casinoDailyUnits)}, в модуле ${usd(limits.casinoDay)}`);
-  agree(config.playerDailyWithdrawals! <= limits.withdrawals, `выводов игрока за сутки в кассе ${config.playerDailyWithdrawals}, в модуле ${limits.withdrawals}`);
-
-  const roles: [string, string][] = [...owners.map((o, i): [string, string] => [o, `владелец Safe ${i + 1}`]), [deployer, 'deployer'], [gasPayer, 'gasPayer'],
-    [payer, 'ключ выводов'], ...(other ? [[other, 'запасной ключ выводов'] as [string, string]] : [])];
-  roles.forEach(([a, name], i) => {
-    const twin = roles.slice(0, i).find(([b]) => a === b);
-    if (twin) throw new UsageError(`Файл настроек: ${twin[1]} и ${name} это один адрес ${label(a)}. У каждой роли должен быть свой ключ.`);
-    if (!rehearsal && TEST_ACCOUNTS.includes(a)) throw new UsageError(`Файл настроек: ${name} ${label(a)} это ключ из тестовой сети. Для основной сети нужен новый.`);
-  });
-  return { network, deployer, owners, threshold, limits, delay, gateway, gasPayer, payer, payerIs: config.payoutSigner, reserve: other ?? null };
+  const { payer, payerIs, reserve } = payoutKeys(config);
+  cashierAgrees(config, limits, network);
+  distinctRoles([...owners.map((o, i) => [o, `владелец Safe ${i + 1}`] as const), [deployer, 'deployer'], [gasPayer, 'gasPayer'], [payer, 'ключ выводов'],
+    ...(reserve ? [[reserve, 'запасной ключ выводов'] as const] : [])], rehearsal);
+  return { network, deployer, owners, threshold, limits, delay, gateway, gasPayer, payer, payerIs, reserve };
 }
 
 /**
@@ -211,7 +236,7 @@ export function complete(gateway: Row, at: LaunchAddresses, delay: number): Row 
   return file;
 }
 /** The file as the payment service itself reads it on production; a rehearsal is read as a test network. */
-function gatewayConfig(file: Row, network: LaunchNetwork): ChainGatewayConfig & { networks: ChainNetwork[] } {
+export function gatewayConfig(file: Row, network: Pick<LaunchNetwork, 'id' | 'test'>): ChainGatewayConfig & { networks: ChainNetwork[] } {
   const key = 'CHAIN_GATEWAY_RPC_' + network.id.toUpperCase().replace(/-/g, '_');
   let config: ChainGatewayConfig;
   try {
@@ -231,7 +256,7 @@ const artifacts = JSON.parse(readFileSync(new URL('../../contracts/crypto-gatewa
   contracts: Record<'RoyalSafePayoutModule' | 'RoyalDepositFactory', { bytecode: string }> };
 
 /** The limits in the order the module takes them, its amounts in the units of the coin: the USDT of BNB Chain has 18 digits. */
-export const rawLimits = (l: SafeLimits, { token }: LaunchNetwork): Limits => {
+export const rawLimits = (l: SafeLimits, { token }: Coin): Limits => {
   const raw = (units: bigint) => tokenUnits(units, token.decimals);
   return [raw(l.minimum), raw(l.maximum), raw(l.playerDay), raw(l.casinoDay), raw(l.reserve), BigInt(l.withdrawals), BigInt(l.singleBps), BigInt(l.playerBps), BigInt(l.casinoBps)];
 };
@@ -407,13 +432,13 @@ function waiting(log: (line: string) => void): LaunchStage {
   return 'final-block';
 }
 
-/** The limits of the module in plain words. */
-export const limitLines = (l: SafeLimits, n: LaunchNetwork) => [`  Один вывод: от ${money(l.minimum, n)} до ${money(l.maximum, n)}, не больше ${percent(l.singleBps)} денег Safe`,
+/** The limits in plain words. */
+export const limitLines = (l: SafeLimits, n: Coin, names = MODULE_NAMES) => [`  Один вывод: от ${money(l.minimum, n)} до ${money(l.maximum, n)}, не больше ${percent(l.singleBps)} денег ${names.moneyOf}`,
   `  Один игрок за 24 часа: до ${money(l.playerDay, n)}, не больше ${percent(l.playerBps)}, выводов: ${l.withdrawals}`,
-  `  Все игроки за 24 часа: до ${money(l.casinoDay, n)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в Safe: ${money(l.reserve, n)}`];
+  `  Все игроки за 24 часа: до ${money(l.casinoDay, n)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в ${names.moneyIn}: ${money(l.reserve, n)}`];
 /** The numbers of the file in plain words, for the owner to read before anything is sent. */
 export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
-  const n = s.network, config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network), payout = config.networks[0].payout!;
+  const n = s.network, config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network);
   const hours = s.delay / 3600;
   return [`Сеть ${n.title}, номер ${n.chainId}, монета ${n.token.symbol} ${label(n.token.contract)}`, '', 'Кто за что отвечает',
     ...s.owners.map((owner, i) => `  Владелец Safe${s.owners.length > 1 ? ' ' + (i + 1) : ''} (телефон): ${label(owner)}`), `  Подписей для Safe: ${s.threshold} из ${s.owners.length}`,
@@ -421,7 +446,12 @@ export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
     `  Запасной ключ выводов: ${s.reserve ? label(s.reserve) : 'не указан'}`, `  Оплата сбора: ${label(s.gasPayer)}`,
     `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть', ...limitLines(s.limits, n),
     `  Новые лимиты и снятие паузы действуют через ${hours} ч после подписи с телефона`,
-    `  Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше ${money(s.limits.casinoDay, n)}`, '', 'Касса, начальные числа',
+    `  Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше ${money(s.limits.casinoDay, n)}`, ...cashierLines(config, n)];
+}
+/** The numbers the cashier itself starts with. */
+export function cashierLines(config: ChainGatewayConfig, n: Coin) {
+  const payout = config.networks[0].payout!;
+  return ['', 'Касса, начальные числа',
     `  Один вывод: от ${money(payout.minUnits, n)} до ${money(payout.maxUnits, n)}, игроку за 24 часа до ${money(payout.playerDailyUnits, n)}, выводов: ${config.playerDailyWithdrawals}`,
     `  Все игроки за 24 часа: до ${money(payout.casinoDailyUnits, n)}`];
 }
@@ -513,14 +543,18 @@ export function turnkeyPolicy(chainId: number, module: string, payer: string) {
     + ` || (${to(payer)} && eth.tx.data == '0x'))`;
 }
 
+/** Whether the settings of the payment service lie in `file` already; other ones there are never written over. */
+export function alreadyThere(file: string, settings: Row) {
+  if (!existsSync(file)) return false;
+  let same = false;
+  try { same = JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify(settings); } catch { /* not ours: kept */ }
+  if (!same) throw new Error(`Файл ${file} уже есть, и в нём другие настройки. Скрипт его не трогает: убери его сам и запусти снова.`);
+  return true;
+}
 function writeSettings(s: LaunchSettings, plan: LaunchPlan, directory: string, log: (line: string) => void) {
   const file = join(directory, s.network.prefix + '-networks.json'), settings = complete(s.gateway, plan.at, s.delay);
   gatewayConfig(settings, s.network);
-  if (existsSync(file)) {
-    let same = false;
-    try { same = JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify(settings); } catch { /* not ours: kept */ }
-    if (!same) throw new Error(`Файл ${file} уже есть, и в нём другие настройки. Скрипт его не трогает: убери его сам и запусти снова.`);
-  } else writePrivateJson(file, settings);
+  if (!alreadyThere(file, settings)) writePrivateJson(file, settings);
   log('');
   log('Всё сходится у обоих провайдеров в окончательном блоке.');
   log(`Настройки платёжного сервиса: ${file}`);
@@ -528,8 +562,8 @@ function writeSettings(s: LaunchSettings, plan: LaunchPlan, directory: string, l
   log('Вывод остаётся закрытым, пока на сервере не поставлен CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED=true.');
 }
 
-/** The two providers of the network: the variables of the payment service, or the public ones. */
-export function launchProviders(network: LaunchNetwork, env: NodeJS.ProcessEnv = process.env): ProviderPair {
+/** The addresses of the two providers of the network: the variables of the payment service, or the public ones. */
+export function providerUrls(network: Pick<LaunchNetwork, 'id' | 'providers'>, env: NodeJS.ProcessEnv = process.env): [string, string] {
   const key = 'CHAIN_GATEWAY_RPC_' + network.id.toUpperCase().replace(/-/g, '_');
   const urls = [env[key + '_PRIMARY']?.trim() || network.providers[0], env[key + '_SECONDARY']?.trim() || network.providers[1]].map(url => {
     let parsed: URL | undefined;
@@ -538,11 +572,15 @@ export function launchProviders(network: LaunchNetwork, env: NodeJS.ProcessEnv =
     return parsed;
   });
   if (urls[0].host === urls[1].host) throw new UsageError('Провайдеры должны быть двумя разными сервисами: один проверяет другого.');
-  return { primary: new Rpc(urls[0].href, 'primary'), secondary: new Rpc(urls[1].href, 'secondary') };
+  return [urls[0].href, urls[1].href];
+}
+export function launchProviders(network: LaunchNetwork, env?: NodeJS.ProcessEnv): ProviderPair {
+  const [primary, secondary] = providerUrls(network, env);
+  return { primary: new Rpc(primary, 'primary'), secondary: new Rpc(secondary, 'secondary') };
 }
 
-export function launchArguments(argv: string[]) {
-  const usage = 'Запуск: mainnet-launch.ts <файл настроек> [--rehearsal] [--send <код> --key <файл ключа>]';
+export function launchArguments(argv: string[], script = 'mainnet-launch.ts') {
+  const usage = `Запуск: ${script} <файл настроек> [--rehearsal] [--send <код> --key <файл ключа>]`;
   const known = ['--rehearsal', '--send', '--key'], [path] = argv, code = option(argv, '--send'), key = option(argv, '--key');
   const flags = argv.filter(a => a.startsWith('--')), values = [path, ...(argv.includes('--send') ? [code] : []), ...(argv.includes('--key') ? [key] : [])];
   if (!path || path.startsWith('--') || flags.some(f => !known.includes(f)) || new Set(flags).size !== flags.length || values.some(v => !v || v.startsWith('--'))
@@ -550,14 +588,16 @@ export function launchArguments(argv: string[]) {
   return { path: resolve(path), rehearsal: argv.includes('--rehearsal'), send: code && key ? { code, key: resolve(key) } : undefined };
 }
 
+/** The text of the settings file, which lies outside every checkout. */
+export function settingsText(path: string) {
+  if (insideCheckout(path)) throw new UsageError('Держи файл настроек в отдельной папке вне репозитория: рядом с ним скрипт запишет свои файлы.');
+  try { return readFileSync(path, 'utf8'); } catch { throw new UsageError(`Файл настроек ${path} не читается.`); }
+}
+
 // The command runs last, once every constant of the module is defined.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { path, rehearsal, send } = launchArguments(process.argv.slice(2));
-    if (insideCheckout(path)) throw new UsageError('Держи файл настроек в отдельной папке вне репозитория: рядом с ним скрипт запишет свои файлы.');
-    let text: string;
-    try { text = readFileSync(path, 'utf8'); } catch { throw new UsageError(`Файл настроек ${path} не читается.`); }
-    const settings = launchSettings(text, rehearsal);
+    const { path, rehearsal, send } = launchArguments(process.argv.slice(2)), settings = launchSettings(settingsText(path), rehearsal);
     await launch(settings, { rpc: launchProviders(settings.network), directory: dirname(path), ...(send ? { send: { code: send.code, signer: () => keySigner(send.key) } } : {}) });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Запуск не удался.');

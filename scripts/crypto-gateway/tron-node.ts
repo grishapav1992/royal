@@ -3,7 +3,8 @@ import type { EVM } from '@ethereumjs/evm';
 import { TRON_SEQUENCE_SELECTOR } from '../../server/chain-gateway/transaction';
 import { readTronSigned, tronDigest, type TronCall } from '../../server/chain-gateway/tron';
 import { A, EvmNode, NodeError, VIEWER, hex, hexq, min, toBytes } from './evm-node';
-import { createTronEvm } from './tron-evm';
+import { createdAddress, readCreation, type TronCreation } from './tron-create';
+import { createTronEvm, type TronEvm } from './tron-evm';
 
 // The one-node test chain as a node of TRON answers it (the shapes were read from the network on 25.12.2026): its own transactions without
 // nonces, which refer to a block and end at a time; energy at one price, burned from the coin after what is staked; a price for every byte;
@@ -12,7 +13,10 @@ import { createTronEvm } from './tron-evm';
 /** The price of a unit of energy and of a byte of a transaction, in sun. */
 const ENERGY_SUN = 100n, BYTE_SUN = 1000n;
 const BLOCK_SECONDS = 3, MAX_LIFE_MS = 24n * 3_600_000n, MAX_FEE_LIMIT = 15_000_000_000n;
-interface Waiting { hash: string; call: TronCall; size: number }
+/** A transaction that calls a contract, or one that creates one (`to` null) at the address its id gives. */
+type Asked = Omit<TronCall, 'to'> & { to: string | null; at?: string };
+interface Waiting { hash: string; call: Asked; size: number }
+const asked = (c: TronCreation, id: string): Asked => ({ ...c, to: null, data: c.code, at: createdAddress(id, c.owner) });
 
 export class TronNode extends EvmNode {
   energyPrice = ENERGY_SUN;
@@ -58,9 +62,10 @@ export class TronNode extends EvmNode {
 
   async broadcast(raw: string): Promise<Record<string, unknown>> {
     const no = (code: string, message = '') => ({ result: false, code, message: Buffer.from(message).toString('hex') });
-    const read = /^([0-9a-f]{2})+$/.test(raw) ? readTronSigned('0x' + raw) : null;
-    if (!read) return { Error: 'internal server error' };
-    const { call } = read, digest = tronDigest(call), hash = '0x' + hex(digest), txid = hash.slice(2), signature = toBytes(raw).subarray(-65);
+    const plain = /^([0-9a-f]{2})+$/.test(raw), read = plain ? readTronSigned('0x' + raw) : null, made = plain && !read ? readCreation('0x' + raw) : null;
+    if (!read && !made) return { Error: 'internal server error' };
+    const digest = read ? tronDigest(read.call) : toBytes(made!.id), hash = '0x' + hex(digest), txid = hash.slice(2), signature = toBytes(raw).subarray(-65);
+    const call: Asked = read ? read.call : asked(made!.creation, made!.id);
     if (this.refusal) return { ...no(this.refusal.code, this.refusal.message), txid };
     let signer = '';
     try { signer = '0x' + hex(publicToAddress(ecrecover(digest, BigInt(signature[64]) + 27n, signature.subarray(0, 32), signature.subarray(32, 64)))); } catch { /* refused below */ }
@@ -77,7 +82,7 @@ export class TronNode extends EvmNode {
     return { result: true, txid };
   }
   /** One of the last 65 536 blocks with these bytes of its number and hash. */
-  private referred(call: TronCall) {
+  private referred(call: Asked) {
     for (let n = this.head; n >= 0n && this.head - n < 400n; n--) if (this.blockHash(n).slice(14, 34) === call.refBytes + call.refHash) return n;
     return null;
   }
@@ -94,7 +99,10 @@ export class TronNode extends EvmNode {
     this.evm.transientStorage.clear();
     const staked = this.staked.get(call.owner) ?? 0n, coin = account.balance - bytes;
     const limit = min(staked + coin / this.energyPrice, call.feeLimit / this.energyPrice);
-    const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(call.owner), to: A(call.to), value: 0n, data: toBytes(call.data), gasLimit: limit });
+    const evm = this.evm as TronEvm;
+    evm.createAt = call.at ?? null;
+    const result = await evm.runCall({ block: this.evmBlock(), caller: A(call.owner), ...(call.to ? { to: A(call.to) } : {}), value: 0n, data: toBytes(call.data), gasLimit: limit });
+    evm.createAt = null;
     const ok = !result.execResult.exceptionError, energy = result.execResult.executionGasUsed, free = min(energy, staked);
     const fee = bytes + (energy - free) * this.energyPrice, after = (await this.evm.stateManager.getAccount(A(call.owner)))!;
     after.balance -= fee;
@@ -105,8 +113,8 @@ export class TronNode extends EvmNode {
     this.mined.push({ block, from: call.owner, nonce: -1n, hash, type: 41 });
     this.receipts.set(hash, { transactionHash: hash, blockNumber: hexq(block), blockHash: this.blockHash(block), from: call.owner, to: call.to,
       status: ok ? '0x1' : '0x0', gasUsed: hexq(energy), effectiveGasPrice: hexq(this.energyPrice), logs });
-    this.infos.set(hash, { id: hash.slice(2), blockNumber: Number(block), ...(fee ? { fee: Number(fee) } : {}),
-      receipt: { ...(energy ? { energy_usage_total: Number(energy) } : {}), net_usage: 0, result: ok ? 'SUCCESS' : 'REVERT' }, ...(ok ? {} : { result: 'FAILED' }) });
+    this.infos.set(hash, { id: hash.slice(2), blockNumber: Number(block), contract_address: '41' + (call.to ?? call.at!).slice(2), ...(fee ? { fee: Number(fee) } : {}),
+      receipt: { ...(energy ? { energy_usage_total: Number(energy) } : {}), net_usage: 0, result: ok ? 'SUCCESS' : result.execResult.exceptionError!.error === 'out of gas' ? 'OUT_OF_ENERGY' : 'REVERT' }, ...(ok ? {} : { result: 'FAILED' }) });
     return true;
   }
 
@@ -121,14 +129,31 @@ export class TronNode extends EvmNode {
         return { freeNetLimit: 600, ...(energy ? { EnergyLimit: Number(energy) } : {}) };
       }
       case 'wallet/gettransactioninfobyid': return this.receipts.has(hash) ? this.infos.get(hash)! : {};
+      case 'walletsolidity/gettransactioninfobyid': return this.receipts.has(hash) && BigInt(this.infos.get(hash)!.blockNumber as number) <= this.final - lag ? this.infos.get(hash)! : {};
+      // The hash of the first block ends with the number of the network.
+      case 'wallet/getblockbynum': return body.num === 0 ? { blockID: '0'.repeat(16) + 'ab'.repeat(20) + this.chainId.toString(16).padStart(8, '0') } : {};
+      case 'wallet/getnowblock': case 'walletsolidity/getnowblock': {
+        const n = path.startsWith('walletsolidity') ? this.final - lag : this.head;
+        return { blockID: this.blockHash(n).slice(2), block_header: { raw_data: { number: Number(n), timestamp: (this.times.get(n) ?? 0) * 1000 } } };
+      }
+      case 'wallet/getaccount': {
+        const sun = await this.balance(address(body.address));
+        return sun ? { address: body.address, balance: Number(sun) } : {};
+      }
+      case 'wallet/getcontractinfo': {
+        const code = await this.code(address(body.value));
+        return code === '0x' ? {} : { smart_contract: {}, runtimecode: code.slice(2), contract_state: {} };
+      }
+      case 'wallet/getchainparameters': return { chainParameter: [{ key: 'getAllowTvmCancun', value: 1 }, { key: 'getTransactionFee', value: Number(BYTE_SUN) }, { key: 'getEnergyFee', value: Number(this.energyPrice) }] };
       case 'wallet/gettransactionfrompending': return this.waiting.has(hash) ? { txID: hash.slice(2) } : {};
-      case 'walletsolidity/triggerconstantcontract': {
-        const contract = address(body.contract_address), data = '0x' + String(body.data);
-        const kept = data === TRON_SEQUENCE_SELECTOR ? this.counts.get(contract)?.filter(c => c.block <= this.final - lag).at(-1)?.value : undefined;
+      case 'wallet/triggerconstantcontract': case 'walletsolidity/triggerconstantcontract': {
+        const contract = body.contract_address === undefined ? null : address(body.contract_address), data = '0x' + String(body.data);
+        const kept = contract && path.startsWith('walletsolidity') && data === TRON_SEQUENCE_SELECTOR ? this.counts.get(contract)?.filter(c => c.block <= this.final - lag).at(-1)?.value : undefined;
         if (kept) return { result: { result: true }, constant_result: [kept.slice(2)] };
-        const answer = await this.simulate(address(body.owner_address), contract, data);
-        return answer.ok ? { result: { result: true }, constant_result: [answer.value.slice(2)] }
-          : { result: { result: true, message: Buffer.from('REVERT opcode executed').toString('hex') }, constant_result: [''] };
+        if (contract && await this.code(contract) === '0x') return { result: { code: 'CONTRACT_VALIDATE_ERROR', message: Buffer.from('Smart contract is not exist.').toString('hex') } };
+        const answer = await this.simulate(address(body.owner_address), contract, data), energy_used = Number(answer.gas);
+        return answer.ok ? { result: { result: true }, energy_used, constant_result: [answer.value.slice(2)] }
+          : { result: { result: true, message: Buffer.from('REVERT opcode executed').toString('hex') }, energy_used, constant_result: [''] };
       }
       default: return { Error: 'class java.lang.IllegalArgumentException' };
     }

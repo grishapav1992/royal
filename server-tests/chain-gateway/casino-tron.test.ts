@@ -2,7 +2,6 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { keccak256 } from '../../server/chain-gateway/keccak';
 import { pad, selector } from './evm-node';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoError } from '../../server/crypto/config';
@@ -19,7 +18,7 @@ import type { ChainReader } from '../../server/chain-gateway/rpc';
 import { SUN, tronAddress } from '../../server/chain-gateway/tron';
 import { TronClient } from '../../server/chain-gateway/tron-rpc';
 import { withdrawalHash, withdrawalHashCall, withdrawalTypedData, vaultWithdrawCall } from '../../server/chain-gateway/vault-owner';
-import { GAS, OWNERS, PAYER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, ownerSign, tronChain, wallet as walletOf, withdrawalDigest } from './tron-fixture';
+import { GAS, OWNERS, PAYER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, ownerSign, tronChain, typedHash, wallet as walletOf, withdrawalDigest, type TypedData } from './tron-fixture';
 
 // «Деньги казино» on TRON: the owner signs typed data in the cabinet, the server checks it and sends the call of the vault. The vault, the token and
 // the client are the real ones on the local node. The vault holds 2 000 USDT, the player's balance is 300 and the vault always keeps 100.
@@ -77,14 +76,6 @@ async function stand(t: TestContext, o: { threshold?: number; senderSun?: bigint
   return f;
 }
 
-type TypedData = { types: Record<string, { name: string; type: string }[]>; primaryType: string; domain: Record<string, string>; message: Record<string, string> };
-const keccak = (data: string) => Buffer.from(keccak256(Uint8Array.from(Buffer.from(data, 'hex')))).toString('hex'), text = (value: string) => keccak(Buffer.from(value).toString('hex'));
-/** EIP-712 as a wallet does it, from nothing but the JSON it was given. */
-function typedHash(data: TypedData): Uint8Array {
-  const struct = (name: string, value: Record<string, string>) => keccak(text(`${name}(${data.types[name].map(f => f.type + ' ' + f.name).join(',')})`)
-    + data.types[name].map(f => f.type === 'string' ? text(value[f.name]) : pad(f.type === 'uint256' ? BigInt(value[f.name]) : value[f.name])).join(''));
-  return Uint8Array.from(Buffer.from(keccak('1901' + struct('EIP712Domain', data.domain) + struct(data.primaryType, data.message)), 'hex'));
-}
 const sign = (digest: Uint8Array, key: Uint8Array) => {
   const [v, ...rs] = secp256k1.sign(digest, key, { prehash: false, format: 'recovered' });
   return '0x' + Buffer.from([...rs, 27 + v]).toString('hex');

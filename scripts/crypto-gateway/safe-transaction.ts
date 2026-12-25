@@ -28,7 +28,7 @@ const label = (address: string) => checksumAddress(address);
 export const AGAIN = 'Повтори запуск позже: он продолжит с того же места.';
 
 /** Both providers answer for the chain that is meant, before anything else is asked of it. */
-export async function checkChainId(rpc: ProviderPair, network: SafeNetwork) {
+export async function checkChainId(rpc: ProviderPair, network: Pick<SafeNetwork, 'chainId'>) {
   let ids: number[] = [];
   for (let i = 0; i < READ_RETRY.attempts && !ids.length; i++) {
     if (i) await pause();
@@ -39,7 +39,7 @@ export async function checkChainId(rpc: ProviderPair, network: SafeNetwork) {
 }
 
 const MODULES_START = '0x' + word(1n);
-const addressList = (answer: string, head: number) => {
+export const addressList = (answer: string, head: number) => {
   // ABI: `head` words, then the list at the offset of the first word.
   const words = answer.slice(2).match(/.{64}/g) ?? [], count = Number(BigInt('0x' + (words[head] ?? '0')));
   const list = words.slice(head + 1, head + 1 + count);

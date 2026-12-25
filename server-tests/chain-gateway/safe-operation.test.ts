@@ -501,7 +501,7 @@ test('the limits as typed: names of the settings file, one number each, nothing 
   assert.deepEqual(limitChanges(['minimum=1.5', 'casinoDay=3000', 'reserve=0,25', 'withdrawals=2', 'singlePercent=12.5', 'casinoPercent=100']),
     { minimum: 1_500_000n, casinoDay: 3000n * USD, reserve: 250_000n, withdrawals: 2, singleBps: 1250, casinoBps: 10_000 });
   for (const [args, error] of [[['casinoday=1'], /«casinoday=1» не понят/], [['casinoDay'], /не понят/], [['casinoDay', '3000'], /не понят/], [['delayHours=1'], /не понят/], [['toString=1'], /не понят/],
-    [['casinoDay='], /casinoDay \(все игроки за 24 часа\): нужно число/], [['casinoDay=3 000'], /нужно число/], [['casinoDay=-1'], /нужно число/], [['casinoDay=1e9'], /нужно число/], [['singlePercent=0.123'], /нужно число/],
+    [['casinoDay='], /Лимит casinoDay: нужно число/], [['casinoDay=3 000'], /нужно число/], [['casinoDay=-1'], /нужно число/], [['casinoDay=1e9'], /нужно число/], [['singlePercent=0.123'], /нужно число/],
     [['maximum=1,500'], /«1,500» можно прочитать двояко\. Тысячи пиши слитно/], [['reserve=2.000'], /двояко/], [['casinoDay=1,500,000'], /двояко/],
     [['withdrawals=0'], /целое число от 1 до 100/], [['withdrawals=101'], /целое число от 1 до 100/], [['withdrawals=1.5'], /целое число/], [['maximum=1', 'maximum=2'], /назван дважды/]] as const) {
     assert.throws(() => limitChanges([...args]), (e: unknown) => e instanceof UsageError && error.test((e as Error).message) || assert.fail(args.join() + ': ' + String(e)));

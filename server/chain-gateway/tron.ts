@@ -71,8 +71,9 @@ const varint = (value: bigint) => {
   for (; value > 0x7fn; value >>= 7n) out.push(Number(value & 0x7fn) | 0x80);
   return [...out, Number(value)];
 };
-const number = (field: number, value: bigint) => [...varint(BigInt(field << 3)), ...varint(value)];
-const packed = (field: number, bytes: ArrayLike<number>) => [...varint(BigInt((field << 3) | 2)), ...varint(BigInt(bytes.length)), ...Array.from(bytes)];
+/** One field of a protobuf message: a number, or bytes. */
+export const number = (field: number, value: bigint) => [...varint(BigInt(field << 3)), ...varint(value)];
+export const packed = (field: number, bytes: ArrayLike<number>) => [...varint(BigInt((field << 3) | 2)), ...varint(BigInt(bytes.length)), ...Array.from(bytes)];
 const TYPE_URL = new TextEncoder().encode('type.googleapis.com/protocol.TriggerSmartContract');
 const TRIGGER = 31n;
 
@@ -99,7 +100,7 @@ export function tronSigned(call: TronCall, signature: { yParity: 0 | 1; r: bigin
 
 type Field = { field: number; value: bigint | Uint8Array };
 /** The fields of one protobuf message, in their order; numbers and byte strings only. Null for anything else. */
-function fieldsOf(bytes: Uint8Array): Field[] | null {
+export function fieldsOf(bytes: Uint8Array): Field[] | null {
   const out: Field[] = [];
   let at = 0;
   const read = () => {
@@ -123,7 +124,8 @@ function fieldsOf(bytes: Uint8Array): Field[] | null {
   }
   return out;
 }
-const shaped = (fields: Field[] | null, ids: number[]) => fields !== null && fields.map(f => f.field).join() === ids.join() ? fields.map(f => f.value) : null;
+/** The values of exactly the fields `ids` in this order, or null. */
+export const shaped = (fields: Field[] | null, ids: number[]) => fields !== null && fields.map(f => f.field).join() === ids.join() ? fields.map(f => f.value) : null;
 
 /**
  * The call inside raw data written by tronRawData; null for anything it would not write byte for byte: another contract type, a value of the

@@ -3,10 +3,10 @@ import { keccak256 } from './keccak';
 import { transferCall, word, type SweepTxFields } from './transaction';
 import { SUN, tronAddress, type TronReference } from './tron';
 
-// The casino's own money out of the vault of TRON (contracts/crypto-gateway/RoyalTronVault.sol): what its owners sign, and the call with their
-// signatures, which anybody may send. There is no site of Safe for it, so the wallet of the owner signs in the cabinet itself: typed data that
+// The casino's own money out of the vault of TRON (contracts/crypto-gateway/RoyalTronVault.sol), and any other order of its owners: what they sign, and
+// the call with their signatures, which anybody may send. There is no site of Safe for it, so the wallet of the owner signs in the cabinet itself: typed data that
 // names the recipient as TRON writes it and the sum in dollars and cents, so the phone shows what is being signed.
-// server-tests/chain-gateway/casino-tron.test.ts checks the digest against the vault and against the typed data a wallet is given.
+// server-tests/chain-gateway/casino-tron.test.ts and tron-operation.test.ts check the digests against the vault and the typed data a wallet is given.
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const keccakText = (text: string) => hex(keccak256(new TextEncoder().encode(text)));
@@ -16,6 +16,7 @@ const selector = (signature: string) => '0x' + keccakText(signature).slice(0, 8)
 const NAME = 'Royal TRON vault', VERSION = '1';
 const DOMAIN = [['name', 'string'], ['version', 'string'], ['verifyingContract', 'address'], ['salt', 'bytes32']];
 const WITHDRAWAL = [['recipient', 'string'], ['dollars', 'uint256'], ['cents', 'uint256'], ['number', 'uint256'], ['deadline', 'uint256']];
+const ORDER = [['target', 'address'], ['value', 'uint256'], ['data', 'bytes'], ['number', 'uint256'], ['deadline', 'uint256']];
 const typeText = (name: string, fields: string[][]) => `${name}(${fields.map(([field, type]) => type + ' ' + field).join(',')})`;
 
 /** The number of the vault's next order of its owners, and how many of them must sign it. */
@@ -30,24 +31,40 @@ const sum = (units: bigint) => {
   return { dollars: units / 1_000_000n, cents: units % 1_000_000n / 10_000n };
 };
 
+const fields = (list: string[][]) => list.map(([name, type]) => ({ name, type }));
+const domainOf = (w: { chainId: number; vault: string }) => ({ name: NAME, version: VERSION, verifyingContract: checksumAddress(w.vault), salt: '0x' + word(BigInt(w.chainId)) });
+const digest = (w: { chainId: number; vault: string }, message: string) => '0x' + keccakHex('1901'
+  + keccakHex(keccakText(typeText('EIP712Domain', DOMAIN)) + keccakText(NAME) + keccakText(VERSION) + word(w.vault) + word(BigInt(w.chainId))) + keccakHex(message));
+
 /** What the wallet of an owner is asked to sign (eth_signTypedData_v4). The chain is the salt: a wallet signs it whatever network it shows. */
 export function withdrawalTypedData(w: VaultWithdrawal) {
-  const { dollars, cents } = sum(w.units), fields = (list: string[][]) => list.map(([name, type]) => ({ name, type }));
-  return { types: { EIP712Domain: fields(DOMAIN), Withdrawal: fields(WITHDRAWAL) }, primaryType: 'Withdrawal',
-    domain: { name: NAME, version: VERSION, verifyingContract: checksumAddress(w.vault), salt: '0x' + word(BigInt(w.chainId)) },
+  const { dollars, cents } = sum(w.units);
+  return { types: { EIP712Domain: fields(DOMAIN), Withdrawal: fields(WITHDRAWAL) }, primaryType: 'Withdrawal', domain: domainOf(w),
     message: { recipient: tronAddress(w.recipient), dollars: String(dollars), cents: String(cents), number: String(w.number), deadline: String(w.deadline) } };
 }
 /** The digest of it, as the vault counts it (withdrawalDigest). */
 export function withdrawalHash(w: VaultWithdrawal): string {
   const { dollars, cents } = sum(w.units);
-  const domain = keccakHex(keccakText(typeText('EIP712Domain', DOMAIN)) + keccakText(NAME) + keccakText(VERSION) + word(w.vault) + word(BigInt(w.chainId)));
-  const message = keccakHex(keccakText(typeText('Withdrawal', WITHDRAWAL)) + keccakText(tronAddress(w.recipient)) + word(dollars) + word(cents) + word(w.number) + word(w.deadline));
-  return '0x' + keccakHex('1901' + domain + message);
+  return digest(w, keccakText(typeText('Withdrawal', WITHDRAWAL)) + keccakText(tronAddress(w.recipient)) + word(dollars) + word(cents) + word(w.number) + word(w.deadline));
 }
 /** withdrawalDigest(recipient, dollars, cents, deadline) of the vault, for its next number. */
 export function withdrawalHashCall(w: VaultWithdrawal): string {
   const { dollars, cents } = sum(w.units);
   return selector('withdrawalDigest(address,uint256,uint256,uint256)') + word(w.recipient) + word(dollars) + word(cents) + word(w.deadline);
+}
+
+/** Any other order of the owners: the vault calls `target` with `data`, without a value. The scripts of the owner make these, never the server. */
+export interface VaultOrder { chainId: number; vault: string; target: string; data: string; number: bigint; deadline: bigint }
+export const orderTypedData = (o: VaultOrder) => ({ types: { EIP712Domain: fields(DOMAIN), Order: fields(ORDER) }, primaryType: 'Order', domain: domainOf(o),
+  message: { target: checksumAddress(o.target), value: '0', data: o.data, number: String(o.number), deadline: String(o.deadline) } });
+export const orderHash = (o: VaultOrder) => digest(o, keccakText(typeText('Order', ORDER)) + word(o.target) + word(0n) + keccakHex(o.data.slice(2)) + word(o.number) + word(o.deadline));
+const blob = (data: string) => word(BigInt((data.length - 2) / 2)) + data.slice(2).padEnd(Math.ceil((data.length - 2) / 64) * 64, '0');
+/** orderDigest(target, value, data, deadline) of the vault, for its next number. */
+export const orderHashCall = (o: VaultOrder) => selector('orderDigest(address,uint256,bytes,uint256)') + word(o.target) + word(0n) + word(128n) + word(o.deadline) + blob(o.data);
+/** order(target, value, data, deadline, signatures). */
+export function vaultOrderCall(o: VaultOrder, signatures: string): string {
+  const data = blob(o.data);
+  return selector('order(address,uint256,bytes,uint256,bytes)') + word(o.target) + word(0n) + word(160n) + word(o.deadline) + word(BigInt(160 + data.length / 2)) + data + blob(signatures);
 }
 
 /** The signatures of the owners as the vault takes them: `signatures` of ownerSignatures, sorted by owner, exactly as many as it asks for. */
