@@ -2,6 +2,7 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
+import { inNetworkWords } from './chainTron';
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
 
@@ -292,7 +293,7 @@ export type ChainPayoutSignerStatus = {
  */
 export type ChainPayoutStandbyStatus = { kind: 'server'; address: string;
   probe: { at: number; ok: boolean; chainId: number | null; cause: ChainSignerRefusal | ChainSignerOutage | null } | null;
-  gas: { network: string; wei: string; lowWei: string }[] };
+  gas: { network: string; wei: string; lowWei: string; address?: string }[] };
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
 /** absent: the coin keeps no blacklist, so there is nothing to ask. */
 export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'absent' | 'failed';
@@ -719,8 +720,12 @@ export function shortDeposit(key: unknown) {
   return log ? `${hash}, запись ${log}` : hash;
 }
 
-/** Title and advice of one saved alert, in Russian, from its code and parameters. */
+/** Title and advice of one saved alert, in Russian, from its code and parameters, in the words of its network. */
 export function chainAlertText(alert: ChainAlertRow, networkName: string, money: (units: string) => string): { title: string; advice: string } {
+  const { title, advice } = alertText(alert, networkName, money);
+  return { title: inNetworkWords(alert.network, title), advice: inNetworkWords(alert.network, advice) };
+}
+function alertText(alert: ChainAlertRow, networkName: string, money: (units: string) => string): { title: string; advice: string } {
   const p = alert.params ?? {}, name = networkName || alert.network;
   const text = (key: string) => String(p[key] ?? '');
   const role = CHAIN_ROLE_TEXT[text('role') as ChainProviderRole] ?? 'провайдера', node = text('role') === 'primary' ? 'основной узел' : 'второй узел';
@@ -1292,7 +1297,7 @@ export function chainStandbyLine(standby: ChainPayoutStandbyStatus | null | unde
   coin: (wei: string) => string): { text: string; level: '' | 'warning' } | null {
   if (!standby) return null;
   const { probe } = standby, gas = standby.gas.find(g => g.network === network), low = !!gas && BigInt(gas.wei) < BigInt(gas.lowWei);
-  const key = `Ключ ${standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
+  const key = `Ключ ${gas?.address ?? standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
   if (!probe) return { text: `ещё не проверялся. ${key}`, level: '' };
   if (probe.ok) return { text: `готов, проверен ${date(probe.at)}. ${key}`, level: low ? 'warning' : '' };
   const refusal = chainSignerRefusal('server', probe.cause);
@@ -1542,7 +1547,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
 export function chainAttention(status: ChainGatewayStatus, now: number): { level: 'critical' | 'warning'; network: string; text: string }[] {
   const items: { level: 'critical' | 'warning'; network: string; text: string }[] = [];
   for (const n of status.networks) {
-    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
+    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text: inNetworkWords(n.id, text) });
     if (n.halt) add('critical', `Сеть ${n.name} остановлена, пополнения в ней не зачисляются.`);
     if (n.skipped.stuck > 0) add('critical', `Сеть ${n.name}: отложенные блоки не читаются (${n.skipped.stuck}).`);
     if (n.review.recent > 0) add('critical', `Сеть ${n.name}: пополнения на ручном разборе за 7 дней: ${n.review.recent}.`);
@@ -1591,7 +1596,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (wait === 'reverted') add('warning', `Сеть ${n.name}: транзакция сбора откатилась, повтор через 6 часов.`);
   }
   for (const n of status.payouts?.networks ?? []) {
-    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
+    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text: inNetworkWords(n.id, text) });
     if (n.stop?.pause && (n.stop.pause.state === 'failed' || n.stop.pause.state === 'late')) {
       add('critical', `Сеть ${n.name}: ключ выводов использован не через платёжный сервис, поставить модуль на паузу им не вышло. Поставь модуль на паузу `
         + 'из Safe немедленно.');

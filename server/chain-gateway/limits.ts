@@ -1,6 +1,7 @@
 import type { DatabaseRow, PostgresDatabase } from '../database';
 import { CryptoError } from '../crypto/config';
 import { gameAccountId } from '../../src/shared/nileWallet';
+import { inNetworkWords } from '../../src/shared/chainTron';
 import { CHAIN_LIMIT_DEPOSIT_CEILING_UNITS, CHAIN_LIMIT_FLOOR_UNITS, CHAIN_LIMIT_GRACE_MS, CHAIN_LIMIT_NAMES, chainLimitFault, chainUsd, type ChainLimitBound,
   type ChainLimitChange, type ChainLimitName, type ChainLimitTotal, type ChainLimitValue, type ChainLimitsStatus } from '../../src/shared/chainLimits';
 import type { ChainGatewayConfig, ChainNetwork } from './config';
@@ -139,7 +140,7 @@ export class ChainLimits {
       const limit = (await this.values(module)).find(l => l.name === name && l.network === network);
       if (!limit) return fail(400, 'Такого лимита нет в настройках шлюза.');
       if (limit.units !== v.fromUnits) fail(409, `Лимит уже изменили, сейчас ${chainUsd(limit.units)} USD. Обнови страницу и проверь число.`);
-      const fault = chainLimitFault(limit, units, chainUsd);
+      const said = chainLimitFault(limit, units, chainUsd), fault = said && inNetworkWords(limit.network, said);
       if (fault) fail(400, fault);
       await this.db.prepare('INSERT INTO chain_limit_changes(command_id,network,name,before_units,units,actor_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?)')
         .run(commandId, network, name, limit.units, String(units), actorId, reason, this.now());

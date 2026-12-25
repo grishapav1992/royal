@@ -2,6 +2,7 @@ import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
+import { chainAddressFault, chainAddressSample } from '../shared/chainTron';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
 import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, payoutLeftover, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
@@ -702,7 +703,8 @@ export class CryptoWalletUI {
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
     if (network.withdrawalsLeft === 0) return translateText('Достигнуто максимальное количество выводов за 24 часа.');
     if (network.withdrawalsLeft !== undefined && network.leftUnits === '0') return translateText('Вывод в этой сети сейчас недоступен.');
-    if (!/^0x[0-9a-fA-F]{40}$/.test(address.trim())) return translateText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+    const fault = chainAddressFault(network.id, address.trim());
+    if (fault) return translateText(fault);
     if (units === null || units === '0') return translateText('Укажи сумму вывода в долларах, например 25,50.');
     const amount = BigInt(units), balance = this.balance();
     if (amount < BigInt(network.minUnits)) return tr`Минимальная сумма вывода ${money(network.minUnits)} USD.`;
@@ -789,7 +791,7 @@ export class CryptoWalletUI {
     tokenPick.dataset.payoutPick = 'token';
     const typed = () => { this.draft.network ||= network.id; if (this.message) { this.message = ''; this.renderMessage(); } chainPayouts.clearError(); };
     const address = el('input', 'cashier-input cashier-input-address');
-    Object.assign(address, { id: 'cashier-payout-address', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, value: this.draft.address, placeholder: '0x…' });
+    Object.assign(address, { id: 'cashier-payout-address', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, value: this.draft.address, placeholder: chainAddressSample(network.id) });
     address.setAttribute('autocapitalize', 'off');
     address.oninput = () => { this.draft.address = address.value; this.ownAddress = true; typed(); this.offerSender(network); };
     const paste = el('button', 'cashier-ghost cashier-mini'); paste.type = 'button'; paste.innerHTML = ICONS.paste; paste.append(el('span', '', translateText('Вставить')));

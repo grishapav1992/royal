@@ -1,7 +1,7 @@
 import { checksumAddress, depositAddressForSalt, forwarderImplementation, normalizeAddress, versionSalt } from './address';
 import type { ChainNetwork } from './config';
 import { factoryBuild, forwarderMatches } from './transaction';
-import { isTronChain, readTronAddress, tronAddress } from './tron';
+import { SUN, isTronChain, readTronAddress, tronAddress } from './tron';
 import { tronDepositAddressForSalt, tronFactoryMatches, tronForwarderLogic, tronForwarderMatches } from './tron-code';
 
 // The networks of the gateway are of two families: the EVM ones and TRON. Deposits, sweeps, payouts and the owner's withdrawals ask here how an
@@ -18,6 +18,27 @@ export const counterOn = (network: Chain, key: string, contract: string) => isTr
 
 /** An address as the wallets of its network write it: T... on TRON, the mixed-case form elsewhere. */
 export const showAddress = (networkId: string, address: string) => isTronId(networkId) ? tronAddress(address) : checksumAddress(address);
+
+/**
+ * A report for the owner with the addresses of its TRON networks written as T...: every address inside an entry that names such a network, by
+ * its id or its field network. An address of a hash's length or inside a sentence stays as it is.
+ */
+export function withShownAddresses<T>(value: T, inside = ''): T {
+  if (typeof value === 'string') return (inside && /^0x[0-9a-fA-F]{40}$/.test(value) ? tronAddress(value.toLowerCase()) : value) as T;
+  if (Array.isArray(value)) return value.map(item => withShownAddresses(item, inside)) as T;
+  if (!value || typeof value !== 'object') return value;
+  const entry = value as Record<string, unknown>, named = [entry.network, entry.id].find(id => typeof id === 'string' && isTronId(id)) as string | undefined;
+  // An entry of another network inside keeps its own form.
+  const at = named ?? (typeof entry.network === 'string' ? '' : inside);
+  return Object.fromEntries(Object.entries(entry).map(([key, item]) => [key, withShownAddresses(item, at)])) as T;
+}
+
+/** The price of a transaction as the settings write it: whole sun of a unit of energy on TRON, gwei elsewhere. */
+export function priceText(network: Chain, wei: bigint): string {
+  if (isTron(network)) return String(wei / SUN);
+  const fraction = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
+  return (wei / 1_000_000_000n).toString() + (fraction ? '.' + fraction : '');
+}
 
 /** The casino wallet the deposit addresses of a TRON network pay; config.ts requires it there. */
 function vaultOf(network: Pick<ChainNetwork, 'id' | 'treasury'>): string {

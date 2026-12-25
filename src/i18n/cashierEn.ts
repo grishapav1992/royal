@@ -230,6 +230,7 @@ export const cashierEnglish: Record<string, string> = {
   'Выбери сеть, из которой пришло пополнение: {0}.': 'Choose the network your deposit came by: {0}.',
   'Эта монета не выводится в выбранной сети.': 'This coin cannot be withdrawn on the chosen network.',
   'В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.': 'The address has an error: its checksum does not match. Copy the address from your wallet again.',
+  'Адрес в сети TRON начинается с T и содержит 34 символа. Скопируй его из своего кошелька.': 'A TRON address starts with T and has 34 characters. Copy it from your wallet.',
   'Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.': 'The address must start with 0x and contain 40 characters 0-9 and a-f.',
   'На этот адрес вывести нельзя. Укажи адрес своего кошелька.': 'You cannot withdraw to this address. Enter the address of your own wallet.',
   'Минимальная сумма вывода {0} USD.': 'The minimum withdrawal is {0} USD.',

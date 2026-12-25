@@ -16,7 +16,7 @@ import {
 import { checksumAddress } from './address';
 import { chainGatewayAvailable, isMainnetPayout, isOpStack, isTestNetwork, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
-import { counterOn, depositAddressOn, factoryBuildOn, forwarderLogicOn, isTron, showAddress, typedAddress } from './family';
+import { counterOn, depositAddressOn, factoryBuildOn, forwarderLogicOn, isTron, priceText, showAddress, typedAddress } from './family';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { DEPOSITED_SQL, HOME_NETWORKS_SQL, ONLY_SENDER_SQL } from './sender-schema';
@@ -268,10 +268,6 @@ const fail = (status: number, message: string): never => { throw new CryptoError
 const backoff = (first: number, sends: number) => Math.min(REBROADCAST_MS, first * 2 ** Math.max(0, Math.floor(sends / 2) - 1));
 const resendTarget = (attempts: DatabaseRow[]) => [...attempts].reverse().find(a => a.refusal !== 'rejected') ?? attempts[attempts.length - 1];
 const parse = <T>(text: unknown, fallback: T): T => { try { const value = JSON.parse(String(text)); return value ?? fallback; } catch { return fallback; } };
-const gwei = (wei: bigint) => {
-  const fraction = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
-  return (wei / 1_000_000_000n).toString() + (fraction ? '.' + fraction : '');
-};
 /**
  * Dollars of ledger units with two decimals, from integers: rounded down for what is left or allowed, up for a minimum. Written as the
  * Russian cashier writes amounts (1\u00a0234,50: thousands split by a no-break space, a decimal comma); the English cashier rewrites them.
@@ -1344,7 +1340,8 @@ export class ChainPayouts {
       outage: remote && this.remote.outage ? { cause: this.remote.outage.cause, since: this.remote.outage.since, retryAt: this.remote.outage.until } : null,
       refused: remote ? this.remote.refused : null,
       ...(standby ? { standby: { kind: 'server', address: checksumAddress(standby.address), probe: this.reserve.probe, gas: this.standbyNetworks()
-        .filter(n => this.reserve.gas.has(n.id)).map(n => ({ network: n.id, wei: String(this.reserve.gas.get(n.id)), lowWei: String(n.payout!.lowGasWei) })) } } : {}),
+        .filter(n => this.reserve.gas.has(n.id)).map(n => ({ network: n.id, wei: String(this.reserve.gas.get(n.id)), lowWei: String(n.payout!.lowGasWei),
+          ...(isTron(n) ? { address: showAddress(n.id, standby.address) } : {}) })) } } : {}),
       ...(daily ? { daily } : {}),
       ...(remote ? { chains: this.probeChains(remote).map(chainId => ({ chainId, at: this.probed.get(chainId) ?? null })) } : {}) } : null;
     const payouts: ChainPayoutStatus = { networks, approvals: data.approvals.map(r => this.ownerRow(r, waiting)), approvalTotal: Number(data.approvalTotal?.n ?? 0),
@@ -2568,7 +2565,7 @@ export class ChainPayouts {
     this.wait(network, 'fee', PAYOUT_FUNDS_WAIT_MS);
     const since = this.state(network).wait!.since;
     if (this.now() - since >= PAYOUT_FEE_ALERT_MS) {
-      this.alert(network, 'payout-fee', { payout: id, cap: gwei(network.payout!.maxFeeWei) },
+      this.alert(network, 'payout-fee', { payout: id, cap: priceText(network, network.payout!.maxFeeWei) },
         `Chain gateway payouts on ${network.id}: the gas price is above the ceiling for over an hour`, true);
     }
   }
@@ -3242,7 +3239,7 @@ export class ChainPayouts {
     // A replacement must be higher in both prices, or the providers keep the attempt they hold.
     if (maxFee < bump(oldMax) || tip < bump(oldTip)) {
       if (now - Number(row.signed_at) >= PAYOUT_FEE_ALERT_MS) {
-        this.alert(network, 'payout-fee', { payout: String(row.id), cap: gwei(settings.maxFeeWei) },
+        this.alert(network, 'payout-fee', { payout: String(row.id), cap: priceText(network, settings.maxFeeWei) },
           `Chain gateway payout ${row.id} on ${network.id}: the price cannot be raised within the ceiling`, true, String(row.id));
       }
       return null;
@@ -3325,7 +3322,7 @@ export class ChainPayouts {
     if (price === null) throw new ChainRpcError('Invalid gas price');
     if (price > settings.maxFeeWei) {
       if (now - Number(row.signed_at) >= PAYOUT_FEE_ALERT_MS) {
-        this.alert(network, 'payout-fee', { payout: id, cap: gwei(settings.maxFeeWei) }, `Chain gateway payout ${id} on ${network.id}: the price is above the ceiling`, true, id);
+        this.alert(network, 'payout-fee', { payout: id, cap: priceText(network, settings.maxFeeWei) }, `Chain gateway payout ${id} on ${network.id}: the price is above the ceiling`, true, id);
       }
       return null;
     }

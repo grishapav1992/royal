@@ -6,7 +6,7 @@ import {
 import { versionSalt } from './address';
 import type { ChainGatewayConfig, ChainNetwork, ChainToken } from './config';
 import { ledgerUnits, type ChainDepositStore } from './deposits';
-import { counterOn, depositAddressOfSalt, derivationKey, factoryBuildOn, forwarderLogicOn, forwarderMatchesOn, isTron, isTronId } from './family';
+import { counterOn, depositAddressOfSalt, derivationKey, factoryBuildOn, forwarderLogicOn, forwarderMatchesOn, isTron, isTronId, priceText } from './family';
 import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
@@ -196,10 +196,6 @@ const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n);
 const burned = (gas: bigint, price: Pick<Price, 'energy'>) => gas > price.energy ? gas - price.energy : 0n;
 /** At least 12.5% more, which every client accepts as a replacement (geth asks for 10%). */
 const bump = (value: bigint) => ceilDiv(9n * value, 8n) + 1n;
-const gwei = (wei: bigint) => {
-  const fraction = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
-  return (wei / 1_000_000_000n).toString() + (fraction ? '.' + fraction : '');
-};
 /** What a token that moved the money answers: nothing or true. The USDT of TRON answers false to every transfer, so there only a failed call counts. */
 const moves = (network: ChainNetwork, answer: string) => answer === '0x' || answer === '0x' + word(1n) || isTron(network);
 const uniqueViolation = (error: unknown) => (error as { code?: unknown })?.code === '23505';
@@ -597,7 +593,7 @@ export class ChainSweeper {
     this.pause(network, 'fee', FEE_WAIT_MS);
     const wait = this.state(network).wait!;
     if (this.now() - wait.since >= FEE_ALERT_MS && this.onceToday(network, 'sweep-fee')) {
-      this.alert(network, 'sweep-fee', { cap: gwei(network.sweep!.maxFeeWei) },
+      this.alert(network, 'sweep-fee', { cap: priceText(network, network.sweep!.maxFeeWei) },
         `Chain gateway sweep on ${network.id} has waited over 6 hours for the network fee to fall below the limit`, false);
     }
   }
@@ -1744,7 +1740,7 @@ export class ChainSweeper {
       }
       const sweep: ChainSweepNetworkStatus = {
         enabled: settings.enabled, payer: this.gasPayer, treasury: settings.treasury, symbol: settings.symbol, batchUnits: String(settings.batchUnits),
-        maxWaitHours: settings.maxWaitMs / HOUR, maxFeeGwei: gwei(settings.maxFeeWei), wait,
+        maxWaitHours: settings.maxWaitMs / HOUR, maxFeeGwei: priceText(network, settings.maxFeeWei), wait,
         tokenWaits: [...memory?.tokenWaits ?? []].filter(([, until]) => until > now).map(([token, until]) => ({ token: symbol(network.id, token), until })),
         gas: { balanceWei: gas?.gas_wei ?? null, checkedAt: time(gas?.gas_at), lowWei: String(settings.lowGasWei), perSweepWei: perSweep.get(network.id)?.fee ?? null,
           reserveWei: memory?.reserve !== null && memory?.reserve !== undefined ? String(memory.reserve) : reserves.get(network.id)?.reserve ?? null },

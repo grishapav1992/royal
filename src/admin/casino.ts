@@ -1,4 +1,5 @@
 import { CHAIN_CASINO_BLOCK_TEXT, CHAIN_CASINO_NOTE_TEXT, CHAIN_CASINO_STATE_TEXT, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../shared/chainCasino';
+import { chainAddressFault, chainAddressSample, inNetworkWords, isTronNetwork, tronTransactionLink } from '../shared/chainTron';
 
 type Deps = {
   api: (path: string, body?: unknown) => Promise<any>;
@@ -16,6 +17,25 @@ type Deps = {
 const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'base-sepolia': 'https://sepolia.basescan.org/tx/', ethereum: 'https://etherscan.io/tx/',
   'ethereum-sepolia': 'https://sepolia.etherscan.io/tx/', optimism: 'https://optimistic.etherscan.io/tx/', bnb: 'https://bscscan.com/tx/', polygon: 'https://polygonscan.com/tx/',
   arbitrum: 'https://arbiscan.io/tx/', avalanche: 'https://snowtrace.io/tx/' };
+/** Кошелёк, в браузере которого открыт кабинет: им владелец подписывает вывод в TRON. */
+type Wallet = { request(call: { method: string; params?: unknown[] }): Promise<unknown> };
+const wallet = () => (window as { ethereum?: Wallet }).ethereum;
+const NO_SIGNATURE = 'Кошелёк не подписал, ничего не отправлено.';
+/** Просит у кошелька подпись вывода. */
+async function sign(w: ChainCasinoWithdrawal): Promise<string> {
+  const own = wallet();
+  if (!own) throw new Error('В этом браузере нет кошелька. Открой кабинет в браузере MetaMask на телефоне.');
+  let signature: unknown;
+  try {
+    const [account] = await own.request({ method: 'eth_requestAccounts' }) as string[];
+    signature = await own.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(w.typedData)] });
+  } catch (error) {
+    // 4001: отказ самого владельца.
+    throw new Error((error as { code?: number }).code === 4001 ? NO_SIGNATURE : `${NO_SIGNATURE} Ответ кошелька: ${(error as Error).message ?? 'без объяснения'}`);
+  }
+  if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new Error('Кошелёк ответил не подписью. Ничего не отправлено.');
+  return signature;
+}
 const fee = (n: ChainCasinoNetwork, wei: string) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: 6 }) + ' ' + (n.native ?? 'ETH');
 /** Сумма так, как её вписывают на сайте Safe: 100 или 12.5. */
 const typed = (units: string) => {
@@ -61,9 +81,11 @@ export function createCasinoTab(deps: Deps) {
     if (open.some(state => state === 'sending' || state === 'mined')) timer = window.setTimeout(() => { if (active()) void load(content, true); }, open.includes('sending') ? 5_000 : 30_000);
   }
 
-  const transaction = (w: ChainCasinoWithdrawal) => w.txHash === null ? '' : EXPLORERS[w.network]
-    ? `<a class="full-address" href="${EXPLORERS[w.network]}${h(w.txHash)}" target="_blank" rel="noopener noreferrer">${h(w.txHash.slice(0, 10))}…${h(w.txHash.slice(-6))}</a>`
-    : `<code class="full-address">${h(w.txHash)}</code>`;
+  const transaction = (w: ChainCasinoWithdrawal) => {
+    if (w.txHash === null) return '';
+    const link = tronTransactionLink(w.network, w.txHash) ?? (EXPLORERS[w.network] ? EXPLORERS[w.network] + w.txHash : null), hash = isTronNetwork(w.network) ? w.txHash.slice(2) : w.txHash;
+    return link ? `<a class="full-address" href="${h(link)}" target="_blank" rel="noopener noreferrer">${h(hash.slice(0, 10))}…${h(hash.slice(-6))}</a>` : `<code class="full-address">${h(hash)}</code>`;
+  };
 
   function free(n: ChainCasinoNetwork) {
     const row = (title: string, value: string, hint = '') => `<div><dt>${title}${hint ? `<small>${hint}</small>` : ''}</dt><dd>${value}</dd></div>`;
@@ -90,7 +112,8 @@ export function createCasinoTab(deps: Deps) {
       : 'Деньги уже на твоём адресе. Сеть подтверждает перевод окончательно, это занимает до получаса. Делать ничего не нужно.'}</p>
       <p class="panel-copy">Адрес: ${to}<br>Транзакция: ${transaction(w)}<br>${by}</p></section>`;
     const copy = (value: string, what: string) => `<button type="button" class="secondary casino-copy" data-casino-copy="${h(value)}" aria-label="Скопировать: ${h(what)}">Копировать</button>`;
-    const note = w.note && CHAIN_CASINO_NOTE_TEXT[w.note];
+    const note = w.note && inNetworkWords(w.network, CHAIN_CASINO_NOTE_TEXT[w.note]);
+    if (n.vault) return vaultRequest(w, head, by, note ?? '', copy);
     return `<section class="panel casino-open">${head}
       ${note ? `<div class="undated">${note}</div>` : ''}
       <p class="panel-copy">Осталось подписать этот перевод с телефона. Без подписи деньги не уйдут.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и проверь, кто ещё может читать твою почту.</p>
@@ -112,15 +135,36 @@ export function createCasinoTab(deps: Deps) {
       <p class="form-error" role="alert"></p></section>`;
   }
 
+  /** Вывод в TRON: владелец подписывает его здесь же, кошельком, в браузере которого открыта страница. */
+  function vaultRequest(w: ChainCasinoWithdrawal, head: string, by: string, note: string, copy: (value: string, what: string) => string) {
+    const units = BigInt(w.units), line = (name: string, value: string, what: string) => `<span class="casino-value">${what}, ${name}: <b class="full-address">${h(value)}</b></span>`;
+    return `<section class="panel casino-open">${head}
+      ${note ? `<div class="undated">${note}</div>` : ''}
+      <p class="panel-copy">Осталось подписать этот перевод кошельком. Без подписи деньги не уйдут, подписать нужно за сутки.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и проверь, кто ещё может читать твою почту.</p>
+      <ol class="casino-steps">
+        ${wallet() ? '' : `<li>Подписывают в браузере кошелька. На телефоне открой MetaMask, в нём «Браузер», и зайди там на эту же страницу. ${copy(location.href, 'адрес страницы')}</li>`}
+        <li>${wallet() ? 'Нажми' : 'В браузере кошелька нажми'} «Подписать и отправить». Кошелёк покажет, что ты подписываешь:
+          ${line('recipient', w.address, 'Адрес получателя')}
+          ${line('dollars', String(units / 1_000_000n), 'Целые доллары')}
+          ${line('cents', String(units % 1_000_000n / 10_000n), 'Центы')}
+          ${line('number', String(w.safeNonce), 'Номер операции')}</li>
+        <li>Сверь адрес с тем, что показывает твой кошелёк TRON в «Получить», а не с этой страницей. Если хоть что-то не сходится, не подписывай.
+          <small>Подпись бесплатная, сеть в кошельке менять не нужно: перевод отправит сервер.</small></li>
+      </ol>
+      ${w.signedBy ? `<p class="panel-copy">Подписей принято: ${w.signedBy}. Если подписи уже есть, а перевод не ушёл, отправь его с прежней подписью.</p>` : ''}
+      <div class="section-actions casino-actions">${wallet() ? '<button class="primary" data-casino-sign>Подписать и отправить</button>' : ''}${w.signedBy ? '<button class="secondary" data-casino-send>Отправить с прежней подписью</button>' : ''}<button class="secondary" data-casino-cancel>Отменить</button></div>
+      <p class="form-error" role="alert"></p></section>`;
+  }
+
   function render() {
     const { networks, recent, total } = view!;
     environment(networks.some(n => n.test));
     content.innerHTML = (networks.map(n => (n.open ? request(n, n.open) : '') + free(n)).join('')
-      || '<section class="panel"><div class="table-empty">Собственный шлюз с Safe выключен, забирать пока нечего.</div></section>')
+      || '<section class="panel"><div class="table-empty">Собственный шлюз выключен, забирать пока нечего.</div></section>')
       + `<section class="panel casino-history"><div class="section-head"><h2>Что уже забрано</h2>${total > recent.length ? `<span class="muted">Последние ${recent.length} из ${total}</span>` : ''}</div>
       ${recent.length ? recent.map(w => `<details class="taken"><summary><span><strong>${money(w.units)} ${h(w.token ?? networks.find(n => n.id === w.network)?.token ?? 'USDC')}</strong><small>${h(date(w.createdAt))}, ${h(w.networkName)}</small></span><b>${h(CHAIN_CASINO_STATE_TEXT[w.state] ?? w.state)}</b></summary>
         <dl class="payout-facts"><div><dt>Куда</dt><dd><code class="full-address">${h(w.address)}</code></dd></div><div><dt>Транзакция</dt><dd>${transaction(w) || 'нет'}</dd></div><div><dt>Кто</dt><dd>${h(w.actorName ?? w.actorId)}</dd></div>
-        ${w.reason ? `<div><dt>Комментарий</dt><dd>${h(w.reason)}</dd></div>` : ''}${w.state === 'cancelled' && w.note === 'used' ? `<div><dt>Проверь</dt><dd>Операция ${w.safeNonce} в Safe прошла, сверь с историей Safe</dd></div>` : ''}</dl></details>`).join('')
+        ${w.reason ? `<div><dt>Комментарий</dt><dd>${h(w.reason)}</dd></div>` : ''}${w.state === 'cancelled' && w.note === 'used' ? `<div><dt>Проверь</dt><dd>${isTronNetwork(w.network) ? `Операция владельца с номером ${w.safeNonce} прошла, сверь с переводами кошелька казино` : `Операция ${w.safeNonce} в Safe прошла, сверь с историей Safe`}</dd></div>` : ''}</dl></details>`).join('')
         : '<div class="table-empty">Пока ничего не забирали.</div>'}</section>`;
     content.querySelectorAll<HTMLButtonElement>('[data-casino-take]').forEach(b => b.onclick = () => take(networks.find(n => n.id === b.dataset.casinoTake)!));
     content.querySelectorAll<HTMLButtonElement>('[data-casino-copy]').forEach(b => b.onclick = () => void navigator.clipboard.writeText(b.dataset.casinoCopy!)
@@ -140,26 +184,30 @@ export function createCasinoTab(deps: Deps) {
 
   function open(panel: HTMLElement, w: ChainCasinoWithdrawal) {
     const send = panel.querySelector<HTMLButtonElement>('[data-casino-send]'), error = panel.querySelector<HTMLElement>('.form-error');
-    if (!send || !error) return;
-    send.onclick = async () => {
-      send.disabled = true; send.textContent = 'Ищем подпись…'; error.textContent = '';
+    const signing = panel.querySelector<HTMLButtonElement>('[data-casino-sign]'), vault = isTronNetwork(w.network), cancel = panel.querySelector<HTMLButtonElement>('[data-casino-cancel]');
+    if (!cancel || !error) return;
+    for (const button of [signing, send]) if (button) button.onclick = async () => {
+      const label = button.textContent!;
+      const busy = (on: boolean) => { for (const b of [signing, send]) if (b) b.disabled = on; };
+      busy(true); button.textContent = button === signing ? 'Ждём кошелёк…' : 'Ищем подпись…'; error.textContent = '';
       try {
-        const sent = await api('chain/casino/send', { id: w.id }) as ChainCasinoWithdrawal;
+        const signature = button === signing ? await sign(w) : undefined;
+        const sent = await api('chain/casino/send', { id: w.id, ...signature ? { signature } : {} }) as ChainCasinoWithdrawal;
         if (sent.state === 'sending') notice('Подпись проверена, перевод отправлен.');
         else if (sent.state === 'cancelled') notice('Эта заявка отменена, ничего не отправлено.', true);
         else notice('Этот перевод уже прошёл, второй раз ничего не отправлено.');
         settle(w, sent);
       }
-      catch (e) { error.textContent = (e as Error).message; send.disabled = false; send.textContent = 'Проверить подпись и отправить'; }
+      catch (e) { error.textContent = (e as Error).message; busy(false); button.textContent = label; }
     };
     const file = panel.querySelector<HTMLButtonElement>('[data-casino-file]');
     if (file) file.onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(w.file, null, 2)], { type: 'application/json' })), link = document.createElement('a');
       link.href = url; link.download = `safe-${typed(w.units)}-${(w.token ?? 'USDC').toLowerCase()}-${w.safeNonce}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
-    panel.querySelector<HTMLButtonElement>('[data-casino-cancel]')!.onclick = () => {
+    cancel.onclick = () => {
       const el = modal(`<h2>Отменить вывод?</h2><p>Сервер ничего не отправит.</p>
-        <p class="action-explanation">Если ты уже подписал, операция ${w.safeNonce} останется в очереди на сайте Safe, и подпись продолжит действовать. Не нажимай там «Execute», иначе перевод всё равно уйдёт. Подпись сгорит, когда в Safe пройдёт другая операция с номером ${w.safeNonce}, например новая заявка.</p>
+        <p class="action-explanation">${vault ? 'Если ты уже подписал, подпись лежит только на сервере, он её не отправит. Через сутки после заявки она перестанет действовать сама.' : `Если ты уже подписал, операция ${w.safeNonce} останется в очереди на сайте Safe, и подпись продолжит действовать. Не нажимай там «Execute», иначе перевод всё равно уйдёт. Подпись сгорит, когда в Safe пройдёт другая операция с номером ${w.safeNonce}, например новая заявка.`}</p>
         <button class="primary" id="casino-cancel">Отменить вывод</button><p class="form-error" role="alert"></p>`);
       const button = el.querySelector<HTMLButtonElement>('#casino-cancel')!;
       button.onclick = async () => {
@@ -167,9 +215,10 @@ export function createCasinoTab(deps: Deps) {
         try {
           const ended = await api('chain/casino/cancel', { id: w.id }) as ChainCasinoWithdrawal;
           el.close();
-          if (ended.state !== 'cancelled') notice('Отменять нечего: этот перевод уже прошёл через сайт Safe.', true);
-          else if (ended.note === 'used') notice(`Заявка отменена. Операция ${w.safeNonce} в Safe уже выполнена: посмотри в истории Safe, не этот ли это перевод, потом создавай новую.`, true);
-          else notice('Вывод отменён, деньги остались в Safe.');
+          if (ended.state !== 'cancelled') notice(`Отменять нечего: этот перевод уже прошёл${vault ? '' : ' через сайт Safe'}.`, true);
+          else if (ended.note === 'used') notice(vault ? `Заявка отменена. Операция владельца с номером ${w.safeNonce} уже выполнена: посмотри в переводах кошелька казино, не этот ли это перевод, потом создавай новую.`
+            : `Заявка отменена. Операция ${w.safeNonce} в Safe уже выполнена: посмотри в истории Safe, не этот ли это перевод, потом создавай новую.`, true);
+          else notice(`Вывод отменён, деньги остались в ${vault ? 'кошельке казино' : 'Safe'}.`);
           settle(w, ended);
         }
         catch (e) { el.querySelector('.form-error')!.textContent = (e as Error).message; button.disabled = false; }
@@ -181,9 +230,9 @@ export function createCasinoTab(deps: Deps) {
     // Номер один на всё окно: повтор после потерянного ответа не создаёт вторую заявку.
     let id = crypto.randomUUID();
     const last = view!.recent.find(w => w.network === n.id && w.state === 'done')?.address ?? '';
-    const el = modal(`<h2>Забрать деньги</h2><p>Свободно <strong>${money(n.freeUnits!)} ${h(n.token)}</strong>, ${h(n.name)}. Потом ты подпишешь перевод с телефона.</p>
+    const el = modal(`<h2>Забрать деньги</h2><p>Свободно <strong>${money(n.freeUnits!)} ${h(n.token)}</strong>, ${h(n.name)}. Потом ты подпишешь перевод ${n.vault ? 'своим кошельком' : 'с телефона'}.</p>
       <form id="casino-form"><label>Сумма, ${h(n.token)}<input name="units" inputmode="decimal" required autocomplete="off"></label>
-      <label>Адрес твоего кошелька в сети ${h(n.name)}<input name="address" required autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x…" value="${h(last)}"></label>
+      <label>Адрес твоего кошелька в сети ${h(n.name)}<input name="address" required autocomplete="off" spellcheck="false" maxlength="42" placeholder="${chainAddressSample(n.id)}" value="${h(last)}"></label>
       <label>Комментарий, если нужен<input name="reason" maxlength="500" autocomplete="off"></label>
       <p class="form-error" role="alert"></p><button class="primary">Создать заявку</button></form>`);
     const form = el.querySelector<HTMLFormElement>('#casino-form')!;
@@ -200,10 +249,11 @@ export function createCasinoTab(deps: Deps) {
       try {
         const units = casinoAmount(get('units')), address = get('address');
         if (BigInt(units) > BigInt(n.freeUnits!)) throw new Error(`Сейчас можно забрать до ${money(n.freeUnits!)} ${n.token}.`);
-        if (!/^0x[0-9a-fA-F]{40}$/.test(address)) throw new Error('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+        const fault = chainAddressFault(n.id, address);
+        if (fault) throw new Error(fault);
         button.disabled = true;
         await api('chain/casino/request', { id, network: n.id, address, units, reason: get('reason') });
-        el.close(); notice('Заявка создана. Осталось подписать её с телефона.'); if (active()) void load(content);
+        el.close(); notice(`Заявка создана. Осталось подписать её ${n.vault ? 'кошельком' : 'с телефона'}.`); if (active()) void load(content);
       } catch (e) {
         const { status, rejectedCommandId } = e as { status?: number; rejectedCommandId?: string };
         // Отказанный номер больше не сработает, следующая попытка получает новый.

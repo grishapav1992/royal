@@ -1,6 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
+import { inNetworkWords } from '../shared/chainTron';
 import { CHAIN_ROLLBACK_RETURN_TEXT,CHAIN_HALT_TEXT,CHAIN_WRITE_OFF_TEXT,chainDepositCreditText,chainDepositFreezeText,chainPayoutBlockText,chainPayoutStopText,chainRollbackCloseText,chainRollbackText,type ChainGatewayStatus,type ChainRollbackRow } from '../shared/chainGatewayAdmin';
 import { CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView } from '../shared/chainWriteOff';
 import type { ChainCasinoView } from '../shared/chainCasino';
@@ -555,13 +556,13 @@ function payoutModal(data:Record<string,any>){
   const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),...data,reason:''};
   const resume=op.action==='chain-payout-resume',mark=op.action==='chain-payout-mark-paid',name=op.networkName||op.network;
   // Resuming lifts only the stop: another reason the network is switched off stays until it is fixed.
-  const other=resume&&op.block&&op.block!=='stopped'?chainPayoutBlockText(op.block,op.blockDetail??null):'';
+  const other=resume&&op.block&&op.block!=='stopped'?inNetworkWords(op.network,chainPayoutBlockText(op.block,op.blockDetail??null)):'';
   const explain=other?`Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: ${other} До этого новые заявки не принимаются и выводы не подписываются.`
     :resume&&op.stopSigner?'Остановка снимется. Перед первой новой подписью сервис сделает пробную подпись'+(op.signer==='server'?' на запасном сервере подписи':' в Turnkey')+': если причина не исправлена, вывод во всех сетях снова остановится.'
-    :info.explain;
-  const facts=resume?`<p>Сеть ${h(name)}. ${h(chainPayoutStopText(op.stopSigner?{signer:op.stopSigner,signerKind:op.stopSignerKind}:null,op.signer??null))}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
+    :inNetworkWords(op.network??'',info.explain);
+  const facts=resume?`<p>Сеть ${h(name)}. ${h(inNetworkWords(op.network,chainPayoutStopText(op.stopSigner?{signer:op.stopSigner,signerKind:op.stopSignerKind}:null,op.signer??null)))}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
     :`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Адрес</dt><dd><code class="full-address">${h(op.address)}</code></dd></div><div><dt>Вывод</dt><dd><code>${h(op.payoutId)}</code></dd></div></dl>`;
-  const el=modal(`<h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="0x[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const el=modal(`<h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="(0x)?[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#payout-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{
@@ -575,7 +576,8 @@ function payoutModal(data:Record<string,any>){
       if(!submitted){
         op.reason=String(values.get('reason')).trim();
         if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Укажи причину от 5 до 500 символов в одной строке.');
-        if(mark){op.txHash=String(values.get('txHash')).trim();if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 0x и 64 символа 0-9, a-f.');}
+        if(mark){// The explorer of TRON writes a hash without 0x.
+          op.txHash=String(values.get('txHash')).trim().replace(/^(?=[0-9a-fA-F]{64}$)/,'0x');if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 64 символа 0-9, a-f, перед ними может стоять 0x.');}
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
       const body=resume?{id:op.id,network:op.network,stopSeq:op.stopSeq,reason:op.reason}
@@ -715,7 +717,7 @@ function limitModal(data:Record<string,any>){
   const existing=!!data.id;
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const {lowest,highest,...fields}=data,op:Record<string,any>=existing?fields:{id:crypto.randomUUID(),action:'chain-limit-set',...fields,units:'',reason:''};
-  const name=op.name as ChainLimitName,range=lowest&&highest?chainLimitRange({lowest,highest},u=>money(u)):'';
+  const name=op.name as ChainLimitName,range=lowest&&highest?inNetworkWords(op.network??'',chainLimitRange({lowest,highest},u=>money(u))):'';
   const el=modal(`<h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#limit-form')!;
   let submitted=existing,uncertain=existing;
@@ -729,7 +731,7 @@ function limitModal(data:Record<string,any>){
     try{
       if(!submitted){
         op.units=units(String(values.get('units')));op.reason=String(values.get('reason')).trim();
-        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(fault);
+        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(inNetworkWords(op.network??'',fault));
         if(op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Комментарий до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();

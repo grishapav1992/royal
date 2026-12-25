@@ -1,3 +1,4 @@
+import { inNetworkWords } from '../shared/chainTron';
 import type { ChainGatewayStatus } from '../shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_TITLE, type ChainLimitName, type ChainLimitTotal, type ChainLimitValue } from '../shared/chainLimits';
 import { date, fold, h, money } from './format';
@@ -25,7 +26,7 @@ export function limitsView(status: ChainGatewayStatus): string {
   const note = (l: ChainLimitValue) => [
     l.safe !== null ? `Safe пропускает ${l.name === 'payout-min' ? 'от' : 'до'} ${money(l.safe)}` : '',
     l.graceUnits !== null ? `От ${money(l.graceUnits)} до ${date(l.graceUntil)}` : '',
-  ].filter(Boolean).map(text => `<small>${h(text)}</small>`).join('');
+  ].filter(Boolean).map(text => `<small>${h(inNetworkWords(l.network, text))}</small>`).join('');
   const cell = (l: ChainLimitValue, columns = 1) => `<td class="number"${columns > 1 ? ` colspan="${columns}"` : ''} data-label="${h(l.networkName || 'Все сети')}"><button class="limit-value" data-limit="${h(l.name)}" data-limit-network="${h(l.network)}"
     aria-label="Изменить: ${h(CHAIN_LIMIT_TITLE[l.name] ?? l.name)}${l.networkName ? ', ' + h(l.networkName) : ''}">${money(l.units)}</button>${note(l)}</td>`;
   const row = (name: ChainLimitName) => {
@@ -36,13 +37,13 @@ export function limitsView(status: ChainGatewayStatus): string {
   const total = (t: ChainLimitTotal) => {
     const units = t.safeUnits !== null && BigInt(t.safeUnits) < BigInt(t.units) ? t.safeUnits : t.units;
     const differs = t.safeUnits !== null && t.safeUnits !== t.units;
-    return `<td class="number" data-label="${h(t.networkName)}"><span class="limit-fixed">${money(units)}</span>${t.delaySeconds !== null && t.safeUnits === null ? '<small>Лимит Safe ещё не прочитан</small>'
-      : differs ? `<small>В Safe ${money(t.safeUnits)}, в настройках ${money(t.units)}</small>` : ''}</td>`;
+    return `<td class="number" data-label="${h(t.networkName)}"><span class="limit-fixed">${money(units)}</span>${t.delaySeconds !== null && t.safeUnits === null ? `<small>${inNetworkWords(t.network, 'Лимит Safe ещё не прочитан')}</small>`
+      : differs ? `<small>${inNetworkWords(t.network, `В Safe ${money(t.safeUnits)}, в настройках ${money(t.units)}`)}</small>` : ''}</td>`;
   };
-  const how = [...new Set(limits.totals.map(t => t.delaySeconds === null ? `${t.networkName}: меняется в файле настроек платёжного сервиса.`
-    : `${t.networkName}: подпиши новый лимит в Safe с телефона, он включится через ${delayText(t.delaySeconds)}. Затем впиши его в файл настроек платёжного сервиса.`))];
+  const how = [...new Set(limits.totals.map(t => inNetworkWords(t.network, t.delaySeconds === null ? `${t.networkName}: меняется в файле настроек платёжного сервиса.`
+    : `${t.networkName}: подпиши новый лимит в Safe с телефона, он включится через ${delayText(t.delaySeconds)}. Затем впиши его в файл настроек платёжного сервиса.`)))];
   return `<section class="panel limits-now"><div class="table-scroll"><table class="cards"><thead><tr><th>Лимит, USD</th>${networks.map(([, name]) => `<th class="number">${h(name)}</th>`).join('')}</tr></thead><tbody>${names.map(row).join('')}
-      ${limits.totals.length ? `<tr class="limits-total"><td><strong>Все игроки вместе за 24 часа</strong><small>Меняется только в Safe с телефона</small></td>${networks.map(([id]) => { const t = limits.totals.find(t => t.network === id); return t ? total(t) : '<td class="number muted">нет</td>'; }).join('')}</tr>` : ''}
+      ${limits.totals.length ? `<tr class="limits-total"><td><strong>Все игроки вместе за 24 часа</strong><small>Меняется только подписью с телефона</small></td>${networks.map(([id]) => { const t = limits.totals.find(t => t.network === id); return t ? total(t) : '<td class="number muted">нет</td>'; }).join('')}</tr>` : ''}
       </tbody></table></div><p class="panel-note">Нажми на число, чтобы изменить. Действует сразу.</p>
       ${how.length ? `<details class="limits-how"><summary>Как поднять общий предел</summary><p>Здесь его нет нарочно: если кто-то войдёт в твою почту, за сутки всё равно не уйдёт больше этой суммы.</p>${how.map(t => `<p>${h(t)}</p>`).join('')}</details>` : ''}</section>
     ${history(limits)}`;

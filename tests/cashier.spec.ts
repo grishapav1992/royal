@@ -1252,3 +1252,43 @@ for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page
   await expect(dialog.locator('#wallet-history li > span')).toHaveText(['Withdrawal returned', 'Cashier withdrawal', 'Cashier top-up']);
   await expect(dialog).not.toContainText(/[А-Яа-яЁё]/);
 });
+
+const TRON_OWN = 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8', TRON_USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', TRON_PAYOUT = 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9';
+test('TRON: the T address with its QR and copy button, a withdrawal to a T address, and a clear refusal of an address of another network', async ({ page, context }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const side = await payoutSide(page), state = { searches: [] as any[], deposits: [] as any[] };
+  side.networks.push({ id: 'tron', name: 'TRON', tokens: ['USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000' });
+  const snapshot = chainSnapshot(state);
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { ...snapshot, networks: [...snapshot.networks,
+    { id: 'tron', name: 'TRON', paused: false, lookbackMinutes: 60, address: TRON_OWN, tokens: [{ symbol: 'USDT', contract: TRON_USDT }] }] } }));
+  await login(page);
+  const panel = page.locator('#cashier-address');
+  await panel.getByRole('button', { name: 'TRON', exact: true }).click();
+  await expect(page.locator('#cashier-address-text')).toHaveText(TRON_OWN);
+  await expect(panel).toContainText('ТВОЙ АДРЕС В СЕТИ TRON'); await expect(panel).toContainText('контракт TR7NHq…Lj6t');
+  await expect(panel.locator('.cashier-qr img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  await panel.getByRole('button', { name: 'Копировать адрес' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(TRON_OWN);
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('tron-deposit-390.png') });
+
+  await openWithdraw(page);
+  const form = page.locator('#cashier-withdraw-body'), address = page.locator('#cashier-payout-address'), message = page.locator('#crypto-wallet-message');
+  await expect(address).toHaveAttribute('placeholder', '0x…');
+  await form.locator('[data-payout-pick="network"]').getByRole('button', { name: 'TRON', exact: true }).click();
+  await expect(address).toHaveAttribute('placeholder', 'T…');
+  await address.fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25,5'); await page.locator('#cashier-next').click();
+  await expect(message).toHaveText('Адрес в сети TRON начинается с T и содержит 34 символа. Скопируй его из своего кошелька.');
+  await page.screenshot({ path: testInfo.outputPath('tron-withdraw-390.png') });
+  await address.fill(TRON_PAYOUT); await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку'); await expect(page.locator('#cashier-confirm-address')).toHaveAttribute('title', TRON_PAYOUT);
+  await page.locator('#cashier-confirm').click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.posts).toHaveLength(1); expect(side.posts[0]).toMatchObject({ address: TRON_PAYOUT, network: 'tron', token: 'USDT', amountUnits: '25500000' });
+  // The T address does not pass for another network either.
+  await form.locator('[data-payout-pick="network"]').getByRole('button', { name: 'Base', exact: true }).click();
+  await address.fill(TRON_PAYOUT); await page.locator('#cashier-payout-amount').fill('25,5'); await page.locator('#cashier-next').click();
+  await expect(message).toHaveText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+  expect(side.posts).toHaveLength(1);
+});
