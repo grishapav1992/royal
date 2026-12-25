@@ -3,17 +3,18 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { ZERO_ADDRESS } from '../../server/chain-gateway/config';
-import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readRawSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
+import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import {
-  decimalUnits, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, limitLines, limitsFault, money, percent, release, sameLimits, sameOwners, TEST_ACCOUNTS,
+  decimalUnits, launchPlan, launchProviders, launchSettings, limitLines, limitsFault, money, percent, rawLimits, release, sameLimits, sameOwners, TEST_ACCOUNTS,
   type LaunchPlan, type LaunchSettings,
 } from './mainnet-launch';
+import type { LaunchNetwork } from './launch-networks';
 import { isReleaseSafe, pairReader, type PairReader } from './pair-reader';
-import { APPLY, CANCEL, PAUSE, scheduleCall, selector, setPayerCall, type Limits } from './safe-abi';
+import { APPLY, CANCEL, PAUSE, scheduleCall, selector, setPayerCall } from './safe-abi';
 import {
-  AGAIN, checkChainId, execSize, mostEth, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeService,
+  AGAIN, checkChainId, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeService,
 } from './safe-transaction';
 import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageError, type ProviderPair } from './testnet';
 
@@ -57,11 +58,10 @@ export function limitChanges(args: string[]): Partial<SafeLimits> {
   }
   return changes as Partial<SafeLimits>;
 }
-const tuple = (l: SafeLimits): Limits => [l.minimum, l.maximum, l.playerDay, l.casinoDay, l.reserve, BigInt(l.withdrawals), BigInt(l.singleBps), BigInt(l.playerBps), BigInt(l.casinoBps)];
 /** What another set of limits changes, a line each. */
-function limitDiff(from: SafeLimits, to: SafeLimits) {
+function limitDiff(from: SafeLimits, to: SafeLimits, network: LaunchNetwork) {
   return Object.values(LIMITS).filter(([key]) => from[key] !== to[key]).map(([key, words, decimals]) => {
-    const text = (l: SafeLimits) => decimals === 6 ? money(l[key] as bigint) : decimals === 2 ? percent(l[key] as number) : String(l[key]);
+    const text = (l: SafeLimits) => decimals === 6 ? money(l[key] as bigint, network) : decimals === 2 ? percent(l[key] as number) : String(l[key]);
     return `  ${words}: было ${text(from)}, станет ${text(to)}`;
   });
 }
@@ -75,13 +75,13 @@ export const when = (seconds: bigint) => new Date(Number(seconds) * 1000).toLoca
 
 export interface ModuleState { limits: SafeLimits; paused: boolean; payer: string; applyAfter: bigint; pending: SafeLimits; resume: boolean }
 /** What the module holds now, read alike at both providers. */
-async function moduleState(read: PairReader, module: string): Promise<ModuleState> {
+async function moduleState(read: PairReader, module: string, { token }: LaunchNetwork): Promise<ModuleState> {
   const view = (data: string) => read.view(module, data);
   const limits = await view(MODULE_SELECTORS.limits), pending = await view(selector('pending()'));
   const paused = boolAnswer(await view(MODULE_SELECTORS.paused)), resume = boolAnswer(await view(selector('resumePending()')));
   const payer = addressAnswer(await view(MODULE_SELECTORS.payer)), applyAfter = uint64Answer(await view(selector('applyAfter()')));
   if (paused === null || resume === null || payer === null || applyAfter === null) throw new Error(`Модуль ${label(module)} не читается. Ничего не сделано. ${AGAIN}`);
-  return { limits: readRawSafeLimits(limits), pending: readRawSafeLimits(pending), paused, resume, payer, applyAfter };
+  return { limits: readSafeLimits(limits, token.decimals), pending: readSafeLimits(pending, token.decimals), paused, resume, payer, applyAfter };
 }
 /** The time of the chain: the earlier of the newest blocks of both providers. */
 async function chainTime(rpc: ProviderPair) {
@@ -112,28 +112,28 @@ const hours = (s: LaunchSettings) => s.delay / 3600 + ' ч';
 const serverFirst = (from: SafeLimits, to: SafeLimits) => to.casinoDay <= from.casinoDay ? [] : [
   `  Общий предел растёт. До команды apply поставь на сервере в файле сетей payout.casinoDailyUnits "${to.casinoDay}" и перезапусти платёжный сервис: пока в модуле больше, чем в файле, выводы стоят.`];
 /** What a new schedule would lose of the one it replaces: nobody finds a dropped reduction in "the limits stay as they are". */
-function dropped(name: 'resume' | 'limits', { state }: Known, next: SafeLimits) {
+function dropped(name: 'resume' | 'limits', { s, state }: Known, next: SafeLimits) {
   const lost = Object.values(LIMITS).filter(([key]) => state.pending[key] !== state.limits[key] && next[key] !== state.pending[key]).map(([key]) => key);
   if (!lost.length) return [];
   const kept = { ...next };
   for (const key of lost) Object.assign(kept, { [key]: state.pending[key] });
-  return ['  ВНИМАНИЕ: запланированные раньше лимиты пропадут:', ...limitDiff(state.limits, { ...state.limits, ...Object.fromEntries(lost.map(key => [key, state.pending[key]])) }).map(line => '  ' + line),
+  return ['  ВНИМАНИЕ: запланированные раньше лимиты пропадут:', ...limitDiff(state.limits, { ...state.limits, ...Object.fromEntries(lost.map(key => [key, state.pending[key]])) }, s.network).map(line => '  ' + line),
     `  Чтобы их сохранить, не подписывай, а запусти: ${[name, ...asArguments(state.limits, kept)].join(' ')}`];
 }
 
 function schedule(known: Known, name: 'resume' | 'limits', changes: Partial<SafeLimits>): Prepared {
   const { s, state } = known;
-  const resume = name === 'resume', next = { ...state.limits, ...changes }, diff = limitDiff(state.limits, next), waiting = state.applyAfter !== 0n;
+  const resume = name === 'resume', next = { ...state.limits, ...changes }, diff = limitDiff(state.limits, next, s.network), waiting = state.applyAfter !== 0n;
   const fault = limitsFault(next);
   if (fault) throw new UsageError(`Новые лимиты: ${fault}. Ничего не подписывай.`);
   if (resume && !state.paused) return { nothing: 'Модуль не на паузе, снимать нечего. Лимиты меняет команда limits.' };
   if (waiting && state.resume === resume && sameLimits(state.pending, next)) return { nothing: `Это изменение уже запланировано. Применить его можно с ${when(state.applyAfter)} командой apply.` };
   if (!resume && !diff.length) return { nothing: 'Эти лимиты уже действуют.' + (waiting ? ' Запланированное изменение убирает команда cancel.' : '') };
   return {
-    title: resume ? 'Снятие паузы' : 'Новые лимиты', purpose: resume ? 'снятия паузы' : 'новых лимитов', data: scheduleCall(tuple(next), resume),
+    title: resume ? 'Снятие паузы' : 'Новые лимиты', purpose: resume ? 'снятия паузы' : 'новых лимитов', data: scheduleCall(rawLimits(next, s.network), resume),
     check: `действие schedule (данные начинаются с ${MODULE_SELECTORS.schedule})`,
     lines: [resume ? '  Модуль снова начнёт платить.' : '  Меняются лимиты модуля.', ...diff, ...(resume && !diff.length ? ['  Лимиты остаются прежними.'] : []),
-      ...(diff.length ? [`  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(next.casinoDay)}.`] : []),
+      ...(diff.length ? [`  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(next.casinoDay, s.network)}.`] : []),
       `  Подействует не сразу: через ${hours(s)} после отправки и второй подписи (команда apply).`,
       ...(resume ? [`  Сначала пойми, почему модуль стоит на паузе. Если ключ выводов ${label(state.payer)} мог утечь, сначала смени его командой payer.`] : []),
       ...(!resume && state.paused ? ['  Модуль останется на паузе. Снять её тем же изменением: команда resume с теми же числами.'] : []),
@@ -149,9 +149,9 @@ async function payer({ s, plan, state, owners, read }: Known, text: string): Pro
   // The new key can pay out at once: one wrong letter must show, as for the owner of the Safe.
   if (!next || text !== label(next)) throw new UsageError('Адрес нового ключа выводов: нужен целиком, с большими и маленькими буквами, как его показывают Turnkey или запасной сервер.');
   if (next === state.payer) return { nothing: `Ключ выводов уже ${label(next)}.` };
-  const roles: [string, string][] = [[ZERO_ADDRESS, 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [plan.usdc, 'контракт USDC'],
+  const roles: [string, string][] = [[ZERO_ADDRESS, 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [s.network.token.contract, 'контракт ' + s.network.token.symbol],
     [s.deployer, 'разовый ключ'], [s.gasPayer, 'ключ оплаты сбора'], ...owners.map((o): [string, string] => [o, 'владелец Safe'])];
-  const role = roles.find(([a]) => a === next)?.[1] ?? (s.network === LAUNCH_NETWORKS.base && TEST_ACCOUNTS.includes(next) ? 'ключ из тестовой сети' : null);
+  const role = roles.find(([a]) => a === next)?.[1] ?? (!s.network.test && TEST_ACCOUNTS.includes(next) ? 'ключ из тестовой сети' : null);
   if (role) throw new UsageError(`Адрес ${label(next)} это ${role}: ключом выводов он быть не может. Ничего не подписывай.`);
   if (await read.code(next) !== '0x') throw new Error(`По адресу ${label(next)} контракт, а нужен обычный ключ. Ничего не подписывай.`);
   const known = next === s.payer ? 'ключ выводов из файла настроек' : next === s.reserve ? 'запасной ключ выводов из файла настроек' : null;
@@ -159,7 +159,7 @@ async function payer({ s, plan, state, owners, read }: Known, text: string): Pro
   return {
     title: 'Новый ключ выводов', purpose: 'смены ключа выводов', data: setPayerCall(next), check: `действие setPayer, адрес ${label(next)}`,
     lines: [`  Было: ${label(state.payer)}`, `  Станет: ${label(next)}, ${known ?? 'в файле настроек его нет: сверь каждый знак там, где создан ключ'}`,
-      '  Действует сразу: прежний ключ больше не платит и не ставит паузу.', `  ETH на новом ключе: ${formatEth(has)}${has ? '' : '. Без ETH он не отправит ни одного вывода'}`,
+      '  Действует сразу: прежний ключ больше не платит и не ставит паузу.', `  ${s.network.coin} на новом ключе: ${formatEth(has)}${has ? '' : `. Без ${s.network.coin} он не отправит ни одного вывода`}`,
       '  Сначала дождись, пока в карточке сети не останется отправленного вывода, если ключ не украден.'],
     next: after => ['На сервере поставь новый ключ в файл сетей (turnkey.signWith или payoutSigner) и перезапусти платёжный сервис: до этого выводы стоят.',
       'Для ключа Turnkey заранее нужна политика с его адресом, для запасного сервера его адрес в signingServer.',
@@ -188,7 +188,7 @@ async function prepare(name: Exclude<OperationName, 'status'>, args: string[], k
       lines: ['  Запланированное изменение исчезнет, действующие лимиты останутся.', ...(state.paused ? ['  Модуль останется на паузе.'] : [])], next: () => [], done: after => after.applyAfter === 0n };
   }
   if (await time() < state.applyAfter) return { nothing: `Применить изменение можно с ${when(state.applyAfter)}: раньше модуль откажет.` };
-  const diff = limitDiff(state.limits, state.pending);
+  const diff = limitDiff(state.limits, state.pending, s.network);
   return { title: 'Применение изменения', purpose: 'применения изменения', data: APPLY, check: `действие applyPending (данные ${MODULE_SELECTORS.applyPending})`,
     lines: [...diff, ...(diff.length ? [] : ['  Лимиты остаются прежними.']), state.resume ? '  Пауза снимается, модуль снова платит.' : state.paused ? '  Модуль останется на паузе.' : '  Действует сразу.',
       ...serverFirst(state.limits, state.pending)],
@@ -205,19 +205,19 @@ export type OperationStage = 'status' | 'nothing' | 'sign' | 'ready' | 'done';
 export async function operate(s: LaunchSettings, name: OperationName, args: string[], o: OperateOptions): Promise<OperationStage> {
   const log = o.log ?? console.log, plan = launchPlan(s), { rpc } = o, { safe, module } = plan.at, read = pairReader(rpc, AGAIN);
   await checkChainId(rpc, s.network);
-  if (await read.code(safe) !== release.proxy.code || !moduleMatches(await read.code(module), safe, plan.usdc, BigInt(s.delay), s.network === LAUNCH_NETWORKS.rehearsal)) {
+  if (await read.code(safe) !== release.proxy.code || !moduleMatches(await read.code(module), safe, s.network.token.contract, BigInt(s.delay), s.network.test)) {
     throw new Error(`В сети ${s.network.title} нет Safe ${label(safe)} с модулем ${label(module)}. Адреса следуют из файла настроек: нужен тот же файл и та же версия кода, с которыми запускали развёртывание. Ничего не сделано.`);
   }
   const rights = await safeRights(read, safe);
   if (!rights.owners?.length || !rights.threshold || !rights.modules) throw new Error(`Safe ${label(safe)} не читается. Ничего не сделано. ${AGAIN}`);
-  const { owners, threshold } = rights, state = await moduleState(read, module);
+  const { owners, threshold } = rights, state = await moduleState(read, module, s.network);
   log(`Сеть ${s.network.title}, Safe ${label(safe)}, модуль ${label(module)}`);
   log(`  Модуль ${state.paused ? 'НА ПАУЗЕ, выводы стоят' : 'работает'}`);
   log(`  Ключ выводов: ${label(state.payer)}`);
-  limitLines(state.limits).forEach(line => log(line));
+  limitLines(state.limits, s.network).forEach(line => log(line));
   if (state.applyAfter) {
     log(`Запланировано${state.resume ? ' вместе со снятием паузы' : ''}, применить можно с ${when(state.applyAfter)}`);
-    const diff = limitDiff(state.limits, state.pending);
+    const diff = limitDiff(state.limits, state.pending, s.network);
     (diff.length ? diff : ['  Лимиты остаются прежними.']).forEach(line => log(line));
   }
   // Told and not refused: a pause must work also when something about the Safe is wrong.
@@ -240,9 +240,9 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
     description: operation.check };
   // Only said here and checked again before the sending: a provider that does not answer this must not stand in the way of a pause.
   try {
-    const need = await mostEth(rpc, [[OPERATION_GAS, execSize(call.data, threshold)]]), has = await read.eth(s.deployer);
-    log(`  Комиссию платит разовый ключ ${label(s.deployer)}: на нём ${formatEth(has)} ETH, нужно до ${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);
-  } catch { log(`  Комиссию платит разовый ключ ${label(s.deployer)}. Сколько на нём ETH, сейчас не узнать: провайдер не ответил.`); }
+    const need = await mostFee(s.network, rpc, [[OPERATION_GAS, execSize(call.data, threshold)]]), has = await read.eth(s.deployer);
+    log(`  Комиссию платит разовый ключ ${label(s.deployer)}: на нём ${formatEth(has)} ${s.network.coin}, нужно до ${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);
+  } catch { log(`  Комиссию платит разовый ключ ${label(s.deployer)}. Сколько на нём ${s.network.coin}, сейчас не узнать: провайдер не ответил.`); }
   const at = await safeCallHash(s.network, read, call), signatures = ownerSignatures(await (o.service ?? safeService(s.network))(at.hash), owners, threshold, at.hash);
   log('');
   if (!signatures) {
@@ -258,7 +258,7 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
   const signer = o.signer();
   if (signer.address !== s.deployer) throw new UsageError(`Файл ключа не от адреса deployer ${label(s.deployer)}. Ничего не отправлено.`);
   let after = state;
-  await sendSafeCall({ network: s.network, rpc, read, signer, call, nonce: at.nonce, signatures, log, done: async () => operation.done(after = await moduleState(read, module)) });
+  await sendSafeCall({ network: s.network, rpc, read, signer, call, nonce: at.nonce, signatures, log, done: async () => operation.done(after = await moduleState(read, module, s.network)) });
   log('Готово, оба провайдера это показывают.');
   operation.next(after).forEach(line => log(line));
   return 'done';

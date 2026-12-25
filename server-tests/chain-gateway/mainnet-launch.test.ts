@@ -5,19 +5,19 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EvmNode } from '../../scripts/crypto-gateway/evm-node';
 import {
-  complete, describe, ENABLE_GAS, launchArguments, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, PLANNED_GAS, REHEARSAL_USDC,
-  TEST_ACCOUNTS, turnkeyPolicy,
+  complete, describe, ENABLE_GAS, launchArguments, launchPlan, launchProviders, launchSettings, PLANNED_GAS, TEST_ACCOUNTS, turnkeyPolicy,
 } from '../../scripts/crypto-gateway/mainnet-launch';
+import { LAUNCH_NETWORKS, REHEARSAL, REHEARSAL_USDC } from '../../scripts/crypto-gateway/launch-networks';
 import { batchChecksum, safeService, safeServiceUrls } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, pad, safeExecCall, safeExecWith, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
 import { RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress, depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
-import { BASE_USDC, paymentGatewayConfig } from '../../server/chain-gateway/config';
-import { safePayCall, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
+import { BASE_USDC, MAINNET_TOKENS, paymentGatewayConfig } from '../../server/chain-gateway/config';
+import { MODULE_SELECTORS, readRawSafeLimits, safePayCall, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
-import { DESTINATION, send, USD } from './safe-fixture';
-import { EXAMPLE, filled, fixture, keyOf, newKeys, signHash, type File, type Keys } from './launch-fixture';
+import { DESTINATION, send, USD, USDT_STATE, type UsdtNetwork } from './safe-fixture';
+import { EXAMPLE, filled, fixture, keyOf, NETWORK_EXAMPLES, newKeys, signHash, type File, type Keys } from './launch-fixture';
 import { DEPLOYER } from './evm-node';
 
 const refused = (edit: (file: File) => void, error: RegExp, keys = newKeys()) =>
@@ -89,7 +89,8 @@ test('a settings file that would cost money is refused before the chain is asked
   // The four places the script fills, and the network.
   refused(f => { f.gateway.networks[0].factory = '0x' + 'f'.repeat(40); f.gateway.networks[0].payout.safe = {}; }, /убери factory, payout\.safe/, keys);
   refused(f => { f.gateway.networks[0].sweep.treasury = '0x' + 'f'.repeat(40); f.gateway.networks[0].payout.treasury = '0x' + 'f'.repeat(40); }, /убери sweep\.treasury, payout\.treasury/, keys);
-  refused(f => { f.gateway.networks[0].chainId = 1; }, /сеть должна быть base с номером 8453/, keys);
+  refused(f => { f.gateway.networks[0].chainId = 1; }, /у сети base номер 8453, а в файле 1\.$/, keys);
+  refused(f => { f.gateway.networks[0].id = 'tron'; }, /сеть должна быть одной из base, ethereum, optimism, bnb, polygon, arbitrum, avalanche\.$/, keys);
   refused(f => { f.gateway.networks.push(f.gateway.networks[0]); }, /ровно одна сеть/, keys);
   refused(f => { delete (f.gateway as Record<string, unknown>).gasPayer; }, /gasPayer is required when a network has sweep settings/, keys);
   refused(f => { delete (f.gateway.networks[0] as Record<string, unknown>).sweep; }, /нужны разделы sweep и payout/, keys);
@@ -298,7 +299,7 @@ test('two owners sign on the site: their signatures go in the order the Safe wan
 test('the services of Safe: the queue, then the Transaction Service; only signatures are taken from them, and none answering stops the run', async () => {
   const hash = '0x' + 'ab'.repeat(32), urls = safeServiceUrls(LAUNCH_NETWORKS.base, hash);
   assert.deepEqual(urls, [`https://api.safe.global/queue/api/v1/multisig-transactions/${hash}`, `https://api.safe.global/tx-service/base/api/v1/multisig-transactions/${hash}/`]);
-  assert.match(safeServiceUrls(LAUNCH_NETWORKS.rehearsal, hash)[1], /\/tx-service\/basesep\//);
+  assert.match(safeServiceUrls(REHEARSAL, hash)[1], /\/tx-service\/basesep\//);
   const asked: string[] = [];
   const answers = (list: (Response | Error)[]) => {
     asked.length = 0;
@@ -503,7 +504,7 @@ test('what stands on chain is compared after the deployment too: the Safe build,
 test('the rehearsal takes the same file to the test network and never to Base; the test tools never send to Base', async t => {
   const f = await fixture(t, { rehearsal: true });
   const s = f.settings();
-  assert.deepEqual([s.network, f.plan.usdc], [LAUNCH_NETWORKS.rehearsal, REHEARSAL_USDC]);
+  assert.deepEqual([s.network, s.network.token.contract], [REHEARSAL, REHEARSAL_USDC]);
   assert.equal(await f.run(), 'deploy');
   assert.match(f.said(), /Сеть Base Sepolia \(репетиция, тестовые деньги\), номер 84532/);
   assert.equal(await f.run(f.plan.code), 'enable');
@@ -519,6 +520,40 @@ test('the rehearsal takes the same file to the test network and never to Base; t
   await assert.rejects(sendAndWait(real.rpc, 8453, real.keys.deployer, { to: DESTINATION, value: 1n }, 'x'), /Неверный номер тестовой сети/);
   assert.equal(real.node.sent.length, 0);
   assert.equal(JSON.stringify(complete(s.gateway, f.plan.at, s.delay)).includes('misttrack'), false);
+});
+
+for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: the same launch with its own USDT, fee coin and limits, and settings the payment service starts with`, async t => {
+  const f = await fixture(t, { usdt: id }), { at } = f.plan, n = LAUNCH_NETWORKS[id], raw = 10n ** BigInt(n.token.decimals), rpc = 'CHAIN_GATEWAY_RPC_' + id.toUpperCase();
+  assert.equal(n.chainId, USDT_STATE[id].chainId);
+  assert.equal(await f.run(), 'deploy');
+  for (const line of [`Сеть ${n.title}, номер ${n.chainId}, монета USDT ${checksumAddress(n.token.contract)}`, 'Один вывод: от 1 USDT до 2 000 USDT', `\n${n.coin} на комиссии\n`]) assert.ok(f.said().includes(line), line + '\n' + f.said());
+  assert.doesNotMatch(f.said(), /USDC/);
+  assert.equal(await f.run(f.plan.code), 'enable');
+  // The module holds the limits in the units of its coin: 18 digits on BNB Chain.
+  const limits = readRawSafeLimits((await f.node.simulate(DEPLOYER, at.module, MODULE_SELECTORS.limits)).value);
+  assert.deepEqual([limits.minimum, limits.maximum, limits.playerDay, limits.casinoDay, limits.reserve], [raw, 2000n * raw, 2000n * raw, 2000n * raw, 100n * raw]);
+  const batch = JSON.parse(readFileSync(join(f.directory, id + '-enable-module.json'), 'utf8')) as { chainId: string };
+  assert.equal(batch.chainId, String(n.chainId));
+  f.service.signatures = [signHash(f.keys.phone, f.service.asked[0])];
+  assert.equal(await f.run(f.plan.code), 'done', f.said());
+  assert.ok(f.said().includes(turnkeyPolicy(n.chainId, at.module, f.keys.payer.address)));
+  const text = readFileSync(join(f.directory, id + '-networks.json'), 'utf8');
+  const [chain] = paymentGatewayConfig({ NODE_ENV: 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'f', [rpc + '_PRIMARY']: 'https://one.invalid', [rpc + '_SECONDARY']: 'https://two.invalid' }, () => text).networks;
+  assert.deepEqual([chain.id, chain.payoutError, chain.payout?.safe, chain.payout?.symbol, chain.tokens[0].contract, chain.creditAt],
+    [id, undefined, { module: at.module, delay: 86_400 }, n.coin, n.token.contract, ['optimism', 'arbitrum'].includes(id) ? 'safe' : 'finalized']);
+  // Only the launch on Base has a rehearsal.
+  assert.throws(() => launchSettings(filled(f.keys, undefined, false, id), true), /Репетиция есть только для файла сети base/);
+});
+
+test('the networks of the launch: the coin of each, two public providers, and a poor one-time key told in the coin of the network', async t => {
+  assert.deepEqual(Object.keys(LAUNCH_NETWORKS), Object.keys(MAINNET_TOKENS));
+  assert.deepEqual(Object.keys(NETWORK_EXAMPLES).sort(), Object.keys(MAINNET_TOKENS).filter(id => id !== 'base').sort());
+  for (const n of Object.values(LAUNCH_NETWORKS)) assert.doesNotThrow(() => launchProviders(n, {}), n.id);
+  const f = await fixture(t, { usdt: 'bnb', deployerEth: 1000n });
+  assert.equal(await f.run(), 'deploy');
+  assert.match(f.said(), /Разовый ключ развёртывания: 0,\d+, на оставшиеся контракты и включение модуля нужно до 0,\d+\. НЕ ХВАТАЕТ, пополни его/);
+  await assert.rejects(f.run(f.plan.code), /BNB, для «Safe» нужно до 0,\d+ BNB\. Пополни его/);
+  assert.equal(f.node.sent.length, 0);
 });
 
 test('the command: its arguments, two different https providers, and no settings file inside a checkout', () => {

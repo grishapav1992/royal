@@ -1,31 +1,32 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checksumAddress, forwarderImplementation, normalizeAddress } from '../../server/chain-gateway/address';
+import { checksumAddress, forwarderImplementation } from '../../server/chain-gateway/address';
 import { paymentGatewayConfig, ZERO_ADDRESS, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import { keccak256 } from '../../server/chain-gateway/keccak';
-import { boolAnswer, MODULE_SELECTORS, moduleMatches, readRawSafeLimits, safeCheckCause, SAFE_SELECTORS, type SafeLimits } from '../../server/chain-gateway/safe';
+import { boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, SAFE_SELECTORS, tokenUnits, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
-import { isReleaseSafe, l1DataFee, pairReader, settled, type PairReader } from './pair-reader';
-import { selector } from './safe-abi';
+import { LAUNCH_NETWORKS, REHEARSAL, type LaunchNetwork } from './launch-networks';
+import { isReleaseSafe, pairReader, settled, type PairReader } from './pair-reader';
+import { selector, type Limits } from './safe-abi';
 import {
   create2Address, createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, SAFE_VERSION, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE,
 } from './safe-contracts';
 import {
-  AGAIN, checkChainId, execSize, mostEth, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeNetwork, type SafeService,
+  AGAIN, checkChainId, dataFee, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeService,
 } from './safe-transaction';
 import {
-  CHAINS, formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, TEST_SEND, typedAddress, UsageError, writePrivateJson,
-  type ProviderPair,
+  CHAINS, formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, typedAddress, UsageError, writePrivateJson, type ProviderPair,
 } from './testnet';
 
-// The contracts of the payment gateway on Base itself (chain id 8453). Run by the owner on their own computer, never by the server:
+// The contracts of the payment gateway on a production network (launch-networks.ts: USDC on Base, USDT on six more). One settings file is one
+// network. Run by the owner on their own computer, never by the server:
 //   node --import tsx scripts/crypto-gateway/mainnet-launch.ts <settings.json>                            looks and sends nothing
 //   node --import tsx scripts/crypto-gateway/mainnet-launch.ts <settings.json> --send <code> --key <file>  deploys what is missing
-//   ... --rehearsal   the same file on the Base Sepolia test network, with test USDC and without MistTrack
+//   ... --rehearsal   the file of Base on the Base Sepolia test network, with test USDC and without MistTrack
 // The settings file (docs/crypto-gateway-launch.example.json) holds the owner's numbers; this script has none of its own. It deploys three
 // contracts: the Safe 1.5.0 owned by the owner's phone, the payout module v3 with the limits of the file, and the deposit factory that
 // sends every deposit to that Safe. All three go through a CREATE2 factory, so each address follows from the file alone: a run cut off at any
@@ -35,31 +36,20 @@ import {
 // sends it with the one-time key. A phone wallet that sent it itself might connect a smart account (EIP-7702) to the owner, as MetaMask did
 // in the rehearsal of 21.12.2026. The signature also proves that the phone holds the key of the Safe before any money arrives.
 // When the final block of both providers shows everything, the settings of the payment service are written, for a payout switch still closed
-// (CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED). Providers: CHAIN_GATEWAY_RPC_BASE_PRIMARY and _SECONDARY, or the two public ones.
+// (CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED). Providers: CHAIN_GATEWAY_RPC_<NETWORK>_PRIMARY and _SECONDARY, or two public ones.
 // Prints addresses, amounts and transaction hashes only, never a key or a provider address.
 
-const GWEI = 10n ** 9n;
 const label = (address: string) => checksumAddress(address);
-export const money = (units: bigint) => {
+/** Ledger units (6 digits) of the coin of a network. */
+export const money = (units: bigint, { token }: LaunchNetwork) => {
   const [whole, fraction] = formatCoins(units, 6).split(',');
-  return whole.replace(/\B(?=(\d{3})+$)/g, ' ') + (fraction ? ',' + fraction : '') + ' USDC';
+  return whole.replace(/\B(?=(\d{3})+$)/g, ' ') + (fraction ? ',' + fraction : '') + ' ' + token.symbol;
 };
 export const percent = (bps: number) => formatCoins(BigInt(bps), 2) + '%';
 
-export interface LaunchNetwork extends SafeNetwork { id: string; providers: readonly [string, string] }
-const BASE: LaunchNetwork = {
-  id: 'base', title: 'Base', chainId: 8453, prefix: 'base', safeService: 'base', providers: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'],
-  // The highest price in the 42 days to 18.12.2026 was 0.30 gwei (docs/crypto-gateway-mainnet-limits.md); the module needs about 2.5 million gas.
-  send: { chainId: 8453, maxFeePerGas: GWEI, maxTxGasCost: 4_000_000n * GWEI },
-};
-const REHEARSAL: LaunchNetwork = { id: 'base-sepolia', title: 'Base Sepolia (репетиция, тестовые деньги)', chainId: 84532, prefix: 'rehearsal', safeService: 'basesep',
-  providers: [CHAINS['base-sepolia'].primary, CHAINS['base-sepolia'].secondary], send: TEST_SEND };
-export const LAUNCH_NETWORKS = { base: BASE, rehearsal: REHEARSAL };
-/** The test USDC of Base Sepolia the rehearsal uses (docs/crypto-gateway-base-sepolia.md). */
-export const REHEARSAL_USDC = '0xafce4940d18017ad222a699ce38b363d865bf90b';
 /**
  * Accounts of the test networks (docs/crypto-gateway-base-sepolia.md): the operator, the casino wallet, the gas payer, the test Safe owner, the
- * Turnkey test key and the reserve test key. Their keys lie in files of the test tools or were shown while testing: never on Base.
+ * Turnkey test key and the reserve test key. Their keys lie in files of the test tools or were shown while testing: never on a production network.
  */
 export const TEST_ACCOUNTS: readonly string[] = ['0xcbb340317715e9e8579b27b353129af9c1b8910d', '0x2caedb7265a60ab81633381680b015f71854505b',
   '0x57d12415e39fc16dd5256780317c4054dbd317ca', '0x07d330bffdd7b26cbf15975387d600526d058e46', '0x5418f05cbd096870270d9bb4781fecd9fafccd3a',
@@ -80,6 +70,7 @@ const ZERO_SALT = word(0n);
 
 type Row = Record<string, unknown>;
 export interface LaunchSettings {
+  /** limits: in ledger units (6 digits), like every amount of the cashier; the module itself is given them in the units of the coin (rawLimits). */
   network: LaunchNetwork; deployer: string; owners: string[]; threshold: number; limits: SafeLimits; delay: number;
   /** The settings of the payment service without the addresses this script deploys; `complete` puts them in. */
   gateway: Row; gasPayer: string; payer: string; payerIs: 'turnkey' | 'server'; reserve: string | null;
@@ -146,22 +137,21 @@ export function launchSettings(text: string, rehearsal = false): LaunchSettings 
   try { raw = JSON.parse(text); } catch { throw new UsageError('Файл настроек не читается как JSON: проверь запятые и кавычки.'); }
   const empty = placeholders(raw, '');
   if (empty.length) throw new UsageError('Файл настроек: ещё не заполнено ' + empty.join(', ') + '.');
-  const file = row(raw, 'целиком', ['deployer', 'safe', 'module', 'gateway']), network = rehearsal ? REHEARSAL : BASE;
+  const file = row(raw, 'целиком', ['deployer', 'safe', 'module', 'gateway']), { gateway, network } = gatewayDraft(file.gateway, rehearsal), usd = (units: bigint) => money(units, network);
   const safe = row(file.safe, 'safe', ['owners', 'threshold']), m = row(file.module, 'module', MODULE_KEYS);
   const deployer = address(file.deployer, 'deployer');
   if (!Array.isArray(safe.owners) || !safe.owners.length || safe.owners.length > 10) throw new UsageError('Файл настроек, safe.owners: нужен список от 1 до 10 адресов.');
   const owners = safe.owners.map((owner, i) => address(owner, `safe.owners[${i}]`, true));
   const threshold = whole(safe.threshold, 'safe.threshold', 1, owners.length);
 
-  const usdc = (key: string) => amount(m[key], 'module.' + key, 6), share = (key: string) => Number(amount(m[key], 'module.' + key, 2));
-  const limits: SafeLimits = { minimum: usdc('minimum'), maximum: usdc('maximum'), playerDay: usdc('playerDay'), casinoDay: usdc('casinoDay'),
-    reserve: usdc('reserve'), withdrawals: whole(m.withdrawals, 'module.withdrawals', 1, 100), singleBps: share('singlePercent'),
+  const coins = (key: string) => amount(m[key], 'module.' + key, 6), share = (key: string) => Number(amount(m[key], 'module.' + key, 2));
+  const limits: SafeLimits = { minimum: coins('minimum'), maximum: coins('maximum'), playerDay: coins('playerDay'), casinoDay: coins('casinoDay'),
+    reserve: coins('reserve'), withdrawals: whole(m.withdrawals, 'module.withdrawals', 1, 100), singleBps: share('singlePercent'),
     playerBps: share('playerPercent'), casinoBps: share('casinoPercent') };
   const delay = whole(m.delayHours, 'module.delayHours', 1, 720) * 3600;
   const fault = limitsFault(limits);
   if (fault) throw new UsageError('Файл настроек, module: ' + fault + '.');
 
-  const gateway = gatewayDraft(file.gateway, network);
   // The addresses this script deploys are not known yet; any three stand in while the payment service's own reader checks the rest.
   const config = gatewayConfig(complete(gateway, { safe: '0x' + 'a1'.repeat(20), module: '0x' + 'a2'.repeat(20), factory: '0x' + 'a3'.repeat(20) }, delay), network);
   const [chain] = config.networks, payout = chain.payout!;
@@ -172,10 +162,10 @@ export function launchSettings(text: string, rehearsal = false): LaunchSettings 
 
   // The cashier must not promise what the module refuses, and the module must not let out more than the cashier's own daily limit.
   const agree = (fits: boolean, text: string) => { if (!fits) throw new UsageError('Файл настроек, касса и модуль расходятся: ' + text + '.'); };
-  agree(payout.minUnits >= limits.minimum, `касса выводит от ${money(payout.minUnits)}, модуль от ${money(limits.minimum)}`);
-  agree(payout.maxUnits <= limits.maximum, `касса выводит до ${money(payout.maxUnits)}, модуль до ${money(limits.maximum)}`);
-  agree(payout.playerDailyUnits <= limits.playerDay, `игроку за сутки в кассе ${money(payout.playerDailyUnits)}, в модуле ${money(limits.playerDay)}`);
-  agree(payout.casinoDailyUnits === limits.casinoDay, `всем игрокам за сутки в кассе ${money(payout.casinoDailyUnits)}, в модуле ${money(limits.casinoDay)}`);
+  agree(payout.minUnits >= limits.minimum, `касса выводит от ${usd(payout.minUnits)}, модуль от ${usd(limits.minimum)}`);
+  agree(payout.maxUnits <= limits.maximum, `касса выводит до ${usd(payout.maxUnits)}, модуль до ${usd(limits.maximum)}`);
+  agree(payout.playerDailyUnits <= limits.playerDay, `игроку за сутки в кассе ${usd(payout.playerDailyUnits)}, в модуле ${usd(limits.playerDay)}`);
+  agree(payout.casinoDailyUnits === limits.casinoDay, `всем игрокам за сутки в кассе ${usd(payout.casinoDailyUnits)}, в модуле ${usd(limits.casinoDay)}`);
   agree(config.playerDailyWithdrawals! <= limits.withdrawals, `выводов игрока за сутки в кассе ${config.playerDailyWithdrawals}, в модуле ${limits.withdrawals}`);
 
   const roles: [string, string][] = [...owners.map((o, i): [string, string] => [o, `владелец Safe ${i + 1}`]), [deployer, 'deployer'], [gasPayer, 'gasPayer'],
@@ -188,22 +178,28 @@ export function launchSettings(text: string, rehearsal = false): LaunchSettings 
   return { network, deployer, owners, threshold, limits, delay, gateway, gasPayer, payer, payerIs: config.payoutSigner, reserve: other ?? null };
 }
 
-/** The payment service's settings of the file; the four places this script fills must be absent. In a rehearsal the network becomes the test one. */
-function gatewayDraft(raw: unknown, network: LaunchNetwork): Row {
+/**
+ * The payment service's settings of the file and the network they are for; the four places this script fills must be absent. In a rehearsal the
+ * network becomes the test one: only the launch on Base has a test network where the coin, the fees and the service of Safe are the same.
+ */
+function gatewayDraft(raw: unknown, rehearsal: boolean): { gateway: Row; network: LaunchNetwork } {
   const gateway = structuredClone(raw) as Row, networks = gateway?.networks;
   if (!gateway || typeof gateway !== 'object' || !Array.isArray(networks) || networks.length !== 1) throw new UsageError('Файл настроек, gateway.networks: нужна ровно одна сеть.');
   const chain = networks[0] as Row, sweep = chain?.sweep as Row | undefined, payout = chain?.payout as Row | undefined;
   if (!sweep || !payout || typeof sweep !== 'object' || typeof payout !== 'object') throw new UsageError('Файл настроек, gateway.networks[0]: нужны разделы sweep и payout.');
-  if (chain.id !== BASE.id || chain.chainId !== BASE.chainId) throw new UsageError('Файл настроек, gateway.networks[0]: сеть должна быть base с номером 8453.');
+  const id = typeof chain.id === 'string' ? chain.id : '', main = Object.hasOwn(LAUNCH_NETWORKS, id) ? LAUNCH_NETWORKS[id] : undefined;
+  if (!main) throw new UsageError(`Файл настроек, gateway.networks[0].id: сеть должна быть одной из ${Object.keys(LAUNCH_NETWORKS).join(', ')}.`);
+  if (chain.chainId !== main.chainId) throw new UsageError(`Файл настроек, gateway.networks[0]: у сети ${id} номер ${main.chainId}, а в файле ${JSON.stringify(chain.chainId)}.`);
+  if (rehearsal && id !== 'base') throw new UsageError(`Репетиция есть только для файла сети base: у ${main.title} нет тестовой сети с сайтом Safe и такой же монетой.`);
   const filled = [['factory', chain.factory], ['sweep.treasury', sweep.treasury], ['payout.treasury', payout.treasury], ['payout.safe', payout.safe]]
     .filter(([, value]) => value !== undefined).map(([key]) => key);
   if (filled.length) throw new UsageError(`Файл настроек, gateway.networks[0]: убери ${filled.join(', ')}. Эти адреса впишет скрипт.`);
-  if (network === REHEARSAL) {
+  if (rehearsal) {
     Object.assign(chain, { id: REHEARSAL.id, name: 'Base Sepolia (репетиция)', chainId: REHEARSAL.chainId, maxBlockRange: CHAINS['base-sepolia'].maxBlockRange,
-      tokens: [{ symbol: 'USDC', contract: REHEARSAL_USDC, decimals: 6, blacklist: 'circle' }], depositRisk: { ...chain.depositRisk as Row, mode: 'testnet-skip' } });
+      tokens: [{ ...REHEARSAL.token, blacklist: 'circle' }], depositRisk: { ...chain.depositRisk as Row, mode: 'testnet-skip' } });
     payout.risk = 'testnet-skip';
   }
-  return gateway;
+  return { gateway, network: rehearsal ? REHEARSAL : main };
 }
 export interface LaunchAddresses { safe: string; module: string; factory: string }
 /** The settings of the payment service with the deployed addresses in their four places. */
@@ -219,7 +215,7 @@ function gatewayConfig(file: Row, network: LaunchNetwork): ChainGatewayConfig & 
   const key = 'CHAIN_GATEWAY_RPC_' + network.id.toUpperCase().replace(/-/g, '_');
   let config: ChainGatewayConfig;
   try {
-    config = paymentGatewayConfig({ NODE_ENV: network === BASE ? 'production' : 'test', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'gateway',
+    config = paymentGatewayConfig({ NODE_ENV: network.test ? 'test' : 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'gateway',
       [key + '_PRIMARY']: 'https://primary.invalid', [key + '_SECONDARY']: 'https://secondary.invalid' }, () => JSON.stringify(file));
     const error = config.networks[0].payoutError;
     if (error) throw new Error(error);
@@ -234,13 +230,17 @@ export const release = safeRelease();
 const artifacts = JSON.parse(readFileSync(new URL('../../contracts/crypto-gateway/artifacts.json', import.meta.url), 'utf8')) as {
   contracts: Record<'RoyalSafePayoutModule' | 'RoyalDepositFactory', { bytecode: string }> };
 
+/** The limits in the order the module takes them, its amounts in the units of the coin: the USDT of BNB Chain has 18 digits. */
+export const rawLimits = (l: SafeLimits, { token }: LaunchNetwork): Limits => {
+  const raw = (units: bigint) => tokenUnits(units, token.decimals);
+  return [raw(l.minimum), raw(l.maximum), raw(l.playerDay), raw(l.casinoDay), raw(l.reserve), BigInt(l.withdrawals), BigInt(l.singleBps), BigInt(l.playerBps), BigInt(l.casinoBps)];
+};
 export type StepName = keyof typeof PLANNED_GAS;
 interface Step { name: StepName; title: string; address: string; to: string; data: string }
 export function launchPlan(s: LaunchSettings) {
-  const usdc = normalizeAddress(String(((s.gateway.networks as Row[])[0].tokens as Row[])[0].contract)), l = s.limits;
-  const setup = safeSetupCall(s.owners, s.threshold, release.fallbackHandler.address), safe = safeProxyAddress(release, setup, SAFE_SALT_NONCE);
-  const moduleCode = artifacts.contracts.RoyalSafePayoutModule.bytecode + [word(safe), word(usdc), word(s.payer), word(BigInt(s.delay)), ...[l.minimum, l.maximum,
-    l.playerDay, l.casinoDay, l.reserve, BigInt(l.withdrawals), BigInt(l.singleBps), BigInt(l.playerBps), BigInt(l.casinoBps)].map(v => word(v))].join('');
+  const { token } = s.network, setup = safeSetupCall(s.owners, s.threshold, release.fallbackHandler.address), safe = safeProxyAddress(release, setup, SAFE_SALT_NONCE);
+  const moduleCode = artifacts.contracts.RoyalSafePayoutModule.bytecode + [word(safe), word(token.contract), word(s.payer), word(BigInt(s.delay)),
+    ...rawLimits(s.limits, s.network).map(v => word(v))].join('');
   const factoryCode = artifacts.contracts.RoyalDepositFactory.bytecode + word(safe) + word(s.gasPayer);
   const create2 = (code: string) => ({ address: create2Address(SINGLETON_FACTORY, ZERO_SALT, code), to: SINGLETON_FACTORY, data: '0x' + ZERO_SALT + code.slice(2) });
   const steps: Step[] = [
@@ -249,7 +249,7 @@ export function launchPlan(s: LaunchSettings) {
   const at: LaunchAddresses = { safe, module: steps[1].address, factory: steps[2].address };
   // What the owner saw in the look: the network, the three addresses (which carry every number of the contracts) and the cashier's settings.
   const code = Buffer.from(keccak256(new TextEncoder().encode(JSON.stringify([s.network.chainId, s.deployer, at, s.gateway])))).toString('hex').slice(0, 8);
-  return { usdc, steps, at, code, enable: selector('enableModule(address)') + word(at.module) };
+  return { steps, at, code, enable: selector('enableModule(address)') + word(at.module) };
 }
 export type LaunchPlan = ReturnType<typeof launchPlan>;
 
@@ -261,21 +261,24 @@ async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, 
   const code = await read.code(step.address);
   if (code === '0x') return 'missing';
   if (step.name === 'safe') return code === release.proxy.code && await isReleaseSafe(read, release, step.address) ? 'ready' : 'other';
-  if (step.name === 'module') return moduleMatches(code, plan.at.safe, plan.usdc, BigInt(s.delay), s.network === REHEARSAL) ? 'ready' : 'other';
+  if (step.name === 'module') return moduleMatches(code, plan.at.safe, s.network.token.contract, BigInt(s.delay), s.network.test) ? 'ready' : 'other';
   return factoryBuild(code, step.address, plan.at.safe) === 'current'
     && forwarderMatches(await read.code(forwarderImplementation(step.address)), step.address, plan.at.safe)
     && sweeperAnswer(await read.view(step.address, SWEEPER_SELECTOR)) === s.gasPayer ? 'ready' : 'other';
 }
 
-/** The chain itself, before anything else is asked of it: its number, the Safe contracts, USDC, and accounts that are plain keys. */
-async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
+/** The chain itself, before anything else is asked of it: its number, the Safe contracts, the coin, and accounts that are plain keys. */
+async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings) {
+  const { token } = s.network;
   await checkChainId(rpc, s.network);
   for (const [name, at, code] of [...[release.singleton, release.proxyFactory, release.fallbackHandler].map(c => [c.name, c.address, c.code] as const),
     ['Safe singleton factory', SINGLETON_FACTORY, SINGLETON_FACTORY_CODE] as const]) {
     if (await read.code(at) !== code) throw new Error(`По адресу ${label(at)} в сети ${s.network.title} нет ${name} выпуска Safe ${SAFE_VERSION}. Ничего не сделано.`);
   }
-  // The test coin of the rehearsal has no decimals(); on Base the address itself is fixed by the payment service (BASE_USDC).
-  if (await read.code(plan.usdc) === '0x' || (s.network === BASE && await read.view(plan.usdc, selector('decimals()')) !== '0x' + word(6n))) throw new Error(`По адресу ${label(plan.usdc)} нет USDC. Ничего не сделано.`);
+  // The test coin of the rehearsal has no decimals(); on a production network the address itself is fixed by the payment service (MAINNET_TOKENS).
+  if (await read.code(token.contract) === '0x' || (!s.network.test && await read.view(token.contract, selector('decimals()')) !== '0x' + word(BigInt(token.decimals)))) {
+    throw new Error(`По адресу ${label(token.contract)} нет ${token.symbol}. Ничего не сделано.`);
+  }
   await checkOwners(read, s);
   for (const [a, name] of [[s.deployer, 'deployer'], [s.payer, 'ключ выводов'], [s.gasPayer, 'gasPayer'], ...(s.reserve ? [[s.reserve, 'запасной ключ выводов']] : [])]) {
     if (await read.code(a) !== '0x') throw new Error(`По адресу ${label(a)} (${name}) контракт, а нужен обычный кошелёк. Ничего не сделано.`);
@@ -316,7 +319,7 @@ export const sameLimits = (a: SafeLimits, b: SafeLimits) => Object.entries(a).ev
 /** The limits the module enforces now: the phone may have changed them since it was deployed. */
 async function checkModule(read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
   let now: SafeLimits | null = null;
-  try { now = readRawSafeLimits(await read.view(plan.at.module, MODULE_SELECTORS.limits)); } catch (error) { if (!(error instanceof Error && error.message === 'Invalid Safe limits')) throw error; }
+  try { now = readSafeLimits(await read.view(plan.at.module, MODULE_SELECTORS.limits), s.network.token.decimals); } catch (error) { if (!(error instanceof Error && error.message === 'Invalid Safe limits')) throw error; }
   if (!now || !sameLimits(now, s.limits)) throw new Error(`Лимиты модуля ${label(plan.at.module)} в сети уже не те, что в файле настроек: их меняли после развёртывания. Настройки не записаны.`);
   if (await read.view(plan.at.module, selector('applyAfter()')) !== '0x' + word(0n)) throw new Error(`В модуле ${label(plan.at.module)} ждут своего часа другие лимиты, подписанные телефоном. Отмени их или дождись их и поправь файл. Настройки не записаны.`);
   if (boolAnswer(await read.view(plan.at.module, MODULE_SELECTORS.paused)) !== false) throw new Error(`Модуль ${label(plan.at.module)} стоит на паузе. Настройки не записаны.`);
@@ -335,7 +338,7 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   if (o.send && o.send.code !== plan.code) {
     throw new UsageError(`Код ${o.send.code} не от этого файла настроек. Запусти без --send, прочитай числа и возьми код оттуда. Ничего не отправлено.`);
   }
-  await checkChain(rpc, read, s, plan);
+  await checkChain(rpc, read, s);
   const states = new Map<StepName, 'missing' | 'ready'>();
   for (const step of plan.steps) {
     const state = await stepState(read, s, plan, step);
@@ -349,7 +352,7 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   log('Контракты');
   for (const step of plan.steps) log(`  ${step.title}: ${label(step.address)}, ${states.get(step.name) === 'ready' ? 'развёрнут' : 'ещё нет'}`);
   const enableLeft = missing.length > 0 || boolAnswer(await read.view(plan.at.safe, SAFE_SELECTORS.isModuleEnabled + word(plan.at.module))) !== true;
-  await describeEth(s, plan, rpc, read, missing, enableLeft, log);
+  await describeFees(s, plan, rpc, read, missing, enableLeft, log);
 
   if (missing.length && !o.send) {
     log('');
@@ -377,8 +380,8 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   await checkOwners(final, s);
   if (!await checkSafeRights(final, s, plan)) return waiting(log);
   await checkModule(final, s, plan);
-  const cause = await safeCheckCause({ code: final.code, call: (to, data) => final.view(to, data) }, { module: plan.at.module, safe: plan.at.safe, token: { contract: plan.usdc, decimals: 6 },
-    delay: s.delay, sender: s.payer, casinoDay: s.limits.casinoDay, test: s.network === REHEARSAL }, true);
+  const cause = await safeCheckCause({ code: final.code, call: (to, data) => final.view(to, data) }, { module: plan.at.module, safe: plan.at.safe, token: s.network.token,
+    delay: s.delay, sender: s.payer, casinoDay: s.limits.casinoDay, test: s.network.test }, true);
   if (cause) throw new Error(`Проверка платёжного сервиса не прошла: ${CHAIN_PAYOUT_SAFE_TEXT[cause]}. Настройки не записаны.`);
   writeSettings(s, plan, o.directory, log);
   return 'done';
@@ -389,31 +392,31 @@ function waiting(log: (line: string) => void): LaunchStage {
 }
 
 /** The limits of the module in plain words. */
-export const limitLines = (l: SafeLimits) => [`  Один вывод: от ${money(l.minimum)} до ${money(l.maximum)}, не больше ${percent(l.singleBps)} денег Safe`,
-  `  Один игрок за 24 часа: до ${money(l.playerDay)}, не больше ${percent(l.playerBps)}, выводов: ${l.withdrawals}`,
-  `  Все игроки за 24 часа: до ${money(l.casinoDay)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в Safe: ${money(l.reserve)}`];
+export const limitLines = (l: SafeLimits, n: LaunchNetwork) => [`  Один вывод: от ${money(l.minimum, n)} до ${money(l.maximum, n)}, не больше ${percent(l.singleBps)} денег Safe`,
+  `  Один игрок за 24 часа: до ${money(l.playerDay, n)}, не больше ${percent(l.playerBps)}, выводов: ${l.withdrawals}`,
+  `  Все игроки за 24 часа: до ${money(l.casinoDay, n)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в Safe: ${money(l.reserve, n)}`];
 /** The numbers of the file in plain words, for the owner to read before anything is sent. */
 export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
-  const l = s.limits, config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network), payout = config.networks[0].payout!;
+  const n = s.network, config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network), payout = config.networks[0].payout!;
   const hours = s.delay / 3600;
-  return [`Сеть ${s.network.title}, номер ${s.network.chainId}`, '', 'Кто за что отвечает',
+  return [`Сеть ${n.title}, номер ${n.chainId}, монета ${n.token.symbol} ${label(n.token.contract)}`, '', 'Кто за что отвечает',
     ...s.owners.map((owner, i) => `  Владелец Safe${s.owners.length > 1 ? ' ' + (i + 1) : ''} (телефон): ${label(owner)}`), `  Подписей для Safe: ${s.threshold} из ${s.owners.length}`,
     `  Ключ выводов (${s.payerIs === 'turnkey' ? 'Turnkey' : 'свой сервер подписи'}): ${label(s.payer)}`,
     `  Запасной ключ выводов: ${s.reserve ? label(s.reserve) : 'не указан'}`, `  Оплата сбора: ${label(s.gasPayer)}`,
-    `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть', ...limitLines(l),
+    `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть', ...limitLines(s.limits, n),
     `  Новые лимиты и снятие паузы действуют через ${hours} ч после подписи с телефона`,
-    `  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(l.casinoDay)}`, '', 'Касса, начальные числа',
-    `  Один вывод: от ${money(payout.minUnits)} до ${money(payout.maxUnits)}, игроку за 24 часа до ${money(payout.playerDailyUnits)}, выводов: ${config.playerDailyWithdrawals}`,
-    `  Все игроки за 24 часа: до ${money(payout.casinoDailyUnits)}`];
+    `  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(s.limits.casinoDay, n)}`, '', 'Касса, начальные числа',
+    `  Один вывод: от ${money(payout.minUnits, n)} до ${money(payout.maxUnits, n)}, игроку за 24 часа до ${money(payout.playerDailyUnits, n)}, выводов: ${config.playerDailyWithdrawals}`,
+    `  Все игроки за 24 часа: до ${money(payout.casinoDailyUnits, n)}`];
 }
 
-async function describeEth(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, read: PairReader, missing: Step[], enableLeft: boolean,
+async function describeFees(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, read: PairReader, missing: Step[], enableLeft: boolean,
   log: (line: string) => void) {
   const config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network).networks[0];
   log('');
-  log('ETH на комиссии');
+  log(`${s.network.coin} на комиссии`);
   if (enableLeft) {
-    const need = await mostEth(rpc, [...missing.map(step => [PLANNED_GAS[step.name], step.data.length / 2] as const), [ENABLE_GAS, execSize(plan.enable)]]);
+    const need = await mostFee(s.network, rpc, [...missing.map(step => [PLANNED_GAS[step.name], step.data.length / 2] as const), [ENABLE_GAS, execSize(plan.enable)]]);
     const has = await read.eth(s.deployer);
     log(`  Разовый ключ развёртывания: ${formatEth(has)}, на ${missing.length ? 'оставшиеся контракты и включение модуля' : 'включение модуля'} нужно до `
       + `${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);
@@ -438,10 +441,8 @@ async function deploy(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, re
   try {
     const receipt = await sendWithin(s.network.send, rpc, signer, { to: step.to, data: step.data }, step.title, {
       async beforeSign(gas, size) {
-        const data = await l1DataFee(rpc, size);
-        if (data === null) throw new Error('Комиссия за данные не читается. Ничего не подписано. ' + AGAIN);
-        const need = gas + data, has = await read.eth(signer.address);
-        if (has < need) throw new Error(`На разовом ключе ${label(signer.address)} ${formatEth(has)} ETH, для «${step.title}» нужно до ${formatEth(need)} ETH. Пополни его и запусти снова. Ничего не подписано.`);
+        const need = gas + await dataFee(s.network, rpc, size, 'Ничего не подписано. '), has = await read.eth(signer.address);
+        if (has < need) throw new Error(`На разовом ключе ${label(signer.address)} ${formatEth(has)} ${s.network.coin}, для «${step.title}» нужно до ${formatEth(need)} ${s.network.coin}. Пополни его и запусти снова. Ничего не подписано.`);
       },
       beforeSend(hash) { sent = hash; log(`${step.title}: отправляю ${hash}`); },
     });

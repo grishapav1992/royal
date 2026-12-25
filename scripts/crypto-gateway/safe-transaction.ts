@@ -13,8 +13,11 @@ import { currentPrice, formatEth, pause, READ_RETRY, RpcError, sendWithin, write
 // a smart account (EIP-7702) to the owner, as MetaMask did in the rehearsal of 21.12.2026. The one-time key that sends pays the gas and has no
 // right anywhere: the Safe takes the call for the signature of its owners alone.
 
-/** safeService: the name of the network in the address of the Safe Transaction Service (EIP-3770 short name). */
-export interface SafeNetwork { title: string; chainId: number; prefix: string; safeService: string; send: SendLimits }
+/**
+ * safeService: the name of the network in the address of the Safe Transaction Service. coin: what the fees are paid in. opStack: the network adds
+ * the L1 data fee of the OP Stack to every transaction.
+ */
+export interface SafeNetwork { title: string; chainId: number; prefix: string; safeService: string; coin: string; opStack: boolean; send: SendLimits }
 /**
  * One plain call of the Safe (value 0). title and purpose name it in the log («Включение модуля», «включения модуля»); file, name and
  * description are for the file of the Transaction Builder.
@@ -51,14 +54,19 @@ export async function safeRights(read: PairReader, safe: string) {
   return { owners, threshold: /^0x[0-9a-f]{64}$/.test(threshold) ? Number(BigInt(threshold)) : 0, guard, modules };
 }
 
-/** The most the transactions cost at the price of now: gas and unsigned size of each, with the L1 data fee. */
-export async function mostEth(rpc: ProviderPair, planned: (readonly [gas: bigint, size: number])[]) {
+/** What the network charges for the data of a transaction of `size` unsigned bytes on top of its gas; an answer that never came stops the run. */
+export async function dataFee(network: SafeNetwork, rpc: ProviderPair, size: number, before = '') {
+  if (!network.opStack) return 0n;
+  const fee = await l1DataFee(rpc, size);
+  if (fee === null) throw new Error('Комиссия за данные не читается. ' + before + AGAIN);
+  return fee;
+}
+/** The most the transactions cost at the price of now: gas and unsigned size of each, with the fee for their data. */
+export async function mostFee(network: SafeNetwork, rpc: ProviderPair, planned: (readonly [gas: bigint, size: number])[]) {
   const { maxFee } = await currentPrice(rpc.primary);
   let need = 0n;
   for (const [gas, size] of planned) {
-    const data = await l1DataFee(rpc, size + 150);
-    if (data === null) throw new Error('Комиссия за данные не читается. ' + AGAIN);
-    need += gas * maxFee + data;
+    need += gas * maxFee + await dataFee(network, rpc, size + 150);
   }
   return need;
 }
@@ -116,10 +124,8 @@ export async function sendSafeCall(o: { network: SafeNetwork; rpc: ProviderPair;
   try {
     const receipt = await sendWithin(o.network.send, o.rpc, signer, { to: call.safe, data }, title, {
       async beforeSign(gas, size) {
-        const fee = await l1DataFee(o.rpc, size);
-        if (fee === null) throw new Error('Комиссия за данные не читается. Ничего не подписано. ' + AGAIN);
-        const need = gas + fee, has = await read.eth(signer.address);
-        if (has < need) throw new Error(`На разовом ключе ${label(signer.address)} ${formatEth(has)} ETH, для ${call.purpose} нужно до ${formatEth(need)} ETH. Пополни его и запусти снова. Ничего не подписано.`);
+        const need = gas + await dataFee(o.network, o.rpc, size, 'Ничего не подписано. '), has = await read.eth(signer.address);
+        if (has < need) throw new Error(`На разовом ключе ${label(signer.address)} ${formatEth(has)} ${o.network.coin}, для ${call.purpose} нужно до ${formatEth(need)} ${o.network.coin}. Пополни его и запусти снова. Ничего не подписано.`);
       },
       beforeSend(hash) { sent = hash; log(`${title}: отправляю ${hash}`); },
     });

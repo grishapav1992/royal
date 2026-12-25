@@ -10,7 +10,8 @@ import { APPLY, CANCEL, pad, PAUSE, safeExecWith, scheduleCall, selector, type L
 import { GUARD_SLOTS, safeTransactionHash, SAFE_VIEWS } from '../../scripts/crypto-gateway/safe-contracts';
 import { RpcError, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
-import { MODULE_SELECTORS, safePayCall } from '../../server/chain-gateway/safe';
+import { BASE_USDC } from '../../server/chain-gateway/config';
+import { MODULE_SELECTORS, readRawSafeLimits, safePayCall } from '../../server/chain-gateway/safe';
 import { DESTINATION, send, USD, type TestKey } from './safe-fixture';
 import { filled, fixture, keyOf, signHash, START, type File } from './launch-fixture';
 import { A, DEPLOYER, toBytes } from './evm-node';
@@ -75,6 +76,35 @@ async function launched(t: TestContext, o: { rehearsal?: boolean; trial?: boolea
 }
 const limitsOf = (change: Partial<Record<'maximum' | 'playerDay' | 'casinoDay', bigint>> = {}): Limits =>
   [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 100n * USD, 1n, 2000n, 2000n, 2500n];
+
+test('bnb: new limits in a coin of 18 digits are asked, read back and applied as typed, and the fees are named in BNB', async t => {
+  const f = await fixture(t, { usdt: 'bnb' }), { keys, node, plan, service } = f, lines: string[] = [], raw = 10n ** 18n;
+  await f.run(plan.code);
+  service.signatures = [signHash(keys.phone, service.asked[0])];
+  assert.equal(await f.run(plan.code), 'done');
+  const does = async (name: OperationName, args: string[] = []) => {
+    service.signatures = [];
+    const op = (key?: TestKey) => operate(f.settings(), name, args, { rpc: f.rpc, directory: f.directory, log: line => { lines.push(line); },
+      service: async hash => { service.asked.push(hash); return service.signatures; }, ...(key ? { signer: () => key } : {}) });
+    lines.length = 0;
+    assert.equal(await op(), 'sign', lines.join('\n'));
+    service.signatures = [signHash(keys.phone, service.asked.at(-1)!)];
+    const asked = lines.join('\n');
+    assert.equal(await op(keys.deployer), 'done', lines.join('\n'));
+    return asked;
+  };
+  const held = async (data: string) => readRawSafeLimits((await node.simulate(DEPLOYER, plan.at.module, data)).value);
+  const asked = await does('limits', ['casinoDay=3000', 'maximum=12.5', 'reserve=0.000001']);
+  for (const line of ['все игроки за 24 часа: было 2 000 USDT, станет 3 000 USDT', 'наибольший вывод: было 2 000 USDT, станет 12,5 USDT', 'всегда остаётся в Safe: было 100 USDT, станет 0,000001 USDT', ' BNB, нужно до 0,']) {
+    assert.ok(asked.includes(line), line + '\n' + asked);
+  }
+  assert.doesNotMatch(asked, /USDC|ETH/);
+  const next = await held(selector('pending()'));
+  assert.deepEqual([next.casinoDay, next.maximum, next.reserve, (await held(MODULE_SELECTORS.limits)).casinoDay], [3000n * raw, 125n * raw / 10n, raw / 1_000_000n, 2000n * raw]);
+  await node.mine([], node.times.get(node.head)! + DAY);
+  await does('apply');
+  assert.deepEqual(await held(MODULE_SELECTORS.limits), next);
+});
 
 test('pause, resume and apply: the phone only signs, the one-time key sends, and the payouts stop and go on as said', async t => {
   const f = await launched(t), { module, safe } = f.plan.at, before = f.sent();
@@ -218,7 +248,7 @@ test('another payout key: the old one stops at once, the new one pays, and an ad
   const no = (address: string, error: RegExp) => assert.rejects(f.op('payer', [address]), error, address);
   await no(next.address.toLowerCase(), /с большими и маленькими буквами/);
   await no(at(next).slice(0, -1), /нужен целиком/);
-  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [plan.usdc, 'контракт USDC'],
+  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [BASE_USDC, 'контракт USDC'],
     [keys.deployer.address, 'разовый ключ'], [keys.gas.address, 'ключ оплаты сбора'], [keys.phone.address, 'владелец Safe'], [TEST_ACCOUNTS[4], 'ключ из тестовой сети']]) {
     await no(checksumAddress(address), new RegExp(`это ${role}: ключом выводов он быть не может`));
   }
