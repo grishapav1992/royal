@@ -690,3 +690,7 @@ npm run check:rtp
 - `safe-operation.ts … sweeper 0x…` меняет ключ сбора пополнений в сетях с Safe. В TRON такая команда уже была.
 - Запрос цены для аудиторов: [crypto-gateway-audit-brief.md](crypto-gateway-audit-brief.md).
 - До первого запуска нужны: выпуск платёжного сервиса и игры с этим кодом, контракты в основной сети, новые ключи, оплаченные узлы и MistTrack, согласие владельца.
+
+## Продолжение 25.12.2026: Solana и TON
+
+Порядок владельца: сначала добавить все сети, потом проверять. Прогон TRON в Nile подготовлен и отложен. Ветка `feature/usdt-solana` продолжает `feature/usdt-tron`. Готова основа Solana (`server/chain-gateway/solana.ts`, тест `solana.test.ts`), схема и открытые решения в [crypto-gateway-solana-ton.md](crypto-gateway-solana-ton.md).
