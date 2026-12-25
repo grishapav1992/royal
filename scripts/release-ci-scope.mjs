@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -96,16 +97,20 @@ export function sourceOwners(policy){
 // What a proof states, without the hashes of its inputs and the time of the run.
 const proofResult=text=>text==null?null:JSON.stringify(JSON.parse(text),(key,value)=>['sourceHashes','policySha256','startedAt','completedAt','durationMs'].includes(key)?undefined:value);
 // The pure decision. read(side,name) returns the text of a file before or after the change, or null.
-export function selectGames(paths,{before,after,tools,read}){
+// registered(name) returns the games whose recorded registrations are the whole change of a shared file, or null.
+export function selectGames(paths,{before,after,tools,read,registered=()=>null}){
  const all=policyGames(after),known=new Set(policyGames(before)),added=all.filter(game=>!known.has(game));
- const owners=sourceOwners(after),previous=sourceOwners(before),games=new Set(added),core=[];
+ const owners=sourceOwners(after),previous=sourceOwners(before),games=new Set(added),core=[];let registrations=0;
  for(const name of paths){
   if(general(name)||name===POLICY)continue;
   if(name===BASELINE){core.push(name);continue;}
   const listed=owners.get(name)??previous.get(name);
-  if(listed?.size>=CORE_GAMES||(!listed&&tools.has(name)))core.push(name);
-  // A new game registers itself in files that several games share. That registration checks the new game only.
-  else if(!added.length||listed?.size===1)for(const game of listed??[])games.add(game);
+  // A new game registers itself in files that several games share. The gate proves that such a recorded change runs
+  // for that game only, so it checks that game only. Any other change of the same files counts as usual.
+  const own=listed?.size>1||tools.has(name)?registered(name):null;
+  if(own){registrations++;for(const game of own)games.add(game);}
+  else if(listed?.size>=CORE_GAMES||(!listed&&tools.has(name)))core.push(name);
+  else for(const game of listed??[])games.add(game);
  }
  const text=policy=>new Map(policyEntries(policy).map(([game,kind,entry])=>[game+' '+kind,JSON.stringify({...entry,sources:undefined})]));
  const old=text(before);
@@ -115,11 +120,12 @@ export function selectGames(paths,{before,after,tools,read}){
   // A proof whose results are the same only refreshed its source hashes.
   if(entry.proof&&paths.includes(entry.proof)&&proofResult(read('before',entry.proof))!==proofResult(read('after',entry.proof)))games.add(game);
  }
- const everything=core.length>0&&!added.length;
+ const everything=core.length>0;
  const selected=everything?all:[...games].filter(game=>all.includes(game)).sort();
  const code=paths.filter(name=>/^(?:games|server|server-tests|src|scripts|public)\//.test(name)&&!general(name)).map(plain);
  const suites=Object.entries(GAME_SUITES).filter(([,suite])=>everything||suite.games.some(game=>selected.includes(game))||code.some(name=>suite.names.some(part=>name.includes(part)))).map(([name])=>name);
- if(everything||!added.length&&paths.some(gateTest))suites.unshift(GATE_SUITE);
+ // The admission test names every game and always runs, so a registration may extend it.
+ if(everything||paths.some(name=>gateTest(name)&&!(name==='server-tests/game-stakes-admission.test.mjs'&&(added.length||registrations))))suites.unshift(GATE_SUITE);
  return {everything,core,games:selected,suites};
 }
 
@@ -135,7 +141,15 @@ export async function gameSelection(root,base){
  const after=JSON.parse(await readFile(resolve(root,POLICY),'utf8')),every=reason=>({everything:true,core:[reason],games:policyGames(after),suites:[GATE_SUITE,...Object.keys(GAME_SUITES)]});
  const paths=changedPaths(root,base);
  if(!paths)return every('no readable base commit');
- try{return selectGames(paths,{before:JSON.parse(read('before',POLICY)),after,tools:await checkTools(root),read});}
+ try{
+  const {canonical,readRegistrations,registrationSteps}=await import('./game-math/game-registrations.mjs'),records=await readRegistrations(root);
+  const hash=(side,name)=>{const text=read(side,name);return text==null?null:createHash('sha256').update(canonical(text)).digest('hex');};
+  const registered=name=>{
+   const from=hash('before',name),to=hash('after',name),steps=from&&to?registrationSteps(records,name,to):[],end=steps.findIndex(step=>step.files[name].before===from);
+   return end<0?null:new Set(steps.slice(0,end+1).map(step=>step.game));
+  };
+  return selectGames(paths,{before:JSON.parse(read('before',POLICY)),after,tools:await checkTools(root),read,registered});
+ }
  catch(error){return every(String(error?.message??error));}
 }
 // The replay of accepted cents is required exactly when a game was selected for it.

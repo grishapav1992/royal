@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { rtpInputs, validateRtpProof } from '../scripts/game-math/rtp-gate.mjs';
+import { provenInputs, rtpInputs, validateRtpProof } from '../scripts/game-math/rtp-gate.mjs';
 
 const game = 'studio-cosmic-escape';
 const inputs = await rtpInputs(process.cwd(), game);
 const original = JSON.parse(await readFile(resolve(inputs.policy.proof), 'utf8'));
+Object.assign(inputs, await provenInputs(process.cwd(), game, inputs, original));
 const validate = proof => validateRtpProof(game, inputs, proof);
 
 test('Cosmic qualifies complete capped rounds for every mode and stake with deterministic bounds', () => {

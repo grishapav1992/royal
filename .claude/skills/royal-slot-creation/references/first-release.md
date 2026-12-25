@@ -12,7 +12,7 @@
 - id в `ROYAL_PLATFORM_GAMES`, убрать из `isUnpublishedArcadeGame` (`src/shared/arcadeCatalog.ts`);
 - карточка и порядок в `src/ui/RoyalPlatformCatalog.ts`, обложка в `src/ui/royal-platform.css`, `virtualStakes` в `src/ui/GameChat.ts`, строки в `src/i18n/en.ts`, `server-tests/royal-platform.test.ts`;
 - денежный маршрут Nile: 409 вместо 410 (`scripts/game-math/stakes-wallet.ts` и тест кошелька игры);
-- пересчёт всех устаревших доказательств (`stale-proofs.mjs`), результаты должны совпасть с прежними.
+- `npm run register:game -- --game <id>` и квалификация самого слота; `stale-proofs.mjs` показывает ноль устаревших. Другие игры не пересчитываются.
 
 Обложка отдельной картинкой 1024×640 из исходника 1536×1024 в `public/assets/<slug>/` и папке концепции. Сборка хоста идёт без `public`, новая картинка входит как `scope.media`.
 

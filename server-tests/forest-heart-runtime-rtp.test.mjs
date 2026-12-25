@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {rtpInputs,validateRtpProof,checkGameRtp} from '../scripts/game-math/rtp-gate.mjs';
+import {provenInputs,rtpInputs,validateRtpProof,checkGameRtp} from '../scripts/game-math/rtp-gate.mjs';
 import {forestWalletDigest} from '../scripts/game-math/forest-heart-evidence.mjs';
 import {GAME_MODULES} from '../src/modules/GameModuleCatalog.ts';
 const id='studio-forest-heart',inputs=await rtpInputs(process.cwd(),id);
-const proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));
+const proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));Object.assign(inputs,await provenInputs(process.cwd(),id,inputs,proof));
 test('server qualification recomputes exact full rounds and verifies every stake, strategy and common-wallet scenario',()=>{
   assert(validateRtpProof(id,inputs,proof));assert.equal(proof.serverReplayChecks,10752);
   assert.equal(proof.results.length,84);assert.equal(proof.walletEvidence.cases.length,11);assert.equal(proof.clientVerification,'separate-browser-report');
