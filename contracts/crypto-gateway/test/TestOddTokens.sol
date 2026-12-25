@@ -46,3 +46,28 @@ contract TestOddAnswerToken {
         }
     }
 }
+
+/// USDT as it is on TRON: a transfer moves the money and answers false, a blacklisted sender is refused.
+contract TestTronToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => bool) public isBlackListed;
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+        emit Transfer(address(0), to, amount);
+    }
+
+    function setBlacklisted(address account, bool value) external {
+        isBlackListed[account] = value;
+    }
+
+    function transfer(address to, uint256 amount) external returns (bool) {
+        require(!isBlackListed[msg.sender]);
+        require(to != address(0));
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+        emit Transfer(msg.sender, to, amount);
+        return false;
+    }
+}

@@ -367,8 +367,9 @@ describe('crypto gateway contracts', () => {
     const saved = JSON.parse(await readFile(new URL('../../contracts/crypto-gateway/artifacts.json', import.meta.url), 'utf8'));
     const fresh = compileGatewayContracts();
     assert.equal(saved.compiler, fresh.compiler);
-    assert.deepEqual(Object.keys(saved.contracts).sort(), ['RoyalDepositFactory', 'RoyalDepositForwarder', 'RoyalSafePayoutModule']);
-    for (const name of ['RoyalDepositFactory', 'RoyalDepositForwarder', 'RoyalSafePayoutModule']) {
+    const names = ['RoyalDepositFactory', 'RoyalDepositForwarder', 'RoyalSafePayoutModule', 'RoyalTronDepositFactory', 'RoyalTronDepositForwarder', 'RoyalTronVault'];
+    assert.deepEqual(Object.keys(saved.contracts).sort(), names);
+    for (const name of names) {
       assert.equal(saved.contracts[name].bytecode, fresh.contracts[name].bytecode, name);
       assert.equal(saved.contracts[name].deployedBytecode, fresh.contracts[name].deployedBytecode, name);
     }
