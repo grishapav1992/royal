@@ -293,17 +293,20 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.post('/api/admin/chain/casino/request',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
     if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='address,id,network,reason,units'||!gameAccountId(v.id)
-      ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||typeof v.address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(v.address)
+      ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||typeof v.address!=='string'||!/^(0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(v.address)
       ||typeof v.units!=='string'||!/^[1-9]\d{0,14}$/.test(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
-      throw new CryptoError(400,'Укажи сумму и адрес кошелька: 0x и 40 символов. Комментарий до 500 символов.');
+      throw new CryptoError(400,'Укажи сумму и адрес кошелька: 0x и 40 символов, в сети TRON T и ещё 33. Комментарий до 500 символов.');
     const actorId=res.locals.account.id;await confirm(res);
     const said=`Вывод денег казино: ${chainUsd(v.units)} $ в сети ${v.network} на ${v.address}`;
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-casino-request',reason:trimmed?`${said}. ${trimmed}`:said,network:v.network,address:v.address,units:v.units};
     return store.financeAdmin.command(op,()=>casinoMoney('chain-casino-request',actorId,{commandId:v.id,network:v.network,address:v.address,units:v.units,reason:trimmed}));
   }));
   for(const action of ['send','cancel'] as const)app.post('/api/admin/chain/casino/'+action,handle(async(req,res)=>{
-    if(!req.body||typeof req.body!=='object'||Object.keys(req.body).join(',')!=='id'||!gameAccountId(req.body.id))throw new CryptoError(400,'Выбери вывод.');
-    return casinoMoney(action==='send'?'chain-casino-send':'chain-casino-cancel',res.locals.account.id,{id:req.body.id});
+    const keys=req.body&&typeof req.body==='object'?Object.keys(req.body).sort().join(','):'';
+    // On TRON the wallet of the owner signs in the cabinet, and the signature comes with the button.
+    const signed=action==='send'&&keys==='id,signature'&&typeof req.body.signature==='string'&&/^0x[0-9a-fA-F]{130}$/.test(req.body.signature);
+    if((keys!=='id'&&!signed)||!gameAccountId(req.body.id))throw new CryptoError(400,'Выбери вывод.');
+    return casinoMoney(action==='send'?'chain-casino-send':'chain-casino-cancel',res.locals.account.id,{id:req.body.id,...(signed?{signature:req.body.signature}:{})});
   }));
   app.use('/api/admin',(_req,res)=>res.status(404).json({error:'Метод кабинета не найден.'}));
   app.use('/api/admin',((err,_req,res,_next)=>{

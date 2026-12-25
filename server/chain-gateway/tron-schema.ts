@@ -1,6 +1,8 @@
 // TRON transactions in the tables of sweeps and payouts, applied by ChainDepositStore after the v22 migrations. No imports, as in the other schemas.
 // tx_type 41: a TRON transaction (transaction.ts). Its nonce is the number the factory or the vault gave the work, not a count of the key's
 // transactions, so it is unique for that contract: a new factory or a new vault with the same key starts at zero again.
+// chain_casino_withdrawals: safe is the vault there, safe_nonce its orders() and safe_hash the digest its owners sign. deadline (seconds): nothing
+// is paid by their signatures after it; signatures: those the cabinet has given, as a JSON list. Both are null for a Safe.
 export const TRON_MIGRATION = { id: 'chain-gateway-tron-v23',
   indexes: [],
   statements: [
@@ -12,4 +14,5 @@ export const TRON_MIGRATION = { id: 'chain-gateway-tron-v23',
     `CREATE UNIQUE INDEX chain_payouts_count ON chain_payouts(network,(CASE WHEN tx_type=41 THEN treasury ELSE coalesce(sender,treasury) END),nonce)
       WHERE nonce IS NOT NULL`,
     `DROP INDEX chain_payouts_sender_nonce`,
+    `ALTER TABLE chain_casino_withdrawals ADD COLUMN deadline BIGINT,ADD COLUMN signatures TEXT,ADD CHECK(signatures IS NULL OR deadline IS NOT NULL)`,
   ] };

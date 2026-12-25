@@ -3611,7 +3611,7 @@ function expiredAttempt(attempt: DatabaseRow, heads: ChainBlock[]) {
 }
 
 /** Whether the final blocks of both providers are past the end of a TRON transaction: no block after them takes it. */
-const past = (end: bigint | null, heads: ChainBlock[]) => end !== null && heads.every(head => head.timestamp !== undefined && head.timestamp * 1000n >= end);
+export const past = (end: bigint | null, heads: ChainBlock[]) => end !== null && heads.every(head => head.timestamp !== undefined && head.timestamp * 1000n >= end);
 
 /** Two receipts of the same transaction say the same: block, status, sender, recipient, fee and logs. */
 function sameReceipt(a: SweepReceipt, b: SweepReceipt) {

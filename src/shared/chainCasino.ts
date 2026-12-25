@@ -23,9 +23,13 @@ export type ChainCasinoWithdrawal = {
   createdAt: number; sentAt: number | null; endedAt: number | null;
   /** The file of the Transaction Builder on the site of Safe, while the request waits for the signature. */
   file?: unknown;
+  /** On TRON instead: what the wallet of the owner signs in the cabinet itself (eth_signTypedData_v4), and how many signatures are there already. */
+  typedData?: unknown; signedBy?: number;
 };
 export type ChainCasinoNetwork = {
-  id: string; name: string; test?: boolean; token: string; tokenAddress: string;
+  id: string; name: string; test?: boolean;
+  /** The casino wallet is the vault of TRON, not a Safe: the owner signs in the cabinet. */
+  vault?: boolean; token: string; tokenAddress: string;
   /** The coin that pays the network fee; absent from an older payment service (ETH). */
   native?: string;
   safe: string;
