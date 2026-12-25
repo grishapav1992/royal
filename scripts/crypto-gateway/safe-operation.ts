@@ -185,7 +185,9 @@ export async function prepare(name: Exclude<OperationName, 'status' | 'payer'>, 
   if (!waiting) return { nothing: 'Запланированного изменения нет.' + (name === 'apply' ? ' Если его только что применили, оно уже действует: сверь лимиты выше.' : '') };
   if (name === 'cancel') {
     return { title: 'Отмена изменения', purpose: 'отмены изменения', data: CANCEL, check: `действие cancel (данные ${MODULE_SELECTORS.cancel})`,
-      lines: ['  Запланированное изменение исчезнет, действующие лимиты останутся.', ...(state.paused ? [`  ${It} останется на паузе.`] : [])], next: () => [], done: after => after.applyAfter === 0n };
+      lines: ['  Запланированное изменение исчезнет, действующие лимиты останутся.', ...(state.paused ? [`  ${It} останется на паузе.`] : [])], next: () => [],
+      // Not when it was applied instead.
+      done: after => after.applyAfter === 0n && sameLimits(after.limits, state.limits) && (after.paused || !state.paused) };
   }
   if (await time() < state.applyAfter) return { nothing: `Применить изменение можно с ${when(state.applyAfter)}: раньше ${names.it} откажет.` };
   const diff = limitDiff(state.limits, state.pending, known.network, names);

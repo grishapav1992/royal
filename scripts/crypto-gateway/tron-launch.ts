@@ -20,10 +20,10 @@ import { settled } from './pair-reader';
 import { selector } from './safe-abi';
 import { SAFE_VIEWS } from './safe-contracts';
 import { moduleState, when, type ModuleState } from './safe-operation';
-import { addressList, AGAIN, checkChainId } from './safe-transaction';
+import { addressList, checkChainId } from './safe-transaction';
 import { keySigner, UsageError, writePrivateJson } from './testnet';
 import {
-  broadcast, dryCreate, follow, NILE, signContract, sunOf, TRON, tronFee, tronProviders, tronReader, TronRefused, tronTime, trx,
+  AGAIN, broadcast, dryCreate, follow, MAX_ENERGY_SUN, NILE, signContract, sunOf, TRON, tronFee, tronProviders, tronReader, TronRefused, tronTime, trx,
   type TronNetwork, type TronPair, type TronReader, type TronSent,
 } from './tron-chain';
 import { createdAddress, readCreation } from './tron-create';
@@ -126,7 +126,8 @@ export const tronCode = (s: TronSettings) => hash(JSON.stringify([s.network.chai
 type ContractName = 'vault' | 'factory';
 const TITLES = { vault: 'Кошелёк казино', factory: 'Фабрика адресов' } as const, CONTRACTS = { vault: 'RoyalTronVault', factory: 'RoyalTronDepositFactory' } as const;
 interface Entry extends TronSent { address: string }
-interface Journal { proof?: { data: string; deadline: string; signatures: Record<string, string> }; vault?: Entry; factory?: Entry }
+/** `spent`: the signed bytes of what never came to be, kept for whoever has to look into it. */
+interface Journal { proof?: { data: string; deadline: string; signatures: Record<string, string> }; vault?: Entry; factory?: Entry; spent?: string[] }
 export const journalFile = (network: TronNetwork, directory: string) => join(directory, network.prefix + '-contracts.json');
 export const networksFile = (network: TronNetwork, directory: string) => join(directory, network.prefix + '-networks.json');
 
@@ -134,7 +135,7 @@ export const networksFile = (network: TronNetwork, directory: string) => join(di
 export function readJournal(network: TronNetwork, directory: string): Journal | null {
   const file = journalFile(network, directory), broken = () => new Error(`Журнал развёртывания ${file} не читается. Не удаляй его: по нему видно, что уже развёрнуто. Ничего не сделано.`);
   if (!existsSync(file)) return null;
-  let raw: { chainId?: unknown; proof?: Journal['proof']; vault?: { signed?: unknown }; factory?: { signed?: unknown } };
+  let raw: { chainId?: unknown; proof?: Journal['proof']; vault?: { signed?: unknown }; factory?: { signed?: unknown }; spent?: string[] };
   try { raw = JSON.parse(readFileSync(file, 'utf8')); } catch { throw broken(); }
   if (raw?.chainId !== network.chainId) throw broken();
   const entry = (value: { signed?: unknown } | undefined): Entry | undefined => {
@@ -143,19 +144,19 @@ export function readJournal(network: TronNetwork, directory: string): Journal | 
     if (!made) throw broken();
     return { id: made.id, address: createdAddress(made.id, made.creation.owner), end: String(made.creation.expiration), signed: value.signed as string };
   };
-  return { ...(raw.proof ? { proof: raw.proof } : {}), vault: entry(raw.vault), factory: entry(raw.factory) };
+  return { ...(raw.proof ? { proof: raw.proof } : {}), vault: entry(raw.vault), factory: entry(raw.factory), ...(raw.spent ? { spent: raw.spent } : {}) };
 }
 /** The creation code inside a transaction of the journal. */
 const codeOf = (entry: Entry) => readCreation(entry.signed)!.creation;
-/** Where the contracts are: by the journal, or by the settings of the payment service this script wrote. */
+/** Where the contracts are: by the settings of the payment service this script wrote once everything was checked, or by the journal before that. */
 export function tronAddresses(network: TronNetwork, directory: string): TronAddresses | null {
-  const journal = readJournal(network, directory);
-  if (journal) return journal.vault && journal.factory ? { vault: journal.vault.address, factory: journal.factory.address } : null;
   try {
     const [chain] = (JSON.parse(readFileSync(networksFile(network, directory), 'utf8')) as { networks: Row[] }).networks;
     const vault = readTronAddress(String(chain.treasury)), factory = readTronAddress(String(chain.factory));
-    return chain.chainId === network.chainId && vault && factory ? { vault, factory } : null;
-  } catch { return null; }
+    if (chain.chainId === network.chainId && vault && factory) return { vault, factory };
+  } catch { /* the journal tells */ }
+  const journal = readJournal(network, directory);
+  return journal?.vault && journal.factory ? { vault: journal.vault.address, factory: journal.factory.address } : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -194,6 +195,13 @@ async function checkChain(rpc: TronPair, read: TronReader, s: TronSettings) {
 
 export interface TronLaunchOptions { rpc: TronPair; directory: string; send?: { code: string; signer: () => GasSigner }; phone?: Phone; log?: (line: string) => void }
 interface Run { s: TronSettings; rpc: TronPair; read: TronReader; journal: Journal; keep: () => void; log: (line: string) => void }
+const written = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : null;
+/** Nodes may forget old transactions, or call one failed: what stands at the address tells whether its contract is there. */
+const stands = async (read: TronReader, entry: Entry) => await read.code(entry.address) !== '0x';
+const drop = (journal: Journal, name: ContractName) => {
+  journal.spent = [...journal.spent ?? [], journal[name]!.signed];
+  delete journal[name];
+};
 
 /** One run: looks at the chain, deploys what is missing when asked to, and says what the owner does next. */
 export async function launchTron(s: TronSettings, o: TronLaunchOptions): Promise<'look' | 'done'> {
@@ -201,9 +209,11 @@ export async function launchTron(s: TronSettings, o: TronLaunchOptions): Promise
   if (o.send && o.send.code !== code) {
     throw new UsageError(`Код ${o.send.code} не от этого файла настроек. Запусти без --send, прочитай числа и возьми код оттуда. Ничего не отправлено.`);
   }
-  const known = readJournal(s.network, o.directory), journal = known ?? {};
+  const file = journalFile(s.network, o.directory);
+  let last = written(file);
+  const known = readJournal(s.network, o.directory), journal = known ?? {}, finished = existsSync(networksFile(s.network, o.directory));
   // Without the journal nothing says where the contracts of these settings are: another pair would be paid for.
-  if (!known && existsSync(networksFile(s.network, o.directory))) {
+  if (!known && finished) {
     throw new Error(`Рядом лежат готовые настройки ${networksFile(s.network, o.directory)}, а журнала развёртывания нет: контракты уже стоят. Ничего не сделано.`);
   }
   await checkChain(rpc, read, s);
@@ -212,11 +222,11 @@ export async function launchTron(s: TronSettings, o: TronLaunchOptions): Promise
   for (const name of ['vault', 'factory'] as const) {
     const entry = journal[name];
     if (!entry) { said.push(`  ${TITLES[name]}: ещё нет`); continue; }
-    const found = await follow(rpc, entry, true, true), id = entry.id.slice(2);
-    if (found === 'gone' || typeof found === 'object' && !found.ok) {
-      delete journal[name];
+    const found = await follow(rpc, entry, true, true), id = entry.id.slice(2), failed = found === 'gone' || typeof found === 'object' && !found.ok;
+    if (failed && !await stands(read, entry)) {
+      drop(journal, name);
       said.push(`  ${TITLES[name]}: ещё нет, прошлая транзакция ${id} ` + (found === 'gone' ? 'не попала в блок' : `не удалась (${found.reason}), списано ${trx(found.fee)}`));
-    } else if (typeof found === 'object') {
+    } else if (failed || typeof found === 'object') {
       ready.add(name);
       said.push(`  ${TITLES[name]}: ${tronAddress(entry.address)}, развёрнут`);
     } else said.push(`  ${TITLES[name]}: отправлен ${id}, в окончательном блоке его ещё нет`);
@@ -226,12 +236,22 @@ export async function launchTron(s: TronSettings, o: TronLaunchOptions): Promise
     throw new Error(`Контракты уже отправляли с другими числами, чем сейчас в файле настроек (журнал ${journalFile(s.network, o.directory)}). Верни прежние числа: `
       + 'лимиты, ключ выводов и владельцев потом меняет tron-operation.ts. Ничего не сделано.');
   }
-  const run: Run = { s, rpc, read, journal, log, keep: () => writePrivateJson(journalFile(s.network, o.directory), { chainId: s.network.chainId, ...journal }) };
+  const run: Run = { s, rpc, read, journal, log, keep: () => {
+    // Always before a sending: of two runs at once only the first to write goes on.
+    if (written(file) !== last) throw new Error(`Журнал развёртывания ${file} изменился: идёт ещё один запуск. Ничего не отправлено. Дождись его конца и запусти эту же команду снова.`);
+    writePrivateJson(file, { chainId: s.network.chainId, ...journal });
+    last = written(file);
+  } };
   describeTron(s).forEach(line => log(line));
   log('');
   log('Контракты');
   said.forEach(line => log(line));
-  const left = (['vault', 'factory'] as const).filter(name => !ready.has(name)), lacks = await describeFees(run, left);
+  const left = (['vault', 'factory'] as const).filter(name => !ready.has(name));
+  // The settings are written last, after everything stood in a final block.
+  if (left.length && finished) {
+    throw new Error(`Развёртывание уже закончено: рядом лежат готовые настройки ${networksFile(s.network, o.directory)}. Узлы сейчас не показывают эти контракты. Второй раз ничего не отправлено. ${AGAIN}`);
+  }
+  const lacks = await describeFees(run, left);
 
   if (left.length && !o.send) {
     log('');
@@ -276,7 +296,7 @@ async function estimate({ s, read, journal }: Run, name: ContractName) {
   if (!dry.ok || name === 'vault' && !dry.codes.every(c => tronVaultMatches(c, s.network.token.contract, s.delay))) {
     throw new Error(`Пробное развёртывание, ${TITLES[name]}: сеть отказала бы. Ничего не отправлено.`);
   }
-  return { code, fee: await tronFee(read, dry.energy, code.length / 2 + FORM_BYTES) };
+  return { code, fee: await tronFee(read, dry.energy, code.length / 2 + FORM_BYTES, MAX_ENERGY_SUN) };
 }
 /** Prints the coin of every key; true when the one-time key cannot pay for what is left. */
 async function describeFees(run: Run, left: readonly ContractName[]) {
@@ -299,17 +319,16 @@ async function describeFees(run: Run, left: readonly ContractName[]) {
   return lacks;
 }
 
-/**
- * The phone proves that it signs what the vault will ask of it: an order to nobody, for a vault at the address of the one-time key, where none can
- * ever stand, with the code of the settings as its data. Kept in the journal, so a run cut off later does not ask again.
- */
+/** An order to nobody, for a vault at the address of the one-time key, where none can ever stand: a signature of it proves the account and gives no right. */
+export function harmless(s: TronSettings, { data, deadline, ...rest }: Pick<PhoneRequest, 'title' | 'lines' | 'who' | 'count'> & { data: string; deadline: bigint }): PhoneRequest {
+  const order: VaultOrder = { chainId: s.network.chainId, vault: s.deployer, target: s.deployer, data, number: 0n, deadline };
+  return { ...rest, typedData: orderTypedData(order), hash: orderHash(order) };
+}
+/** The phone proves that it signs what the vault will ask of it, with the code of the settings as the data. Kept in the journal, so a run cut off later does not ask again. */
 async function proof(run: Run, code: string, phone: Phone) {
   const { s, rpc, journal, log } = run, data = '0x' + code;
-  const request = (deadline: bigint): PhoneRequest => {
-    const order: VaultOrder = { chainId: s.network.chainId, vault: s.deployer, target: s.deployer, data, number: 0n, deadline };
-    return { title: 'Проверка телефона', lines: ['Эта подпись ничего не отправляет и никуда не платит. Она показывает, что телефон владеет ключом кошелька казино.', `Код настроек: ${code}`],
-      typedData: orderTypedData(order), hash: orderHash(order), groups: [{ who: s.owners, count: s.threshold, name: 'владельцы' }] };
-  };
+  const request = (deadline: bigint) => harmless(s, { data, deadline, title: 'Проверка телефона', who: s.owners, count: s.threshold,
+    lines: ['Эта подпись ничего не отправляет и никуда не платит. Она показывает, что телефон владеет ключом кошелька казино.', `Код настроек: ${code}`] });
   const kept = journal.proof;
   if (kept?.data === data && /^\d{1,12}$/.test(kept.deadline)) {
     const wanted = request(BigInt(kept.deadline)), given = new Map(Object.values(kept.signatures ?? {}).flatMap(one => { const by = signedBy(one, wanted.hash, s.owners); return by ? [[by.account, by.signature]] : []; }));
@@ -350,15 +369,19 @@ async function create(run: Run, name: ContractName, signer: GasSigner) {
       log('  Жду окончательный блок, обычно около минуты.');
     }
     const outcome = typeof found === 'object' || found === 'gone' ? found : await follow(rpc, entry, true);
+    if ((outcome === 'gone' || typeof outcome === 'object' && !outcome.ok) && await stands(read, entry)) {
+      log(`${title}: уже стоит, адрес ${tronAddress(entry.address)}`);
+      return;
+    }
     if (outcome === 'gone') {
       log(`${title}: транзакция не попала в блок за свой срок и уже не попадёт, за неё ничего не списано.`);
-      delete journal[name];
+      drop(journal, name);
       run.keep();
       continue;
     }
-    if (typeof outcome === 'string') throw new Error(`${title}: узлы не показывают транзакцию ${entry.id.slice(2)}. ${AGAIN}`);
+    if (typeof outcome === 'string') throw new Error(`${title}: узлы не показывают транзакцию ${entry.id.slice(2)} или говорят о ней разное. ${AGAIN}`);
     if (!outcome.ok) {
-      delete journal[name];
+      drop(journal, name);
       run.keep();
       throw new Error(`${title}: сеть отклонила транзакцию ${entry.id.slice(2)} (${outcome.reason}), списано ${trx(outcome.fee)}, контракт не появился. Не запускай отправку снова, пока причина не найдена.`);
     }

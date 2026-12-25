@@ -10,7 +10,7 @@ import { wallet } from './tron-fixture';
 const ONE = wallet('page one'), TWO = wallet('page two'), STRANGER = wallet('page stranger');
 const order: VaultOrder = { chainId: 3448148188, vault: '0x' + '70'.repeat(20), target: '0x' + '70'.repeat(20), data: '0x8456cb59', number: 4n, deadline: 1_798_200_000n };
 const request = (count = 1, title = 'Пауза'): PhoneRequest => ({ title, lines: ['Кошелёк перестанет платить.'], typedData: orderTypedData(order), hash: orderHash(order),
-  groups: [{ who: [ONE.address, TWO.address], count, name: 'владельцы' }] });
+  who: [ONE.address, TWO.address], count });
 
 /** The page as the phone finds it: the address the terminal prints. */
 async function page(q: PhoneRequest, o: { minutes?: number; port?: number } = {}) {
@@ -32,7 +32,7 @@ test('the page takes the signature of an owner, refuses a stranger and closes it
   assert.equal((await fetch(p.url, { method: 'PUT' })).status, 405);
   // What the window of MetaMask must show stands in the terminal, taken from the order and not from the page.
   for (const line of ['     target: ' + checksumAddress(order.target), '     data: 0x8456cb59', '     number: 4', '     deadline: 1798200000']) assert.ok(p.lines.includes(line), line);
-  for (const body of ['{', '"x"', 'x'.repeat(5000), {}, { signature: '0x12' }]) assert.notEqual((await p.post(body))[1].done, true);
+  for (const body of ['{', 'null', '7', '"x"', 'x'.repeat(5000), {}, { signature: '0x12' }]) assert.notEqual((await p.post(body))[1].done, true);
   const [status, other] = await p.post({ signature: signature(STRANGER, request().typedData), account: STRANGER.address });
   assert.equal(status, 200);
   assert.match(other.text, new RegExp(`Подписал счёт ${checksumAddress(STRANGER.address)}, а нужен ${checksumAddress(ONE.address)} или`));
@@ -45,8 +45,8 @@ test('the page takes the signature of an owner, refuses a stranger and closes it
 
 test('two signatures come from two accounts, and one account counts once', async () => {
   const p = await page(request(2)), one = { signature: signature(ONE, request().typedData), account: ONE.address };
-  assert.match((await p.post(one))[1].text, /Осталось: владельцы: подписей 1 из 2/);
-  assert.match((await p.post(one))[1].text, /Осталось: владельцы: подписей 1 из 2/);
+  assert.match((await p.post(one))[1].text, /Подписей 1 из 2\. Переключи счёт/);
+  assert.match((await p.post(one))[1].text, /Подписей 1 из 2\. Переключи счёт/);
   assert.equal((await p.post({ signature: signature(TWO, request().typedData) }))[1].done, true);
   assert.deepEqual([...(await p.signed).keys()].sort(), [ONE.address, TWO.address].sort());
 });
@@ -61,7 +61,7 @@ test('while the ordinary port is taken the page is for this computer alone', asy
   const other = createServer(), port = await new Promise<number>(resolve => other.listen(0, '0.0.0.0', () => resolve((other.address() as { port: number }).port)));
   try {
     const p = await page(request(), { port });
-    assert.match(p.lines.join('\n'), /Для телефона страницу открыть нельзя: занят порт/);
+    assert.match(p.lines.join('\n'), /Для телефона страницу открыть нельзя: занят порт 80[\s\S]*прерви команду \(Ctrl\+C\)/);
     assert.match(p.url, /^http:\/\/localhost:\d+\//);
     assert.equal((await p.post({ signature: signature(ONE, request().typedData) }))[1].done, true);
     await p.signed;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createdAddress, creationRawData, readCreation, signCreation } from '../../scripts/crypto-gateway/tron-create';
+import { TRON_WAIT } from '../../scripts/crypto-gateway/tron-chain';
 import { tronAddresses, tronCode, tronSettings, turnkeyTronPolicy, vaultCode } from '../../scripts/crypto-gateway/tron-launch';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { paymentGatewayConfig } from '../../server/chain-gateway/config';
@@ -172,6 +173,65 @@ test('a creation the network fails is told with its cost, and the next run may s
   s.trouble.answer = undefined; s.node.energyPrice = 100n;
   await s.node.fund(KEYS.deployer.address, 1_000n * TRX);
   assert.equal(await s.send({ phone: async () => assert.fail('the phone has signed already') }), 'done', text(s));
+});
+
+/** Waits for blocks are short while `run` runs: the nodes will never agree. */
+async function briefly(run: () => Promise<unknown>) {
+  const { longestMs } = TRON_WAIT;
+  TRON_WAIT.longestMs = 100;
+  try { await run(); } finally { TRON_WAIT.longestMs = longestMs; }
+}
+const failed = (own: Record<string, unknown>) => own.id ? { ...own, result: 'FAILED', receipt: { result: 'REVERT' } } : own;
+
+test('one node that calls a creation failed is not believed: nothing is forgotten and nothing is sent twice', async t => {
+  const s = await stage(t);
+  s.trouble.answer = (who, path, _body, own) => who === 'one' && path.endsWith('gettransactioninfobyid') ? failed(own) : own;
+  await briefly(() => assert.rejects(s.send(), /узлы не показывают транзакцию [0-9a-f]{64} или говорят о ней разное/));
+  const { vault } = s.journal();
+  assert.ok(vault.id);
+  s.trouble.answer = undefined;
+  assert.equal(await s.send(), 'done', text(s));
+  assert.deepEqual([s.journal().vault.id, s.node.sent.length], [vault.id, 2]);
+  // The same after the deployment is finished: the run stops, and the orders still find the wallet.
+  const at = tronAddresses(s.settings.network, s.directory);
+  s.trouble.answer = (who, path, _body, own) => who === 'one' && path.endsWith('gettransactioninfobyid') ? failed(own) : own;
+  await assert.rejects(s.send(), /Развёртывание уже закончено[\s\S]*Второй раз ничего не отправлено/);
+  assert.deepEqual([tronAddresses(s.settings.network, s.directory), s.node.sent.length], [at, 2]);
+});
+
+test('nodes that forgot the old transactions, or both call them failed, do not make a second deployment', async t => {
+  const s = await stage(t);
+  await s.send();
+  await s.later(3600);
+  for (const answer of [() => ({}), failed]) {
+    s.trouble.answer = (_, path, body, own) => path.endsWith('gettransactioninfobyid') ? answer(own) : own;
+    assert.equal(await s.send(), 'done', text(s));
+    // Without the code too nothing says where the contracts are, but the settings beside do say that they were there.
+    s.trouble.answer = (_, path, body, own) => path.endsWith('gettransactioninfobyid') ? answer(own) : path === 'wallet/getcontractinfo' && body.value !== '41' + s.settings.network.token.contract.slice(2) ? {} : own;
+    await assert.rejects(s.send(), /Развёртывание уже закончено/);
+  }
+  assert.equal(s.node.sent.length, 2);
+});
+
+test('of two runs at once only one deploys', async t => {
+  const s = await stage(t), phone = phones(KEYS.phone);
+  await assert.rejects(s.send({ phone: async r => { assert.equal(await s.send(), 'done', text(s)); return phone(r); } }), /идёт ещё один запуск\. Ничего не отправлено/);
+  assert.equal(s.node.sent.length, 2);
+  assert.equal(await s.look(), 'done');
+});
+
+test('a node whose clock runs ahead cannot make a transaction that never ends', async t => {
+  const s = await stage(t);
+  s.trouble.answer = (who, path, _body, own) => {
+    if (who !== 'one' || path !== 'walletsolidity/getnowblock') return own;
+    const header = structuredClone(own) as { block_header: { raw_data: { timestamp: number } } };
+    header.block_header.raw_data.timestamp += 365 * 86_400_000;
+    return header;
+  };
+  await assert.rejects(s.send(), /окончательные блоки разошлись больше чем на пять минут\. Ничего не отправлено/);
+  assert.deepEqual([s.journal().vault, s.node.sent.length], [undefined, 0]);
+  s.trouble.answer = undefined;
+  assert.equal(await s.send(), 'done', text(s));
 });
 
 test('energy dearer than the ceiling signs nothing', async t => {

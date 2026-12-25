@@ -10,10 +10,10 @@ import { limitLines, sameOwners, settingsText, TEST_ACCOUNTS } from './mainnet-l
 import { settled } from './pair-reader';
 import { selector, setPayerCall } from './safe-abi';
 import { limitDiff, prepare, when, type Prepared } from './safe-operation';
-import { AGAIN, checkChainId } from './safe-transaction';
+import { checkChainId } from './safe-transaction';
 import { keySigner, UsageError } from './testnet';
-import { broadcast, dryRun, follow, signCall, sunOf, tronFee, tronProviders, tronReader, TronRefused, tronTime, trx, type TronPair, type TronReader } from './tron-chain';
-import { both, ourContracts, ownerPlace, place, tronAddresses, tronSettings, VAULT_NAMES, vaultState, type TronAddresses, type TronSettings, type VaultState } from './tron-launch';
+import { AGAIN, broadcast, dryRun, follow, signCall, sunOf, tronFee, tronProviders, tronReader, TronRefused, tronTime, trx, type TronPair, type TronReader } from './tron-chain';
+import { both, harmless, ourContracts, ownerPlace, place, tronAddresses, tronSettings, VAULT_NAMES, vaultState, type TronAddresses, type TronSettings, type VaultState } from './tron-launch';
 import { missing, phonePage, type Phone, type PhoneRequest } from './tron-phone';
 
 // What the owner does with the casino wallet of TRON after the launch (tron-launch.ts): pause it, resume it, change its limits, apply or cancel a
@@ -35,7 +35,7 @@ const ORDER_SECONDS = 3600n;
 const ORDER_ENERGY = 60_000n;
 
 interface Known { s: TronSettings; at: TronAddresses; state: VaultState; read: TronReader }
-type Order = Prepared<VaultState> & { target?: string; signers?: { owners: string[]; threshold: number } };
+type Order = Prepared<VaultState> & { target?: string; proof?: { who: string[]; count: number } };
 
 /** An address that gets a right: nobody who has another one, and a plain key. */
 async function newKey({ s, at, state, read }: Known, next: string, what: string, ...except: string[]) {
@@ -83,11 +83,11 @@ async function owners(known: Known, [count, ...texts]: string[]): Promise<Order>
   for (const owner of next) await newKey(known, owner, 'владельцем кошелька казино', 'владелец кошелька казино');
   const mark = (owner: string, others: string[], text: string) => `    ${checksumAddress(owner)}${others.includes(owner) ? '' : text}`;
   return {
-    title: 'Новые владельцы', purpose: 'смены владельцев', data: setOwnersCall(next, threshold), check: 'действие setOwners', signers: { owners: next, threshold },
+    title: 'Новые владельцы', purpose: 'смены владельцев', data: setOwnersCall(next, threshold), check: 'действие setOwners', proof: { who: next, count: threshold },
     lines: [`  Было, подписей ${state.threshold} из ${state.owners.length}:`, ...state.owners.map(o => mark(o, next, ', больше не владелец')),
       `  Станет, подписей ${threshold} из ${next.length}:`, ...next.map(o => mark(o, state.owners, ', новый')),
       '  Действует сразу. Владельцы распоряжаются всеми деньгами кошелька казино.',
-      '  Этот же приказ должны подписать и новые владельцы, столько, сколько подписей будет нужно: иначе ошибка в адресе закрыла бы деньги навсегда.'],
+      '  Сначала новые владельцы подписывают проверку, столько, сколько подписей будет нужно: ошибка в адресе закрыла бы деньги навсегда. Только потом прежние подписывают приказ.'],
     next: () => ['Впиши новых владельцев в файл настроек, раздел vault: до этого команды будут предупреждать, что владельцы другие.'],
     done: now => sameOwners(now.owners, next) && now.threshold === threshold,
   };
@@ -101,9 +101,9 @@ async function sweeper(known: Known, text: string): Promise<Order> {
   return {
     title: 'Новый ключ оплаты сбора', purpose: 'смены ключа сбора', data: setSweeperCall(next), check: 'действие setSweeper', target: at.factory,
     lines: [`  Было: ${both(state.sweeper)}`, `  Станет: ${both(next)}`, '  Действует сразу. Собранные пополнения приходят только в кошелёк казино, кто бы их ни собирал.',
-      `  TRX на новом ключе: ${trx(has)}${has ? '' : '. Без TRX он ничего не соберёт'}`],
-    next: () => ['На сервере поставь новый адрес в gasPayer и новый файл ключа, перезапусти платёжный сервис: до этого пополнения TRON не собираются.',
-      'gasPayer один на все сети: в остальных сетях фабрика ещё слушается прежнего ключа.'],
+      `  TRX на новом ключе: ${trx(has)}${has ? '' : '. Без TRX он ничего не соберёт'}`,
+      '  gasPayer один на все сети. Если работают и другие, сначала смени ключ сбора в них: фабрика каждой сети слушается своего Safe (вызов setSweeper на сайте Safe), иначе пополнения там перестанут собираться.'],
+    next: () => ['На сервере поставь новый адрес в gasPayer и новый файл ключа, перезапусти платёжный сервис: до этого пополнения TRON не собираются.'],
     done: now => now.sweeper === next,
   };
 }
@@ -150,19 +150,33 @@ export async function operateTron(s: TronSettings, name: TronOperation, args: st
   const signer = o.signer();
   if (signer.address !== s.deployer) throw new UsageError(`Файл ключа не от адреса deployer ${both(s.deployer)}. Ничего не отправлено.`);
 
+  const phone = o.phone ?? phonePage({ log });
+  if (operation.proof) {
+    // Before the order itself: once the owners of now have signed it, anybody who has their signatures can carry it.
+    const wanted = harmless(s, { ...operation.proof, data: operation.data, deadline: await tronTime(rpc) + ORDER_SECONDS, title: 'Проверка новых владельцев',
+      lines: ['Эта подпись ничего не меняет. Она показывает, что новые владельцы могут подписывать.'] });
+    log('');
+    log('Сначала проверка новых владельцев. Эта подпись ничего не меняет.');
+    if (missing(wanted, await phone(wanted))) throw new Error('Новые владельцы не подтвердили, что могут подписывать. Приказ не подписан, ничего не отправлено.');
+    log('');
+    log('Новые владельцы подписывают, как нужно. Теперь сам приказ, его подписывают прежние владельцы.');
+  }
   const order: VaultOrder = { chainId: s.network.chainId, vault: at.vault, target, data: operation.data, number: state.orders, deadline: await tronTime(rpc) + ORDER_SECONDS };
   const hash = orderHash(order);
   if (await read.view(at.vault, orderHashCall(order)) !== hash) throw new Error('Кошелёк казино считает подпись этого приказа иначе, чем эта программа. Ничего не подписывай.');
-  const request: PhoneRequest = { title: operation.title, lines: [...operation.lines.map(line => line.trim()), `Приказ действует до ${when(order.deadline)}.`], typedData: orderTypedData(order), hash,
-    groups: [{ who: state.owners, count: state.threshold, name: 'владельцы' }, ...(operation.signers ? [{ who: operation.signers.owners, count: operation.signers.threshold, name: 'новые владельцы' }] : [])] };
-  const given = await (o.phone ?? phonePage({ log }))(request);
+  const request: PhoneRequest = { title: operation.title, lines: [...operation.lines.map(line => line.trim()), `Приказ действует до ${when(order.deadline)}.`], typedData: orderTypedData(order), hash, who: state.owners, count: state.threshold };
+  const given = await phone(request);
   if (missing(request, given)) throw new Error('Подписей не хватает. Ничего не отправлено.');
   // The wallet takes exactly as many signatures as it needs, of its owners of now, in the order of their addresses.
   const signatures = '0x' + state.owners.filter(a => given.has(a)).sort().slice(0, state.threshold).map(a => given.get(a)!.slice(2)).join('');
   let after = state;
   const done = async () => operation.done(after = await vaultState(read, s.network, at));
+  /** Why the order does not work any more, once something says so; null when it still may. */
+  const dead = async () => after.orders !== order.number ? 'кошелёк казино за это время выполнил другое распоряжение, и этот приказ больше не действует'
+    : await tronTime(rpc) >= order.deadline ? 'срок этого приказа вышел' : null;
   log('');
-  await carry({ s, rpc, read, signer, order, signatures, title: operation.title, done, log });
+  log(`Приказ подписан. Он сработает не больше одного раза и только до ${when(order.deadline)}. Передумал: подпиши и отправь любой другой приказ, и этот перестанет действовать.`);
+  await carry({ s, rpc, read, signer, order, signatures, title: operation.title, done, dead, log });
   log('Готово, оба узла это показывают.');
   operation.next(after).forEach(line => log(line));
   return 'done';
@@ -184,33 +198,41 @@ function describe(s: TronSettings, at: TronAddresses, state: VaultState) {
   return lines;
 }
 
-interface Carry { s: TronSettings; rpc: TronPair; read: TronReader; signer: GasSigner; order: VaultOrder; signatures: string; title: string; done: () => Promise<boolean>; log: (line: string) => void }
-/** Sends the signed order from the one-time key until it is in a block. A transaction that ended without one is signed again: the number of the order lets only one of them work. */
-async function carry({ s, rpc, read, signer, order, signatures, title, done, log }: Carry) {
-  const data = vaultOrderCall(order, signatures), until = `Приказ подписан и действует до ${when(order.deadline)}, второй раз он не сработает.`;
+interface Carry { s: TronSettings; rpc: TronPair; read: TronReader; signer: GasSigner; order: VaultOrder; signatures: string; title: string; done: () => Promise<boolean>;
+  dead: () => Promise<string | null>; log: (line: string) => void }
+/** Sends the signed order from the one-time key until it is in a final block. A transaction that ended without one is signed again: the number of the order lets only one of them work. */
+async function carry({ s, rpc, read, signer, order, signatures, title, done, dead, log }: Carry) {
+  const data = vaultOrderCall(order, signatures), anew = 'Запусти эту же команду снова и подпиши заново.';
   for (;;) {
     const trial = await dryRun(read, signer.address, order.vault, data, 'пробная отправка, ' + title);
     if (!trial.ok) {
       // Done by the last transaction of this run, or without the order: the payout key pauses the wallet too.
       if (await done()) return log(`${title}: уже сделано.`);
-      throw new Error(`${title}: кошелёк казино не принимает этот приказ. Возможно, за это время отправили другой. Запусти эту же команду снова и подпиши заново.`);
+      throw new Error(`${title}: ${await dead() ?? 'кошелёк казино не принимает этот приказ'}. ${anew}`);
     }
     const { feeLimit, most } = await tronFee(read, trial.energy, data.length / 2 + 300), has = await sunOf(read, signer.address);
     if (has < most) throw new Error(`На разовом ключе ${both(signer.address)} ${trx(has)}, нужно до ${trx(most)}. Пополни его и запусти снова. Ничего не отправлено.`);
     const sent = await signCall(rpc, signer, order.vault, data, feeLimit), id = sent.id.slice(2);
     log(`${title}: отправляю ${id}`);
     try { await broadcast(rpc, sent); } catch (error) {
-      if (error instanceof TronRefused) throw new Error(`${title}: сеть не приняла транзакцию, ${error.message}. ${until} Запусти эту же команду снова.`);
+      if (error instanceof TronRefused) throw new Error(`${title}: сеть не приняла транзакцию, ${error.message}. ${anew}`);
       throw error;
     }
-    const outcome = await follow(rpc, sent, false);
+    // First in the newest block, where the order works already; then in the final one, which nothing takes back.
+    let outcome = await follow(rpc, sent, false);
+    if (typeof outcome === 'object' && outcome.ok) {
+      log(`${title}: в блоке ${outcome.block}, уже действует. Жду окончательный блок, обычно около минуты.`);
+      outcome = await follow(rpc, sent, true);
+    }
     if (outcome === 'gone') { log(`${title}: транзакция не попала в блок за свой срок, подписываю новую.`); continue; }
-    if (typeof outcome === 'string') throw new Error(`${title}: узлы не показывают транзакцию ${id}. ${until} Запусти status через минуту.`);
+    if (typeof outcome === 'string') throw new Error(`${title}: узлы не показывают транзакцию ${id} или говорят о ней разное. Запусти status через минуту: он покажет, сработал ли приказ. ${AGAIN}`);
     if (!outcome.ok && !await settled(done, value => value)) {
-      throw new Error(`${title}: сеть отклонила транзакцию ${id} (${outcome.reason}), списано ${trx(outcome.fee)}, ничего не изменилось. ${until} Не запускай отправку снова, пока причина не найдена.`);
+      const why = await dead();
+      throw new Error(`${title}: сеть отклонила транзакцию ${id} (${outcome.reason}), списано ${trx(outcome.fee)}, ничего не изменилось. `
+        + (why ? `Причина: ${why}. ${anew}` : 'Не запускай отправку снова, пока причина не найдена.'));
     }
     if (!outcome.ok) return log(`${title}: уже сделано без этой транзакции.`);
-    log(`${title}: в блоке ${outcome.block}, комиссия ${trx(outcome.fee)}`);
+    log(`${title}: в окончательном блоке ${outcome.block}, комиссия ${trx(outcome.fee)}`);
     if (!await settled(done, value => value)) throw new Error(`${title}: узлы ещё не показывают результат, хотя транзакция уже в блоке. ${AGAIN}`);
     return;
   }

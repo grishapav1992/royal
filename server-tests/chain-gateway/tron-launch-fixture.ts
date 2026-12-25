@@ -55,7 +55,7 @@ export function phones(...keys: { key: Uint8Array; address: string }[]): Phone &
 /** The two providers, and how each of them fails. */
 export interface Trouble {
   /** Throws for a request that gets no answer. */
-  lost?: (node: 'one' | 'two', path: string, body: Record<string, unknown>) => boolean;
+  lost?: (node: 'one' | 'two', path: string, body: Record<string, unknown>) => boolean | Promise<boolean>;
   /** Another answer than the node's. */
   answer?: (node: 'one' | 'two', path: string, body: Record<string, unknown>, own: Record<string, unknown>) => Record<string, unknown>;
 }
@@ -67,6 +67,8 @@ export interface Stage {
   look(s?: TronSettings): Promise<'look' | 'done'>;
   send(o?: { phone?: Phone; settings?: TronSettings; code?: string; key?: { signer: typeof KEYS.deployer.signer } }): Promise<'look' | 'done'>;
   operate(name: TronOperation, args?: string[], o?: { phone?: Phone; settings?: TronSettings; look?: boolean }): ReturnType<typeof operateTron>;
+  /** Lets the time of the network pass. */
+  later(seconds: number): Promise<void>;
   journal(): Record<string, { signed: string; id: string; address: string }>;
   files(): string[];
   read(name: string): string;
@@ -87,7 +89,7 @@ export async function stage(t: TestContext, o: { main?: boolean; sun?: bigint; e
   const serve = (who: 'one' | 'two', url: string, body: Record<string, unknown>) => {
     const path = new URL(url).pathname.slice(1), run = async () => {
       asked.push({ node: who, path });
-      if (trouble.lost?.(who, path, body)) throw new TypeError('fetch failed');
+      if (await trouble.lost?.(who, path, body)) throw new TypeError('fetch failed');
       if (path.endsWith('gettransactioninfobyid') && who === 'one') {
         await node.mine([], (node.times.get(node.head) ?? 0) + clock.step);
         node.final = node.head > 2n ? node.head - 2n : 0n;
@@ -118,6 +120,7 @@ export async function stage(t: TestContext, o: { main?: boolean; sun?: bigint; e
     send: (q = {}) => launchTron(q.settings ?? settings, { rpc, directory, log, phone: q.phone ?? phones(KEYS.phone),
       send: { code: q.code ?? tronCode(q.settings ?? settings), signer: () => (q.key ?? KEYS.deployer).signer } }),
     operate: (name, args = [], q = {}) => operateTron(q.settings ?? settings, name, args, { rpc, directory, log, phone: q.phone ?? phones(KEYS.phone), ...(q.look ? {} : { signer: () => KEYS.deployer.signer }) }),
+    later: async seconds => { for (const step of [seconds, 3, 3, 3]) await node.mine([], (node.times.get(node.head) ?? 0) + step); node.finalize(); },
     journal: () => JSON.parse(it.read(network.prefix + '-contracts.json')),
     files: () => readdirSync(directory).sort(), read: name => readFileSync(join(directory, name), 'utf8'),
   };

@@ -17,8 +17,8 @@ export interface PhoneRequest {
   typedData: { message: Record<string, string> } & Record<string, unknown>;
   /** The digest of the typed data. */
   hash: string;
-  /** Whose signatures are wanted: of each group `count` different accounts. One signature counts in every group its account is in. */
-  groups: readonly { who: readonly string[]; count: number; name: string }[];
+  /** Whose signatures are wanted, and of how many different accounts among them. */
+  who: readonly string[]; count: number;
 }
 /** The signatures by the address (lower case) of the account that gave them, 65 bytes each. */
 export type Signatures = ReadonlyMap<string, string>;
@@ -31,10 +31,11 @@ export function signedBy(signature: unknown, hash: string, accounts: readonly st
   const account = accounts.find(a => ownerSignatures([plain], [a], 1, hash));
   return account ? { account, signature: plain } : null;
 }
-export const everybody = (request: PhoneRequest) => [...new Set(request.groups.flatMap(g => g.who))];
-/** What is still missing, in words; '' when every group has its signatures. */
-export const missing = (request: PhoneRequest, given: Signatures) => request.groups.map(g => [g, g.who.filter(a => given.has(a)).length] as const).filter(([g, n]) => n < g.count)
-  .map(([g, n]) => `${g.name}: подписей ${n} из ${g.count}`).join('; ');
+/** How many signatures are there yet, in words; '' when none is missing. */
+export const missing = ({ who, count }: PhoneRequest, given: Signatures) => {
+  const n = who.filter(a => given.has(a)).length;
+  return n < count ? `${n} из ${count}` : '';
+};
 
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const secret = () => Array.from({ length: 10 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
@@ -53,11 +54,11 @@ export function phoneHtml(request: PhoneRequest, nonce: string) {
 <style nonce="${nonce}">
 *{box-sizing:border-box}body{margin:0;padding:24px 18px 40px;background:#101418;color:#eef2f5;font:17px/1.45 -apple-system,system-ui,sans-serif}main{max-width:520px;margin:0 auto}
 h1{font-size:25px;line-height:1.2;margin:0 0 14px}p{margin:0 0 10px;overflow-wrap:anywhere}dl{margin:22px 0;padding:14px 16px;border-radius:14px;background:#1a2027}dt{color:#94a3b0;font-size:14px}
-dd{margin:0 0 12px;font:15px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}dd:last-child{margin:0}button{width:100%;min-height:56px;border:0;border-radius:14px;background:#f2b84b;color:#1b1406;font:600 18px/1.2 inherit;font-family:inherit}
+dd{margin:0 0 12px;font:15px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}dd:last-child{margin:0}button{width:100%;min-height:56px;border:0;border-radius:14px;background:#f2b84b;color:#1b1406;font-family:inherit;font-size:18px;font-weight:600}
 button:disabled{opacity:.5}input{width:100%;min-height:50px;margin:0 0 12px;padding:0 12px;border:1px solid #3a4550;border-radius:12px;background:#0c1013;color:#eef2f5;font:16px ui-monospace,monospace}
 #say{min-height:3em;margin-top:16px}[hidden]{display:none}</style></head><body><main>
 <h1>${html(request.title)}</h1>${request.lines.map(line => `<p>${html(line)}</p>`).join('')}
-<dl>${Object.entries({ target: 'Кому (target)', data: 'Данные (data)', number: 'Номер (number)', deadline: 'Срок (deadline)' }).map(([key, name]) => `<dt>${name}</dt><dd>${html(message[key] ?? '')}</dd>`).join('')}</dl>
+<dl>${Object.entries({ target: 'Кому (target)', value: 'Монет сети (value)', data: 'Данные (data)', number: 'Номер (number)', deadline: 'Срок (deadline)' }).map(([key, name]) => `<dt>${name}</dt><dd>${html(message[key] ?? '')}</dd>`).join('')}</dl>
 <div id="away" hidden><p>В этом браузере нет кошелька. Скопируй адрес и открой его в браузере MetaMask.</p><input id="link" readonly aria-label="Адрес страницы"><button id="copy" type="button">Скопировать адрес</button></div>
 <button id="sign" type="button">Подписать</button><p id="say" role="status">Сверь эти строки с экраном компьютера. Комиссии на телефоне быть не должно.</p></main>
 <script nonce="${nonce}">
@@ -79,7 +80,9 @@ async function body(request: IncomingMessage) {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of request) { size += (part as Buffer).length; if (size > 4096) throw new Error('too large'); parts.push(part as Buffer); }
-  return JSON.parse(Buffer.concat(parts).toString('utf8')) as { signature?: unknown; account?: unknown };
+  const value: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
+  if (!value || typeof value !== 'object') throw new Error('not an object');
+  return value as { signature?: unknown; account?: unknown };
 }
 const listen = (server: Server, port: number, host: string) => new Promise<number>((resolve, reject) => {
   server.once('error', reject);
@@ -94,7 +97,7 @@ export interface PageOptions {
 /** A phone that signs on the page of this computer. Answers with the signatures once every group is complete; fails when nobody signs in time. */
 export function phonePage(o: PageOptions): Phone {
   return async request => {
-    const { log } = o, minutes = o.minutes ?? 30, path = '/' + secret(), given = new Map<string, string>(), accounts = everybody(request);
+    const { log } = o, minutes = o.minutes ?? 30, path = '/' + secret(), given = new Map<string, string>(), accounts = request.who;
     let finish: (signatures: Signatures) => void = () => {};
     const finished = new Promise<Signatures>(resolve => { finish = resolve; });
     const server = createServer(async (incoming, answer) => {
@@ -115,9 +118,10 @@ export function phonePage(o: PageOptions): Phone {
       }
       given.set(signed.account, signed.signature);
       const left = missing(request, given);
-      log(`Подпись принята: ${checksumAddress(signed.account)}.` + (left ? ' Осталось: ' + left + '.' : ''));
-      answer.once('finish', () => { if (!left) finish(given); });
-      type('application/json', 200, JSON.stringify(left ? { text: `Подпись принята. Осталось: ${left}. Переключи счёт в MetaMask или открой страницу на другом телефоне.` }
+      log(`Подпись принята: ${checksumAddress(signed.account)}.` + (left ? ` Подписей ${left}.` : ''));
+      // Also when the phone has gone away meanwhile: the signature is here.
+      answer.once('close', () => { if (!left) finish(given); });
+      type('application/json', 200, JSON.stringify(left ? { text: `Подпись принята. Подписей ${left}. Переключи счёт в MetaMask или открой страницу на другом телефоне.` }
         : { done: true, text: 'Подпись принята. Страницу можно закрыть, дальше смотри на экран компьютера.' }));
     });
     // Only the ordinary port of all interfaces may be opened without rights on a Mac; when it is taken, the page is for this computer alone.
@@ -134,11 +138,11 @@ export function phonePage(o: PageOptions): Phone {
       code.addData('http://' + home[0] + suffix, 'Byte');
       code.make();
       code.createASCII(1, 2).split('\n').forEach(line => log('     ' + line));
-    } else log('  Для телефона страницу открыть нельзя: занят порт 80 или нет домашней сети. Освободи порт и запусти снова, или подпиши на этом компьютере.');
+    } else log('  Для телефона страницу открыть нельзя: занят порт 80 или нет домашней сети. Чтобы подписать с телефона, прерви команду (Ctrl+C), освободи порт и запусти снова. Или подпиши на этом компьютере.');
     log(`  ${home.length ? '3' : '1'}. Можно и на этом компьютере, если в браузере есть MetaMask с нужным счётом: http://localhost${suffix}`);
     log('  Нажми «Подписать». Окно MetaMask должно показать ровно это, иначе откажись:');
     for (const [key, value] of Object.entries(request.typedData.message)) log(`     ${key}: ${value}`);
-    log(`  Подписать должен ${accounts.map(checksumAddress).join(', ')}.`);
+    log(accounts.length > 1 ? `  Подписать должны, подписей ${request.count} из ${accounts.length}: ${accounts.map(checksumAddress).join(', ')}.` : `  Подписать должен ${checksumAddress(accounts[0])}.`);
     log(`Жду подпись, не больше ${minutes} минут. Прервать: Ctrl+C.`);
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`За ${minutes} минут подписи нет. Ничего не отправлено. Запусти эту же команду снова.`)), minutes * 60_000); });

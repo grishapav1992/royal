@@ -8,22 +8,21 @@ import { setOwnersCall, setSweeperCall, tronArguments } from '../../scripts/cryp
 import { UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { tronAddress } from '../../server/chain-gateway/tron';
-import { orderHash, orderHashCall, orderTypedData, type VaultOrder } from '../../server/chain-gateway/vault-owner';
+import { orderHash, orderHashCall, orderTypedData, vaultOrderCall, type VaultOrder } from '../../server/chain-gateway/vault-owner';
 import { pad, selector } from './evm-node';
-import { KEYS, phones, stage, type File, type Stage } from './tron-launch-fixture';
+import { KEYS, phones, signature, stage, type File, type Stage } from './tron-launch-fixture';
 import { orderDigest, TRX, typedHash, USD, wallet } from './tron-fixture';
 
 const DAY = 86_400, SECOND = wallet('operation second phone'), THIRD = wallet('operation third phone'), FRESH = wallet('operation new key');
 const text = (s: Stage) => s.lines.join('\n');
-type Launched = Stage & { at: TronAddresses; state(): ReturnType<typeof vaultState>; clear(): void; later(seconds: number): Promise<void> };
+type Launched = Stage & { at: TronAddresses; state(): ReturnType<typeof vaultState>; clear(): void };
 /** A casino wallet launched by the launch itself, and what it holds. */
 async function launched(t: TestContext, edit?: (file: File) => void, ...keys: (typeof SECOND)[]): Promise<Launched> {
   const s = await stage(t, { ...(edit ? { edit } : {}) });
   assert.equal(await s.send({ phone: phones(KEYS.phone, ...keys) }), 'done', text(s));
   s.lines.length = 0;
   const at = tronAddresses(s.settings.network, s.directory)!;
-  return Object.assign(s, { at, state: () => vaultState(tronReader(s.rpc), s.settings.network, at), clear: () => { s.lines.length = 0; },
-    later: async (seconds: number) => { await s.node.mine([], (s.node.times.get(s.node.head) ?? 0) + seconds); s.node.finalize(); } });
+  return Object.assign(s, { at, state: () => vaultState(tronReader(s.rpc), s.settings.network, at), clear: () => { s.lines.length = 0; } });
 }
 
 test('our digest of an order, the wallet of a phone, the vault and a second count of our own agree', async t => {
@@ -59,9 +58,9 @@ test('without the key a run only tells; with it the phone signs, and the pause w
   assert.equal(await s.operate('pause', [], { phone }), 'done', text(s));
   assert.equal((await s.state()).paused, true);
   const [asked] = phone.seen;
-  assert.deepEqual([asked.typedData.message.target, asked.typedData.message.data, asked.typedData.message.number, asked.groups.length], [checksumAddress(s.at.vault), selector('pause()'), '0', 1]);
+  assert.deepEqual([asked.typedData.message.target, asked.typedData.message.data, asked.typedData.message.number, asked.who, asked.count], [checksumAddress(s.at.vault), selector('pause()'), '0', [KEYS.phone.address], 1]);
   assert.match(asked.lines.at(-1)!, /Приказ действует до 25 декабря/);
-  assert.match(text(s), /Пауза: в блоке \d+, комиссия \d+(,\d+)? TRX\nГотово, оба узла это показывают\.\nКошелёк казино на паузе\. Снять её: команда resume\./);
+  assert.match(text(s), /Пауза: в блоке \d+, уже действует\. Жду окончательный блок[^\n]*\nПауза: в окончательном блоке \d+, комиссия \d+(,\d+)? TRX\nГотово, оба узла это показывают\.\nКошелёк казино на паузе\. Снять её: команда resume\./);
   s.clear();
   assert.equal(await s.operate('pause', [], { phone }), 'nothing');
   assert.match(text(s), /НА ПАУЗЕ, выводы стоят[\s\S]*Кошелёк казино уже на паузе/);
@@ -123,10 +122,14 @@ test('new owners sign too before they get the money; then the old phone alone or
   await assert.rejects(s.operate('owners', ['1', checksumAddress(KEYS.reserve.address)]), /это запасной ключ выводов/);
   assert.equal(await s.operate('owners', ['1', next[0]]), 'nothing');
   // Only the phone of now signs: the new one has not shown that it can.
-  await assert.rejects(s.operate('owners', ['2', ...next]), /Подписей не хватает\. Ничего не отправлено/);
-  assert.equal(s.node.sent.length, 2);
+  const alone = phones(KEYS.phone);
+  await assert.rejects(s.operate('owners', ['2', ...next], { phone: alone }), /Новые владельцы не подтвердили, что могут подписывать\. Приказ не подписан/);
+  // What the present owner has signed until then is an order to a wallet that does not exist, so nobody can carry it.
+  assert.deepEqual([alone.seen.length, alone.seen[0].typedData.domain, s.node.sent.length], [1, { ...alone.seen[0].typedData.domain as object, verifyingContract: checksumAddress(KEYS.deployer.address) }, 2]);
   s.clear();
-  assert.equal(await s.operate('owners', ['2', ...next], { phone: phones(KEYS.phone, SECOND) }), 'done', text(s));
+  const pair = phones(KEYS.phone, SECOND);
+  assert.equal(await s.operate('owners', ['2', ...next], { phone: pair }), 'done', text(s));
+  assert.deepEqual(pair.seen.map(r => [r.title, r.who.length, r.count]), [['Проверка новых владельцев', 2, 2], ['Новые владельцы', 1, 1]]);
   assert.match(text(s), new RegExp(`Станет, подписей 2 из 2:\n    ${next[0]}\n    ${next[1]}, новый`));
   assert.deepEqual([(await s.state()).threshold, (await s.state()).owners.sort()], [2, [KEYS.phone.address, SECOND.address].sort()]);
   s.clear();
@@ -161,8 +164,43 @@ test('an order done meanwhile without this signature is told, not repeated', asy
   assert.match(text(s), /Пауза: уже сделано\./);
   assert.equal(s.node.sent.length, 2);
   // Another order takes the number: this signature is worth nothing now.
-  await assert.rejects(s.operate('payer', [tronAddress(FRESH.address)], { phone: async r => { await s.operate('limits', ['reserve=150']); return phone(r); } }), /не принимает этот приказ\. Возможно, за это время отправили другой/);
+  await assert.rejects(s.operate('payer', [tronAddress(FRESH.address)], { phone: async r => { await s.operate('limits', ['reserve=150']); return phone(r); } }), /Новый ключ выводов: кошелёк казино за это время выполнил другое распоряжение, и этот приказ больше не действует\. Запусти эту же команду снова и подпиши заново/);
   assert.equal((await s.state()).payer, KEYS.payer.address);
+});
+
+test('an order whose number is taken, or whose hour has passed, says so and may be given again at once', async t => {
+  const s = await launched(t);
+  // Another order of the owner gets into the block between our trial and our transaction.
+  let once = true;
+  s.trouble.lost = async (_, path) => {
+    if (path === 'wallet/broadcasthex' && once) {
+      once = false;
+      const other: VaultOrder = { chainId: s.node.chainId, vault: s.at.vault, target: s.at.factory, data: setSweeperCall(FRESH.address), number: 0n, deadline: BigInt(s.node.times.get(s.node.head)!) + 600n };
+      await s.node.mine([{ to: s.at.vault, data: vaultOrderCall(other, signature(KEYS.phone, orderTypedData(other))), from: KEYS.gas.address }]);
+    }
+    return false;
+  };
+  await assert.rejects(s.operate('pause'), /Пауза: сеть отклонила транзакцию [0-9a-f]{64} \(REVERT\), списано [\d,]+ TRX, ничего не изменилось\. Причина: кошелёк казино за это время выполнил другое распоряжение, и этот приказ больше не действует\. Запусти эту же команду снова/);
+  s.trouble.lost = undefined;
+  assert.deepEqual([(await s.state()).paused, (await s.state()).sweeper], [false, FRESH.address]);
+  // The phone lies in a pocket for longer than the order lives.
+  await assert.rejects(s.operate('pause', [], { phone: async r => { await s.later(3700); return phones(KEYS.phone)(r); } }), /Пауза: срок этого приказа вышел\. Запусти эту же команду снова/);
+  assert.equal(await s.operate('pause'), 'done', text(s));
+});
+
+test('a change that was applied meanwhile is not called cancelled', async t => {
+  const s = await launched(t);
+  await s.operate('limits', ['casinoDay=80']);
+  await s.later(DAY);
+  await assert.rejects(s.operate('cancel', [], { phone: async r => { assert.equal(await s.operate('apply'), 'done'); return phones(KEYS.phone)(r); } }), /Отмена изменения: кошелёк казино за это время выполнил другое распоряжение/);
+  assert.equal((await s.state()).limits.casinoDay, 80n * USD);
+});
+
+test('no price of energy stands in the way of a pause', async t => {
+  const s = await launched(t);
+  s.node.energyPrice = 420n;
+  assert.equal(await s.operate('pause'), 'done', text(s));
+  assert.doesNotMatch(text(s), /сейчас не узнать/);
 });
 
 test('a lost answer and a transaction that gets into no block end in one order', async t => {

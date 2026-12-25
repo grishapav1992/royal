@@ -5,7 +5,7 @@ import { SUN, tronAddress, tronDigest, tronSigned, TRON_CHAIN_ID, TRON_NILE_CHAI
 import { tronRequest } from '../../server/chain-gateway/tron-rpc';
 import { providerUrls } from './mainnet-launch';
 import { pairReader, type BlockTag } from './pair-reader';
-import { AGAIN } from './safe-transaction';
+import { AGAIN as REPEAT } from './safe-transaction';
 import { formatCoins, READ_RETRY, Rpc, RpcError } from './testnet';
 import { signCreation } from './tron-create';
 
@@ -13,6 +13,9 @@ import { signCreation } from './tron-create';
 // two services, as on the other networks, but only over the HTTP interface every node of TRON has (/wallet for the newest block, /walletsolidity for
 // the final one): many of them, on the test network too, have no /jsonrpc. A transaction there has no nonce. It ends ten minutes after it is
 // signed, so what was sent and got no answer is waited for until then and never sent a second time before.
+
+/** What the owner does after a failed read. A pause must not wait for a node that stays silent. */
+export const AGAIN = REPEAT + ' Если узел молчит долго, задай другой: CHAIN_GATEWAY_RPC_TRON_PRIMARY или CHAIN_GATEWAY_RPC_TRON_SECONDARY, в Nile TRON_NILE вместо TRON.';
 
 export interface TronNetwork { id: 'tron' | 'tron-nile'; title: string; chainId: number; prefix: string; test: boolean; coin: 'TRX';
   token: { symbol: string; contract: string; decimals: number }; providers: readonly [string, string] }
@@ -166,10 +169,10 @@ export async function tronTime(rpc: TronPair) {
 }
 
 export interface TronFee { feeLimit: bigint; most: bigint; energy: bigint }
-/** What a transaction of `size` raw bytes costs at most; refused while energy is dearer than MAX_ENERGY_SUN. */
-export async function tronFee(read: TronReader, energy: bigint, size: number): Promise<TronFee> {
+/** What a transaction of `size` raw bytes costs at most; refused while energy is dearer than `ceiling` sun. An order has none: its cost is told before it is signed, and a pause cannot wait for a price. */
+export async function tronFee(read: TronReader, energy: bigint, size: number, ceiling?: bigint): Promise<TronFee> {
   const [price, byte] = (await read.both(async p => Object.values(await asTron(p).prices()).join(), 'цены сети')).split(',').map(BigInt);
-  if (price > MAX_ENERGY_SUN) throw new Error(`Энергия в TRON подорожала: ${price} sun, предел скрипта ${MAX_ENERGY_SUN}. Ничего не подписано.`);
+  if (ceiling && price > ceiling) throw new Error(`Энергия в TRON подорожала: ${price} sun, предел скрипта ${ceiling}. Ничего не подписано.`);
   const feeLimit = SPARE(energy) * price;
   return { feeLimit, most: feeLimit + (BigInt(size) + SIGNATURE_BYTES) * byte, energy };
 }
@@ -178,16 +181,22 @@ export const sunOf = async (read: TronReader, address: string) => await read.eth
 
 /** A signed transaction: what nodes take, its id, and the time (ms) after which no block takes it. */
 export interface TronSent { id: string; signed: string; end: string }
+/** The most the final blocks of the two nodes may be apart, in milliseconds. */
+const APART_MS = 300_000n;
+/** The final block a transaction names, and the time it is signed at. The earlier one of the two nodes: a time ahead of the network's would keep the transaction from ending. */
 const reference = async (rpc: TronPair): Promise<TronReference> => {
+  let apart = false;
   for (let i = 0; i < READ_RETRY.attempts; i++) {
     if (i) await wait(READ_RETRY.waitMs);
     try {
-      const { hash, time } = await rpc.primary.block(true);
+      const [first, last] = (await Promise.all([rpc.primary.block(true), rpc.secondary.block(true)])).sort((a, b) => a.time < b.time ? -1 : 1), { hash, time } = first;
+      apart = last.time - time > APART_MS;
+      if (apart) continue;
       // The first eight bytes of a block hash are its number, so the hash holds both parts of a reference.
       return { refBytes: hash.slice(12, 16), refHash: hash.slice(16, 32), timestamp: time, expiration: time + TRON_TX_MS };
     } catch (error) { if (!(error instanceof RpcError)) throw error; }
   }
-  throw new Error('Провайдер не ответил: последний окончательный блок. Ничего не подписано. ' + AGAIN);
+  throw new Error((apart ? 'Один из узлов отстал: окончательные блоки разошлись больше чем на пять минут' : 'Провайдер не ответил: последний окончательный блок') + '. Ничего не отправлено. ' + AGAIN);
 };
 export async function signCall(rpc: TronPair, signer: GasSigner, to: string, data: string, feeLimit: bigint): Promise<TronSent> {
   const call = { owner: signer.address, to, data, feeLimit, ...await reference(rpc) }, digest = tronDigest(call);
@@ -220,15 +229,15 @@ export class TronRefused extends Error { constructor(readonly code: string, mess
 export const TRON_WAIT = { lookMs: 3_000, longestMs: Number(TRON_TX_MS) + 180_000 };
 export const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 /**
- * Waits for a transaction to be in a block (`final`: in a final one, about a minute later) at both nodes. 'gone': it is in none, and the final block of
- * both is past its end, so it never will be. 'late': the nodes did not say in time.
+ * Waits for a transaction to be in a block (`final`: in a final one, about a minute later), with the same end at both nodes: one of them alone is not
+ * believed. 'gone': it is in none, and the final block of both is past its end, so it never will be. 'late': the nodes did not say, or did not agree, in time.
  */
 export async function follow(rpc: TronPair, sent: Pick<TronSent, 'id' | 'end'>, final: boolean, once = false): Promise<TronOutcome | 'gone' | 'late' | 'waiting'> {
-  const end = BigInt(sent.end), stop = Date.now() + TRON_WAIT.longestMs, nodes = [rpc.primary, rpc.secondary];
+  const end = BigInt(sent.end), stop = Date.now() + TRON_WAIT.longestMs, nodes = [rpc.primary, rpc.secondary], same = (o: TronOutcome) => [o.block, o.ok, o.contract].join();
   for (;;) {
     try {
       const found = await Promise.all(nodes.map(node => node.outcome(sent.id, final)));
-      if (found[0] && found[1]) return found[0];
+      if (found[0] && found[1] && same(found[0]) === same(found[1])) return found[0];
       if (!found[0] && !found[1]) {
         // The transaction is looked for again after the heads: a block may come in between.
         const heads = await Promise.all(nodes.map(node => node.block(true)));
