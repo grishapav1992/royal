@@ -1,14 +1,22 @@
--- Back to the test coins as they were, only while no player has a deposit address of the new journal: money sent to one would be lost to sight.
+-- Back to the test coins as they were, only while the new journal is empty: no deposit address (money sent to one would be lost to sight), no
+-- money of a player and no withdrawal of the casino. switch.py asks the same tables (USED).
 -- The new schemas are put aside as well, not deleted.
 BEGIN;
 SET LOCAL lock_timeout = '10s';
-DO $$ BEGIN
-  IF to_regclass('royal_payments.chain_addresses') IS NOT NULL THEN
-    LOCK TABLE royal_payments.chain_addresses IN ACCESS EXCLUSIVE MODE;
-    IF EXISTS (SELECT 1 FROM royal_payments.chain_addresses) THEN
-      RAISE EXCEPTION 'A player has an address for real money';
+DO $$
+DECLARE
+  part text;
+  used boolean;
+BEGIN
+  FOREACH part IN ARRAY ARRAY['chain_addresses','crypto_ledger','chain_casino_withdrawals'] LOOP
+    IF to_regclass('royal_payments.' || part) IS NOT NULL THEN
+      EXECUTE format('LOCK TABLE royal_payments.%I IN ACCESS EXCLUSIVE MODE', part);
+      EXECUTE format('SELECT EXISTS (SELECT 1 FROM royal_payments.%I)', part) INTO used;
+      IF used THEN
+        RAISE EXCEPTION 'Real money is already in the journal: %', part;
+      END IF;
     END IF;
-  END IF;
+  END LOOP;
   ALTER SCHEMA royal_payments RENAME TO royal_payments_unused_STAMP;
   IF to_regnamespace('royal_cash') IS NOT NULL THEN
     ALTER SCHEMA royal_cash RENAME TO royal_cash_unused_STAMP;

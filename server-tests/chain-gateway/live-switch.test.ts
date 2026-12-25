@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { privateToAddress } from '@ethereumjs/util';
 import pg from 'pg';
@@ -30,7 +31,27 @@ const TEST_FILE = JSON.stringify({ networks: [{ id: 'base-sepolia', name: 'Base 
   dailyRequestBudget: { primary: 100_000, secondary: 100_000 }, depositRisk: { mode: 'testnet-skip', holdScore: 71 }, tokens: [{ symbol: 'USDC', contract: at(0xc0ffee), decimals: 6, blacklist: 'none' }] }] });
 const nodes = (id: string) => Object.fromEntries(['PRIMARY', 'SECONDARY'].map(end => [`CHAIN_GATEWAY_RPC_${id}_${end}`, `https://${end.toLowerCase()}.invalid`]));
 
-test('the switch keeps the test journal whole beside an empty one, and the way back closes with the first address for real money', async t => {
+const kit = fileURLToPath(new URL('../../deployment/cashier-live', import.meta.url));
+/** What journal() of switch.py says of this database: its own questions, asked here in place of docker. */
+async function journal(admin: pg.Pool) {
+  const run = spawn('python3', ['-B', '-c', `import json, sys
+sys.path.insert(0, sys.argv[1])
+import switch
+def ask(text):
+    print(json.dumps(text), flush=True)
+    return json.loads(sys.stdin.readline())
+switch.sql = ask
+print(json.dumps({'held': switch.journal()}), flush=True)`, kit], { stdio: ['pipe', 'pipe', 'inherit'] });
+  for await (const line of createInterface({ input: run.stdout })) {
+    const said = JSON.parse(line) as string | { held: unknown };
+    if (typeof said !== 'string') return said.held;
+    const [[value]] = (await admin.query({ text: said, rowMode: 'array' })).rows;
+    run.stdin.write(JSON.stringify(JSON.stringify(value)) + '\n');
+  }
+  throw new Error('switch.py said nothing');
+}
+
+test('the switch keeps the test journal whole beside an empty one, and the way back closes with the first address or money of the real one', async t => {
   const admin = new pg.Pool({ ...databaseConfig(), max: 4 });
   t.after(() => admin.end());
   await admin.query('CREATE ROLE royal_payments_app');
@@ -66,9 +87,10 @@ test('the switch keeps the test journal whole beside an empty one, and the way b
   assert.deepEqual(await rows('SELECT * FROM royal_game.payment_credit_wallets'), []);
   assert.deepEqual(await rows(`SELECT network FROM royal_payments_test_${STAMP}.chain_addresses`), [{ network: 'base-sepolia' }]);
   assert.deepEqual(await rows("SELECT pg_get_userbyid(nspowner) AS owner,to_regnamespace('royal_cash') AS cash FROM pg_namespace WHERE nspname='royal_payments'"), [{ owner: 'royal_payments_app', cash: null }]);
+  assert.deepEqual(await journal(admin), { environment: null, networks: [], used: false }, 'a schema without a table');
   now = await service(realEnv, real);
   await now.chain.ready;
-  assert.deepEqual(await rows('SELECT environment FROM royal_payments.chain_ledger_environment'), [{ environment: 'mainnet' }]);
+  assert.deepEqual(await journal(admin), { environment: 'mainnet', networks: [], used: false });
   await assert.rejects(admin.query(script('switch.sql').replaceAll(STAMP, '20261225130000')), /The journal does not hold test coins/);
   await admin.query('ROLLBACK');
   await now.db.close();
@@ -90,10 +112,18 @@ test('the switch keeps the test journal whole beside an empty one, and the way b
   const games = open('royal_cash');
   await games.exec('CREATE TABLE cash_accounts(id TEXT PRIMARY KEY)');
   await games.close();
+  // Money needs no address: the owner may credit a player, and take the casino's own money out.
+  const closed = async (part: string, networks: string[]) => {
+    assert.deepEqual(await journal(admin), { environment: 'mainnet', networks, used: true });
+    await assert.rejects(admin.query(script('restore.sql')), new RegExp('Real money is already in the journal: ' + part));
+    await admin.query('ROLLBACK');
+  };
+  await now.db.prepare('INSERT INTO accounts VALUES (?)').run(player);
+  await now.db.prepare('INSERT INTO crypto_ledger(account_id,operation_id,entry_key,available_delta,reserved_delta,counterparty_delta,balance_units,reserved_units,created_at) VALUES (?,?,?,1,0,-1,1,0,1)').run(player, randomUUID(), 'adjustment:x');
+  await closed('crypto_ledger', []);
   await now.chain.requestSearch(player, 'base');
+  await closed('chain_addresses', ['base']);
   await now.db.close();
-  await assert.rejects(admin.query(script('restore.sql')), /A player has an address for real money/);
-  await admin.query('ROLLBACK');
   assert.deepEqual(await rows('SELECT environment FROM royal_payments.chain_ledger_environment'), [{ environment: 'mainnet' }], 'a refused way back changes nothing');
 });
 
@@ -121,7 +151,7 @@ sys.path.insert(0, sys.argv[1])
 import switch
 switch.SECRETS = Path(sys.argv[2]); switch.NEXT = switch.SECRETS / 'next'; switch.ROOT_USER = switch.SERVICE_USER = os.getuid()
 mounted, chosen, _ = switch.read_new()
-print(json.dumps(switch.overlay(switch.NEXT, mounted, chosen)))`, fileURLToPath(new URL('../../deployment/cashier-live', import.meta.url)), secrets], { encoding: 'utf8' });
+print(json.dumps(switch.overlay(switch.NEXT, mounted, chosen)))`, kit, secrets], { encoding: 'utf8' });
   assert.equal(made.status, 0, made.stderr);
   const overlay = JSON.parse(made.stdout) as { services: { payments: { environment: Record<string, string> } }; secrets: Record<string, { file: string }> };
   const env = Object.fromEntries(Object.entries(overlay.services.payments.environment).map(([name, value]) => [name, value.startsWith('/run/secrets/') ? overlay.secrets[value.slice(13)].file : value]));

@@ -35,13 +35,15 @@ class Server:
         self.schemas = {'royal_payments': {'environment': 'test', 'networks': ['base-sepolia']}, 'royal_cash': 'test games'}
         self.wallets, self.active, self.accounts, self.log, self.breaks, self.on_start = 'test balances', 0, 1, [], None, None
         self.judges, self.answer, self.tags, self.spoils = True, None, {'game': 'image-game', 'payments': 'image-payments'}, {}
+        self.ill, self.stuck, self.silent, self.slow = None, None, False, False
         self.running = {}
         for service in s.SERVICES:
             self.up(service, [s.LIVE / 'compose.yaml', s.LIVE / 'compose.payments.yaml', s.LIVE / s.TEST])
         self.log.clear()
-        s.subprocess = types.SimpleNamespace(run=self.process, CalledProcessError=subprocess.CalledProcessError, SubprocessError=subprocess.SubprocessError)
-        seconds = itertools.count(20261225000000)
-        s.time = types.SimpleNamespace(strftime=lambda *_: str(next(seconds)), gmtime=lambda: None, monotonic=lambda: 0, sleep=lambda _: None)
+        s.subprocess = types.SimpleNamespace(run=self.process, CalledProcessError=subprocess.CalledProcessError, SubprocessError=subprocess.SubprocessError,
+                                              TimeoutExpired=subprocess.TimeoutExpired)
+        seconds, clock = itertools.count(20261225000000), itertools.count(0, 100)
+        s.time = types.SimpleNamespace(strftime=lambda *_: str(next(seconds)), gmtime=lambda: None, monotonic=lambda: next(clock), sleep=lambda _: None)
         s.signal = types.SimpleNamespace(signal=lambda *_: None, SIG_IGN=None)
 
     def new_settings(self, networks=('base',), **settings):
@@ -60,6 +62,8 @@ class Server:
             code, out, error = 0, self.answered([str(a) for a in args], input), ''
         except LookupError as failure:
             code, out, error = 1, '', 'ERROR:  ' + str(failure.args[0])
+        except SystemExit as failure:
+            code, out, error = failure.code, '', ''
         if check and code:
             raise subprocess.CalledProcessError(code, 'docker', stderr=error)
         return types.SimpleNamespace(returncode=code, stdout=out, stderr=error)
@@ -67,33 +71,45 @@ class Server:
     def answered(self, args, text):
         words = args[1:]
         if words[0] == 'inspect':
-            return json.dumps([self.running[next(service for service, name in self.s.SERVICES.items() if name == words[1])]])
+            return json.dumps([self.running[self.service(words[1])]])
         if words[:2] == ['image', 'inspect']:
             return json.dumps([{'Id': self.tags[words[2]]}])
+        if words[0] == 'ps' and words[-1] == '{{.Names}}':
+            return '\n'.join(['royal-caddy-1', *(self.s.SERVICES[service] for service, row in self.running.items() if row['State']['Health']['Status'] != 'stopped')])
         if words[0] == 'ps':
             return 'royal-caddy-1 same\n'
+        if words[0] == 'rm':
+            assert words[-1] == self.s.JUDGE
+            return ''
         if words[0] == 'stop':
-            service = next(service for service, name in self.s.SERVICES.items() if name == words[-1])
+            service = self.service(words[-1])
+            if service == self.stuck:
+                raise LookupError('did not stop')
             self.running[service]['State']['Health']['Status'] = 'stopped'
             self.log.append('stop ' + service)
             return ''
         if words[0] == 'exec':
-            if 'grep' in words:
-                if not self.judges:
-                    raise LookupError('no such word')
-                return ''
+            if self.silent:
+                raise LookupError('the database is starting up')
             return self.database(text)
         files = [Path(words[i + 1]) for i, word in enumerate(words) if word == '-f']
         if 'config' in words:
             return json.dumps(self.config(files))
         if 'run' in words:
-            assert 'PGHOST=127.0.0.1' in words and words[-1] == '--check-settings'
+            assert 'PGHOST=127.0.0.1' in words and words[-1].startswith('grep -q check-settings') and words[-1].endswith('--check-settings')
+            if self.slow:
+                raise subprocess.TimeoutExpired('docker', 120)
+            if not self.judges:
+                raise SystemExit(3)
             overlay = json.loads(files[-1].read_text())
             networks = json.loads(Path(overlay['secrets']['cashier_live_networks_json']['file']).read_text())['networks']
             return 'noise\n' + json.dumps(self.answer or {'environment': 'mainnet', 'telegram': True, 'sanctions': True, 'ownerWithdrawals': True, 'signer': 'turnkey',
                                                           'networks': [{'id': row['id'], **NETWORK} for row in networks]})
         self.up(words[-1], files)
         return ''
+
+    def service(self, name):
+        return next(service for service, known in self.s.SERVICES.items() if known == name)
 
     def config(self, files):
         services = {service: {'image': service, 'environment': {'OWN': service}, 'secrets': []} for service in self.s.SERVICES}
@@ -121,7 +137,7 @@ class Server:
         if broken:
             self.breaks = None
         self.running[service] = {'Id': service + str(len(self.log)), 'Image': self.tags[service], 'Mounts': [], 'NetworkSettings': {'Networks': {}},
-            'State': {'Health': {'Status': 'healthy'}}, 'Config': {'Env': [k + '=' + v for k, v in {**env, **({'EXTRA': '1'} if broken else {})}.items()], 'User': '1000', 'Cmd': None, 'Entrypoint': None,
+            'State': {'Health': {'Status': 'unhealthy' if self.ill == service and self.s.OVERLAY in [f.name for f in files] else 'healthy'}}, 'Config': {'Env': [k + '=' + v for k, v in {**env, **({'EXTRA': '1'} if broken else {})}.items()], 'User': '1000', 'Cmd': None, 'Entrypoint': None,
                 'Labels': {'com.docker.compose.project.config_files': ','.join(map(str, files)), 'com.docker.compose.service': service}},
             'HostConfig': {key: None for key in ['PortBindings', 'Memory', 'NanoCpus', 'CpuShares', 'ReadonlyRootfs', 'CapDrop', 'SecurityOpt', 'RestartPolicy']}}
         if self.on_start:
@@ -129,10 +145,11 @@ class Server:
 
     def database(self, text):
         found = self.schemas.get('royal_payments')
-        if text.startswith('SELECT to_regclass'):
-            return 't' if found and found['environment'] else 'f'
+        used = bool(found and (found['networks'] or found.get('money')))
+        if text.startswith('SELECT coalesce(json_agg(name)'):
+            return json.dumps(['chain_ledger_environment', *self.s.USED] if found and found['environment'] else [])
         if text.startswith('SELECT json_build_object'):
-            return json.dumps(found)
+            return json.dumps({'environment': found['environment'], 'networks': found['networks'], 'used': used})
         if text.startswith('SELECT to_regnamespace'):
             return 't' if re.search(r"'(\w+)'", text)[1] in self.schemas else 'f'
         if 'royal_game.accounts' in text:
@@ -146,8 +163,8 @@ class Server:
                 self.schemas[f'{name}_test_{stamp}'] = self.schemas.pop(name)
             self.schemas['royal_payments'], self.wallets = {'environment': None, 'networks': []}, None
         else:
-            if found['networks']:
-                raise LookupError('A player has an address for real money')
+            if used:
+                raise LookupError('Real money is already in the journal: crypto_ledger')
             for name in ['royal_payments', 'royal_cash']:
                 if name in self.schemas:
                     self.schemas[f'{name}_unused_{stamp}'] = self.schemas.pop(name)
@@ -220,37 +237,40 @@ class Switch(unittest.TestCase):
     def test_an_interrupted_run_is_finished_by_a_rollback(self):
         server, s = self.server, self.s
         server.new_settings()
-        before, undo = server.state(), s.restore
-        for point in ['stop', 'sql', 'start']:
-            s.restore = lambda: None  # The power went off: nobody undoes anything.
-            name = point if point != 'sql' else 'write'
-            real = getattr(s, name)
-            calls = []
-
-            def dies(*args):
-                calls.append(args)
-                if name == 'write' and args[0].name != s.OVERLAY or name == 'write' and args[0].parent != s.LIVE:
-                    return real(*args)
-                raise KeyboardInterrupt
-            code = s.check()['code']
-            setattr(s, name, dies)
-            with self.assertRaises(KeyboardInterrupt):
-                s.apply(code)
-            setattr(s, name, real)
-            s.restore = undo
-            self.assertTrue(calls)
-            self.refused('rollback first')
+        before = server.state()
+        for name, when in [('stop', lambda *_: True), ('write', lambda path, *_: path == s.LIVE / s.OVERLAY), ('start', lambda *_: True)]:
+            self.dies_at(name, when)
             self.assertEqual(s.rollback(), {'rolledBack': True})
-            self.assertEqual(server.state(), before, point)
+            self.assertEqual(server.state(), before, name)
 
-    def test_a_rollback_is_refused_once_a_player_has_an_address(self):
+    def dies_at(self, name, when=lambda *_: True):
+        """The power goes off when `name` of the script is called: nobody undoes anything."""
+        s, undo, real, code = self.s, self.s.restore, getattr(self.s, name), self.s.check()['code']
+
+        def dies(*args):
+            if when(*args):
+                raise KeyboardInterrupt
+            return real(*args)
+        s.restore = lambda: None
+        setattr(s, name, dies)
+        with self.assertRaises(KeyboardInterrupt):
+            s.apply(code)
+        setattr(s, name, real)
+        s.restore = undo
+        self.refused('rollback first')
+
+    def test_a_rollback_is_refused_once_there_is_an_address_or_money(self):
         server, s = self.server, self.s
         server.new_settings()
         before = server.state()
         s.apply(s.check()['code'])
-        server.schemas['royal_payments']['networks'] = ['base']
-        self.refused('Players have addresses for real money', s.rollback)
-        server.schemas['royal_payments']['networks'] = []
+        # The owner credited a player or took money out: nobody needs an address for that.
+        for use in [{'networks': ['base']}, {'money': True}]:
+            server.schemas['royal_payments'] |= use
+            server.log.clear()
+            self.refused('Real money is already in the journal', s.rollback)
+            self.assertEqual(server.log, [])
+            server.schemas['royal_payments'] = {'environment': 'mainnet', 'networks': []}
         extra = s.LIVE / 'compose.other.yaml'
         extra.write_text('of another release')
         server.up('game', [*s.files_of(server.running['game']), extra])
@@ -295,7 +315,85 @@ class Switch(unittest.TestCase):
         self.assertEqual((env['CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED'], 'CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS' in env, 'CHAIN_GATEWAY_RPC_TRON_PRIMARY_FILE' in env), ('true', False, True))
         self.assertEqual({row.split()[1] for row in server.log}, {'payments'}, 'the game goes on')
         self.assertEqual(server.schemas['royal_payments'], journal)
-        self.refused('Settings were changed since the switch', s.rollback)
+        self.refused('Real money is already in the journal', s.rollback)
+
+    def test_the_test_coins_can_come_back_also_after_later_settings_and_again_after_another_switch(self):
+        server, s = self.server, self.s
+        server.new_settings()
+        before = server.state()
+        for _ in range(2):
+            s.apply(s.check()['code'])
+            server.new_settings(payoutsOpen=True)
+            s.apply(s.check()['code'])
+            s.rollback()
+            state = server.state()
+            state['secrets'] = [name for name in state['secrets'] if not name.startswith('live-')]
+            self.assertEqual(state, before)
+            self.assertEqual(list(s.STATE.glob('[0-9]*.json')), [], 'no note of the undone runs is in force')
+
+    def test_an_interrupted_new_network_stays_once_players_have_addresses_in_it(self):
+        server, s = self.server, self.s
+        self.switched()
+        server.new_settings(networks=['base', 'tron'])
+        old = (s.LIVE / s.OVERLAY).read_text()
+        for given in [[], ['base'], ['tron']]:
+            # The settings are in force when the power goes off.
+            self.dies_at('environment', lambda row: 'CHAIN_GATEWAY_RPC_TRON_PRIMARY_FILE' in json.dumps(row))
+            server.schemas['royal_payments']['networks'] = given
+            if given != ['tron']:
+                s.rollback()
+                self.assertEqual((s.LIVE / s.OVERLAY).read_text(), old)
+        self.refused('not in the old settings .tron.: the new cashier stays on$', s.rollback)
+        self.assertIn('CHAIN_GATEWAY_RPC_TRON_PRIMARY_FILE', json.dumps(server.running['payments']))
+        self.assertEqual(server.running['payments']['State']['Health']['Status'], 'healthy')
+        server.new_settings(networks=['base'])
+        self.refused('not in the new settings: tron')
+
+    def test_a_new_cashier_that_stays_but_is_broken_is_repaired_with_new_settings(self):
+        server, s = self.server, self.s
+        server.new_settings()
+
+        def given(service, files):
+            if service == 'payments':
+                server.schemas['royal_payments']['networks'] = ['base']
+        server.ill, server.on_start = 'payments', given
+        self.refused('stays on, but is not healthy: payments', lambda: s.apply(s.check()['code']))
+        self.assertEqual(server.running['game']['State']['Health']['Status'], 'healthy')
+        self.assertFalse((s.STATE / 'running.json').exists())
+        server.new_settings()
+        report = s.check()
+        self.assertEqual((report['restarts'], report['notHealthyNow']), (['payments'], ['payments']))
+        server.ill = None
+        self.assertTrue(s.apply(report['code'])['applied'])
+
+    def test_a_service_that_does_not_stop_and_a_silent_database_lose_nothing(self):
+        server, s = self.server, self.s
+        server.new_settings()
+        before = server.state()
+        server.stuck = 'payments'
+        self.refused('Does not stop: royal-payments-1', lambda: s.apply(s.check()['code']))
+        self.assertEqual(server.state(), before)
+        server.stuck = None
+
+        def silent(service, files):
+            server.silent = service == 'game' and s.OVERLAY in [f.name for f in files]
+        server.breaks, server.on_start = 'game', silent
+        self.refused('The database refused', lambda: s.apply(s.check()['code']))
+        self.assertTrue((s.STATE / 'running.json').exists(), 'the run is still open')
+        self.refused('The database refused', s.rollback)
+        server.silent, real = False, s.sql
+        s.sql = lambda text: (_ for _ in ()).throw(RuntimeError('The database refused: lock timeout')) if text.startswith('-- Back') else real(text)
+        self.refused('lock timeout', s.rollback)
+        self.assertTrue((s.STATE / 'running.json').exists(), 'an empty journal is no reason to stay')
+        s.sql = real
+        s.rollback()
+        self.assertEqual(server.state(), before)
+
+    def test_nothing_comes_back_once_the_test_journal_is_deleted(self):
+        old = self.switched()['testJournalKeptAs']
+        del self.server.schemas[old]
+        self.refused('not applied', self.s.rollback)
+        self.assertEqual(self.server.running['payments']['State']['Health']['Status'], 'healthy')
 
     def test_the_code_belongs_to_what_was_shown(self):
         server, s = self.server, self.s
@@ -356,6 +454,9 @@ class Switch(unittest.TestCase):
             self.refused(words)
         server.answer, server.judges = None, False
         self.refused('Install the payment service')
+        server.slow = True
+        self.refused('did not judge the settings in time')
+        server.slow = False
         server.judges, server.tags['payments'] = True, 'another program'
         self.refused('Image tag moved: payments')
         server.tags['payments'] = 'image-payments'

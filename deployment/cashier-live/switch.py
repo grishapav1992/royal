@@ -2,7 +2,7 @@
 
 Usage: switch.py check            shows what would change and a code; changes nothing
        switch.py apply <code>     does exactly what was shown
-       switch.py rollback         back to the test coins, only while no player has an address for real money; also finishes an interrupted run
+       switch.py rollback         back to the test coins, only while the journal of real money is empty; also finishes an interrupted run
 
 The new settings and keys lie in /opt/royal-payment-secrets/next. They are compared, moved and never printed.
 Nothing is deleted from the database: the journal of the test coins is put aside under another name.
@@ -29,6 +29,8 @@ TEST, OVERLAY = 'compose.cashier-test.yaml', 'compose.cashier-live.yaml'
 DATABASE = 'royal-finance-sim-finance-db-1'
 SIGNALS = [signal.SIGTERM, signal.SIGINT, signal.SIGHUP]
 UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+# A row in any of these: a player may send real money, somebody has it already, or the casino has moved it. restore.sql asks the same.
+USED = ['chain_addresses', 'crypto_ledger', 'chain_casino_withdrawals']
 LOCKS = ['/opt/royal-releases/themed-publish.lock', '/opt/royal/.client-presentation-deploy.lock',
          '/opt/royal-game-modules-state/module.lock']
 # The game first: it creates the schema of the money in the games, which the payment service then fills.
@@ -38,6 +40,7 @@ FILES = {'networks.json': 'CHAIN_GATEWAY_CONFIG_FILE', 'gas-key': 'CHAIN_GATEWAY
 SIGNERS = {'turnkey-key.json': ('turnkey', 'TURNKEY_API_KEY_FILE'), 'signer-secret': ('signingServer', 'PAYOUT_SIGNER_SECRET_FILE')}
 NODES = {'primary': '_PRIMARY', 'secondary': '_SECONDARY', 'primary-spare': '_PRIMARY_SPARE', 'secondary-spare': '_SECONDARY_SPARE'}
 ROOT_USER, SERVICE_USER = 0, 1000
+JUDGE = 'royal-cashier-live-check'
 SETTINGS = {'accounts', 'minDepositUnits', 'payoutsOpen'}
 
 
@@ -96,11 +99,14 @@ def script(name, stamp):
 
 
 def journal():
-    """Which money the journal holds, and the networks where players already have addresses."""
-    if sql("SELECT to_regclass('royal_payments.chain_ledger_environment') IS NOT NULL") != 't':
-        return {'environment': None, 'networks': []}
-    return json.loads(sql("SELECT json_build_object('environment',(SELECT environment FROM royal_payments.chain_ledger_environment),"
-                          "'networks',(SELECT coalesce(json_agg(DISTINCT network),'[]') FROM royal_payments.chain_addresses))"))
+    """Which money the journal holds, the networks where players already have addresses, and whether it is in use at all."""
+    listed = ','.join("'" + name + "'" for name in ['chain_ledger_environment', *USED])
+    there = json.loads(sql(f"SELECT coalesce(json_agg(name),'[]') FROM unnest(ARRAY[{listed}]) name WHERE to_regclass('royal_payments.'||name) IS NOT NULL"))
+    # A service that died at its first start leaves only some of the tables.
+    environment = '(SELECT environment FROM royal_payments.chain_ledger_environment)' if 'chain_ledger_environment' in there else 'NULL'
+    networks = "(SELECT coalesce(json_agg(DISTINCT network),'[]') FROM royal_payments.chain_addresses)" if 'chain_addresses' in there else "'[]'::json"
+    used = ' OR '.join(['false', *(f'EXISTS(SELECT 1 FROM royal_payments.{name})' for name in USED if name in there)])
+    return json.loads(sql(f"SELECT json_build_object('environment',{environment},'networks',{networks},'used',{used})"))
 
 
 def active_matches():
@@ -193,6 +199,12 @@ def expected(files, planned, before):
     return result
 
 
+def networks_of(present):
+    """The networks an overlay in use watches."""
+    file = json.loads(present.read_text())['secrets']['cashier_live_networks_json']['file']
+    return [row['id'] for row in json.loads(Path(file).read_text())['networks']]
+
+
 def cashier_settings(files, row):
     """The settings the present overlay gives the service: they leave together with it."""
     present = [LIVE / name for name in [TEST, OVERLAY] if LIVE / name in files_of(row)]
@@ -202,12 +214,20 @@ def cashier_settings(files, row):
 
 
 def judged(files, planned):
-    """The program itself reads the new settings and keys, in a container of its own that knows no database."""
-    require(subprocess.run(['docker', 'exec', SERVICES['payments'], 'grep', '-q', 'check-settings', 'dist-server/payments.js']).returncode == 0,
-            'Install the payment service that can check its settings first')
-    args = [*compose([*files['payments'], planned]), 'run', '--rm', '--no-deps', '-T', '--pull', 'never', '-e', 'PGHOST=127.0.0.1', '-e', 'PGPORT=1',
-            'payments', 'node', 'dist-server/payments.js', '--check-settings']
-    done = subprocess.run(args, text=True, capture_output=True, cwd=LIVE, timeout=120)
+    """The program itself reads the new settings and keys, in a container of its own that knows no database. The running one may be broken: it is not asked."""
+    # A program that does not know the flag would start as a service, so it is looked for first.
+    ask = 'grep -q check-settings dist-server/payments.js || exit 3; exec node dist-server/payments.js --check-settings'
+    args = [*compose([*files['payments'], planned]), 'run', '--rm', '--name', JUDGE, '--no-deps', '-T', '--pull', 'never', '-e', 'PGHOST=127.0.0.1', '-e', 'PGPORT=1',
+            'payments', 'sh', '-c', ask]
+    clean = lambda: subprocess.run(['docker', 'rm', '-f', JUDGE], capture_output=True, timeout=60)
+    clean()
+    try:
+        done = subprocess.run(args, text=True, capture_output=True, cwd=LIVE, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('The payment service did not judge the settings in time') from None
+    finally:
+        clean()
+    require(done.returncode != 3, 'Install the payment service that can check its settings first')
     try:
         answer = json.loads(done.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -225,10 +245,13 @@ def persistent():
     return {name: identity for name, identity in (row.split() for row in rows) if name not in SERVICES.values()}
 
 
-def stop():
-    for name in reversed(SERVICES.values()):
+def stop(services):
+    """What does not run after this may be missing altogether; what still runs must not meet the changes that follow."""
+    for service in reversed(services):
         with suppress(subprocess.CalledProcessError):
-            run(['docker', 'stop', '-t', '60', name])
+            run(['docker', 'stop', '-t', '60', SERVICES[service]])
+    left = {*run(['docker', 'ps', '--format', '{{.Names}}']).split()} & {SERVICES[service] for service in services}
+    require(not left, 'Does not stop: ' + ', '.join(sorted(left)))
 
 
 def start(service, files):
@@ -241,12 +264,25 @@ def start(service, files):
     raise RuntimeError('Service did not become healthy: ' + service)
 
 
+def start_all(services, files):
+    """The names of those that did not start: one that fails must not keep the others down."""
+    failed = []
+    for service in services:
+        try:
+            start(service, files[service])
+        except (RuntimeError, subprocess.SubprocessError):
+            failed.append(service)
+    return failed
+
+
 def plan():
     require(not (STATE / 'running.json').exists(), 'The last run was interrupted: rollback first')
     before = {service: inspect(name) for service, name in SERVICES.items()}
-    require(all(row['State']['Health']['Status'] == 'healthy' for row in before.values()), 'Service is not healthy')
+    ill = sorted(service for service, row in before.items() if row['State'].get('Health', {}).get('Status') != 'healthy')
     held = journal()
     first = held['environment'] == 'test'
+    # New settings may be what repairs the cashier.
+    require(not ill or not first, 'Service is not healthy: ' + ', '.join(ill))
     require(held['environment'] in ['test', 'mainnet'], 'The journal of the cashier is not known')
     names = {service: files_of(row) for service, row in before.items()}
     require(all(LIVE / (TEST if first else OVERLAY) in row for row in names.values()), 'The running services and the journal disagree about the money')
@@ -267,7 +303,7 @@ def plan():
     code = hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:8]
     restarts = list(SERVICES) if first else ['payments']
     report = {'code': code, 'change': 'from test coins to real money, with an empty journal' if first else 'new settings, the journal stays', 'restarts': restarts,
-              'settings': answer, 'activeMatches': active_matches() if first else None}
+              'notHealthyNow': ill, 'settings': answer, 'activeMatches': active_matches() if first else None}
     return {'report': report, 'code': code, 'first': first, 'restarts': restarts, 'before': before, 'names': names, 'files': files, 'mounted': mounted, 'chosen': chosen, 'added': added, 'kept': kept}
 
 
@@ -285,12 +321,12 @@ def apply(code):
     # Written before anything changes: a rollback reads it after an interruption of any kind.
     present = LIVE / OVERLAY
     note = {'stamp': stamp, 'first': p['first'], 'names': {service: [str(n) for n in row] for service, row in p['names'].items()}, 'restarts': p['restarts'],
-            'overlay': present.read_text() if present.exists() else None}
+            'overlay': None if p['first'] else present.read_text(), 'networks': [] if p['first'] else networks_of(present)}
     write(STATE / 'running.json', json.dumps(note).encode())
     try:
         NEXT.rename(folder)
         if p['first']:
-            stop()
+            stop([*SERVICES])
             require(active_matches() == 0, 'A paid match began meanwhile; retry later')
             sql(script('switch.sql', stamp))
         write(present, json.dumps(overlay(folder, p['mounted'], p['chosen']), indent=1).encode())
@@ -303,8 +339,7 @@ def apply(code):
     except BaseException:
         restore()
         raise
-    write(STATE / (stamp + '.json'), json.dumps(note).encode())
-    (STATE / 'running.json').unlink()
+    (STATE / 'running.json').rename(STATE / (stamp + '.json'))
     after = persistent()
     return {'applied': True, 'settings': p['report']['settings'], 'folder': str(folder), 'testJournalKeptAs': 'royal_payments_test_' + stamp if p['first'] else None,
             'otherServicesChanged': sorted(n for n in {*others, *after} if others.get(n) != after.get(n))}
@@ -317,47 +352,59 @@ def restore():
     note = json.loads((STATE / 'running.json').read_text())
     stamp, folder, present = note['stamp'], SECRETS / ('live-' + note['stamp']), LIVE / OVERLAY
     names = {service: [Path(n) for n in row] for service, row in note['names'].items()}
-    if note['first'] and sql(f"SELECT to_regnamespace('royal_payments_test_{stamp}') IS NOT NULL") == 't':
-        stop()
+    if note['first'] and aside(stamp):
+        stop([*SERVICES])
         try:
             sql(script('restore.sql', stamp))
-        except RuntimeError as error:
-            require(journal()['networks'], str(error))
-            # Money may already be on its way to a player's address, so the new cashier runs on and is repaired with new settings.
-            for service, row in names.items():
-                start(service, [*(n for n in row if n.name not in [TEST, OVERLAY]), present])
-            (STATE / 'running.json').rename(STATE / (stamp + '.json'))
-            raise RuntimeError('A player already has an address for real money: the new cashier stays on') from None
+        except RuntimeError:
+            if not journal()['used']:
+                raise
+            stay(note, names, 'Real money is already in the journal')
+    elif not note['first']:
+        # The interrupted settings may have run for hours: an address in a network the old ones do not watch must not be left alone.
+        stop(note['restarts'])
+        gone = sorted({*journal()['networks']} - {*note['networks']})
+        if gone:
+            stay(note, names, 'Players have addresses in a network that is not in the old settings (' + ', '.join(gone) + ')')
     if note['overlay'] is None:
         present.unlink(missing_ok=True)
     else:
         write(present, note['overlay'].encode())
-    failed = []
-    for service in reversed(note['restarts']):
-        try:
-            start(service, names[service])
-        except (RuntimeError, subprocess.SubprocessError):
-            failed.append(service)
+    failed = start_all([*reversed(note['restarts'])], names)
     require(not failed, 'Not running as before, repeat the rollback: ' + ', '.join(failed))
     if folder.exists() and not NEXT.exists():
         folder.rename(NEXT)
     (STATE / 'running.json').rename(STATE / ('undone-' + stamp + '.json'))
+    if note['first']:
+        # Nothing done on top of a switch that is undone is still in force.
+        for path in STATE.glob('[0-9]*.json'):
+            path.rename(STATE / ('undone-' + path.name))
     print(json.dumps({'restored': True}), file=sys.stderr)
+
+
+def aside(stamp):
+    return sql(f"SELECT to_regnamespace('royal_payments_test_{stamp}') IS NOT NULL") == 't'
+
+
+def stay(note, names, reason):
+    """The new settings run on, whatever became of this run, and are repaired with newer ones. The run counts as done, or nothing could follow it."""
+    failed = start_all(note['restarts'], {service: [*(n for n in row if n.name not in [TEST, OVERLAY]), LIVE / OVERLAY] for service, row in names.items()})
+    (STATE / 'running.json').rename(STATE / (note['stamp'] + '.json'))
+    raise RuntimeError(reason + ': the new cashier stays on' + (', but is not healthy: ' + ', '.join(failed) if failed else ''))
 
 
 def rollback():
     running = STATE / 'running.json'
     if not running.exists():
-        done = sorted(path for path in STATE.glob('[0-9]*.json') if json.loads(path.read_text())['first'])
-        require(done, 'The switch is not applied')
-        require(len(list(STATE.glob('[0-9]*.json'))) == 1, 'Settings were changed since the switch')
-        require(not journal()['networks'], 'Players have addresses for real money: the test coins cannot come back')
+        notes = [json.loads(path.read_text()) for path in sorted(STATE.glob('[0-9]*.json'))]
+        done = [note for note in notes if note['first'] and aside(note['stamp'])]
+        require(len(done) == 1, 'The switch is not applied')
+        require(not journal()['used'], 'Real money is already in the journal: the test coins cannot come back')
         require(active_matches() == 0, 'Paid matches are active; retry later')
-        note = json.loads(done[0].read_text())
+        note = done[0]
         # Other releases may have added files of their own since.
         note['names'] = {service: [str(LIVE / TEST) if n == LIVE / OVERLAY else str(n) for n in files_of(inspect(name))] for service, name in SERVICES.items()}
         write(running, json.dumps(note).encode())
-        done[0].unlink()
     restore()
     return {'rolledBack': True}
 
@@ -385,6 +432,8 @@ if __name__ == '__main__':
         signal.signal(item, interrupted)
     try:
         print(json.dumps(main(sys.argv[1:]), ensure_ascii=False, indent=1))
-    except RuntimeError as error:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
+        if (STATE / 'running.json').exists():
+            print('The server is not as before: run "switch.py rollback" until it succeeds', file=sys.stderr)
         sys.exit(1)
