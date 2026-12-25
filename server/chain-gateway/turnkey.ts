@@ -66,6 +66,8 @@ export interface TurnkeyOptions {
   pollMs?: number;
   /** Clock of the request timestamps (Turnkey accepts one hour in the past and five minutes ahead). */
   now?: () => number;
+  /** The highest price of a payout by chain id, from the settings: on TRON the check asks for it, so a policy with a lower limit shows there. */
+  ceilings?: ReadonlyMap<number, bigint>;
   fetch?: typeof fetch;
 }
 
@@ -364,14 +366,16 @@ function checkedTronSignature(signedHex: string, fields: SweepTxFields, unsigned
 /**
  * What the probes of TRON refer to and when they end: a price of nothing is no TRON transaction, so theirs is over since 2025 and no block ever
  * takes them. The same bytes every time.
+ * Their price is the highest one of the settings where it is known: the policy limits the fee, and one that is too low for a dear hour of the network
+ * must show at the check and not at a payout.
  */
 const PROBE_REFERENCE: TronReference = { refBytes: '0000', refHash: '0'.repeat(16), timestamp: 1_735_689_600_000n, expiration: 1_735_689_660_000n };
-const probeFields = (chainId: number, address: string, energy: bigint, to: string, data: string): SweepTxFields => ({ type: 41, chainId: BigInt(chainId), nonce: PROBE_NONCE,
-  tip: SUN, maxFee: SUN, gasLimit: energy, to: normalizeAddress(to), data, tron: { owner: normalizeAddress(address), ...PROBE_REFERENCE } });
+const probeFields = (chainId: number, address: string, energy: bigint, to: string, data: string, price: bigint): SweepTxFields => ({ type: 41, chainId: BigInt(chainId), nonce: PROBE_NONCE,
+  tip: price, maxFee: price, gasLimit: energy, to: normalizeAddress(to), data, tron: { owner: normalizeAddress(address), ...PROBE_REFERENCE } });
 /** The probes of the casino's vault on TRON: a payment of nothing, its pause and the skip of a number, each in the shape the service sends. */
-export const probeTronTransactions = (chainId: number, address: string, vault: string): Record<'pay' | 'pause' | 'cancel', SweepTxFields> => ({
-  pay: probeFields(chainId, address, MAX_TRON_PAYOUT_ENERGY, vault, VAULT_PROBE_CALL), pause: probeFields(chainId, address, SAFE_PAUSE_GAS, vault, SAFE_PAUSE_CALL),
-  cancel: probeFields(chainId, address, TRON_SKIP_ENERGY, vault, tronSkipCall(PROBE_NONCE)) });
+export const probeTronTransactions = (chainId: number, address: string, vault: string, price = SUN): Record<'pay' | 'pause' | 'cancel', SweepTxFields> => ({
+  pay: probeFields(chainId, address, MAX_TRON_PAYOUT_ENERGY, vault, VAULT_PROBE_CALL, price), pause: probeFields(chainId, address, SAFE_PAUSE_GAS, vault, SAFE_PAUSE_CALL, price),
+  cancel: probeFields(chainId, address, TRON_SKIP_ENERGY, vault, tronSkipCall(PROBE_NONCE), price) });
 
 /** The probe of the signer's check: a transfer of nothing to itself at PROBE_NONCE with zero fees, so it can never be mined. */
 export function probeTransaction(chainId: number, address: string): SweepTxFields {
@@ -518,7 +522,7 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
       proven.add(key);
     };
     if (isTronChain(chainId)) {
-      for (const vault of modules) for (const [shape, fields] of Object.entries(probeTronTransactions(chainId, address, vault))) await prove(shape + ' ' + vault, fields);
+      for (const vault of modules) for (const [shape, fields] of Object.entries(probeTronTransactions(chainId, address, vault, options.ceilings?.get(chainId)))) await prove(shape + ' ' + vault, fields);
       return names;
     }
     for (const module of modules) {

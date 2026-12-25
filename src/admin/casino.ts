@@ -1,4 +1,4 @@
-import { CHAIN_CASINO_BLOCK_TEXT, CHAIN_CASINO_NOTE_TEXT, CHAIN_CASINO_STATE_TEXT, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../shared/chainCasino';
+import { CHAIN_CASINO_BLOCK_TEXT, CHAIN_CASINO_FOREIGN_SIGNATURE, CHAIN_CASINO_NOTE_TEXT, CHAIN_CASINO_STATE_TEXT, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../shared/chainCasino';
 import { chainAddressFault, chainAddressSample, inNetworkWords, isTronNetwork, tronTransactionLink } from '../shared/chainTron';
 
 type Deps = {
@@ -59,6 +59,8 @@ export function createCasinoTab(deps: Deps) {
   let content: HTMLElement, sequence = 0, view: ChainCasinoView | undefined, timer = 0;
   /** Кошелёк спрашивает подпись или сервер отвечает: раздел не перерисовывается под рукой. */
   let working = false, choose = false;
+  /** Почему не ушёл подписанный перевод: раздел после этого перечитывается, а причина остаётся на экране. */
+  const failures = new Map<string, string>();
 
   async function load(target: HTMLElement, quiet = false) {
     content = target;
@@ -143,9 +145,15 @@ export function createCasinoTab(deps: Deps) {
   /** Вывод в TRON: владелец подписывает его здесь же, кошельком, в браузере которого открыта страница. */
   function vaultRequest(w: ChainCasinoWithdrawal, head: string, by: string, note: string, copy: (value: string, what: string) => string) {
     const units = BigInt(w.units), line = (name: string, value: string, what: string) => `<span class="casino-value">${what}, ${name}: <b class="full-address">${h(value)}</b></span>`;
+    if (w.signUntil !== undefined && !w.typedData) return `<section class="panel casino-open">${head}
+      ${note ? `<div class="undated">${note}</div>` : ''}
+      <p class="panel-copy">${view!.generatedAt >= w.signUntil ? 'Срок подписи вышел, она действует сутки. Этот перевод уже не отправить: отмени заявку и создай новую.'
+        : 'Монеты этой заявки больше нет в настройках сети, отправить её нельзя. Отмени заявку.'}<br>${by}</p>
+      <div class="section-actions casino-actions"><button class="secondary" data-casino-cancel>Отменить</button></div>
+      <p class="form-error" role="alert"></p></section>`;
     return `<section class="panel casino-open">${head}
       ${note ? `<div class="undated">${note}</div>` : ''}
-      <p class="panel-copy">Осталось подписать этот перевод кошельком. Без подписи деньги не уйдут, подписать нужно за сутки.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и проверь, кто ещё может читать твою почту.</p>
+      <p class="panel-copy">Осталось подписать этот перевод кошельком. Без подписи деньги не уйдут${w.signUntil === undefined ? ', подписать нужно за сутки' : `, подписать и отправить нужно до ${h(date(w.signUntil))} МСК`}.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и проверь, кто ещё может читать твою почту.</p>
       <ol class="casino-steps">
         ${wallet() ? '' : `<li>Подписывают в браузере кошелька. На телефоне открой MetaMask, в нём «Браузер», и зайди там на эту же страницу. ${copy(location.href, 'адрес страницы')}</li>`}
         <li>${wallet() ? 'Нажми' : 'В браузере кошелька нажми'} «Подписать и отправить». Кошелёк покажет, что ты подписываешь:
@@ -191,10 +199,11 @@ export function createCasinoTab(deps: Deps) {
     const send = panel.querySelector<HTMLButtonElement>('[data-casino-send]'), error = panel.querySelector<HTMLElement>('.form-error');
     const signing = panel.querySelector<HTMLButtonElement>('[data-casino-sign]'), vault = isTronNetwork(w.network), cancel = panel.querySelector<HTMLButtonElement>('[data-casino-cancel]');
     if (!cancel || !error) return;
+    error.textContent = failures.get(w.id) ?? '';
     for (const button of [signing, send]) if (button) button.onclick = async () => {
       const label = button.textContent!;
       const busy = (on: boolean) => { for (const b of [signing, send]) if (b) b.disabled = on; working = on; };
-      busy(true); button.textContent = button === signing ? 'Ждём кошелёк…' : 'Ищем подпись…'; error.textContent = '';
+      busy(true); button.textContent = button === signing ? 'Ждём кошелёк…' : vault ? 'Отправляем…' : 'Ищем подпись…'; error.textContent = ''; failures.delete(w.id);
       let signed: { account: string; signature: string } | undefined;
       try {
         signed = button === signing ? await sign(w, choose) : undefined;
@@ -206,9 +215,12 @@ export function createCasinoTab(deps: Deps) {
         settle(w, sent);
       }
       catch (e) {
-        // Кошелёк помнит прошлый счёт и сам его не меняет: в следующий раз он спросит, каким подписывать.
-        choose = !!signed;
-        error.textContent = (e as Error).message + (signed ? ` Подписывал счёт ${signed.account}.` : ''); busy(false); button.textContent = label;
+        // Кошелёк помнит прошлый счёт и сам его не меняет: после чужой подписи он спросит, каким подписывать.
+        const text = (e as Error).message;
+        choose = !!signed && text === CHAIN_CASINO_FOREIGN_SIGNATURE;
+        error.textContent = text + (signed ? ` Подписывал счёт ${signed.account}.` : ''); busy(false); button.textContent = label;
+        // Сервер мог принять подпись и не отправить перевод: тогда второй раз подписывать не нужно, и раздел это покажет.
+        if (signed && active()) { failures.set(w.id, error.textContent); void load(content, true); }
       }
     };
     const file = panel.querySelector<HTMLButtonElement>('[data-casino-file]');
@@ -230,6 +242,7 @@ export function createCasinoTab(deps: Deps) {
           if (ended.state !== 'cancelled') notice(`Отменять нечего: этот перевод уже прошёл${vault ? '' : ' через сайт Safe'}.`, true);
           else if (ended.note === 'used') notice(vault ? `Заявка отменена. Операция владельца с номером ${w.safeNonce} уже выполнена: посмотри в переводах кошелька казино, не этот ли это перевод, потом создавай новую.`
             : `Заявка отменена. Операция ${w.safeNonce} в Safe уже выполнена: посмотри в истории Safe, не этот ли это перевод, потом создавай новую.`, true);
+          else if (vault && ended.note) notice('Вывод отменён, но его подпись уже уходила в сеть. До конца суток после заявки перевод ещё может пройти, на тот же адрес: проверь его, прежде чем забирать эти деньги снова.', true);
           else notice(`Вывод отменён, деньги остались в ${vault ? 'кошельке казино' : 'Safe'}.`);
           settle(w, ended);
         }

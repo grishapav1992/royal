@@ -2,7 +2,7 @@ import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
-import { chainAddressFault, chainAddressSample, shownHash } from '../shared/chainTron';
+import { chainAddressFault, chainAddressSample, hashBeside, shownHash } from '../shared/chainTron';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
 import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, payoutLeftover, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
@@ -327,7 +327,7 @@ export class CryptoWalletUI {
       // A credit of transfers to the own address is already listed transfer by transfer, pooled ones included.
       if (shown.has(op.id)) continue;
       const done = CRYPTO_DONE.includes(op.state), deposit = op.kind === 'deposit';
-      rows.push({ id: op.id, kind: op.kind, title: translateText(deposit ? 'Пополнение' : 'Вывод'), detail: `${op.currency.toUpperCase()} · ${this.when(op.createdAt)}${op.txHash ? ' · tx ' + op.txHash.slice(0, 10) + '…' : ''}`,
+      rows.push({ id: op.id, kind: op.kind, title: translateText(deposit ? 'Пополнение' : 'Вывод'), detail: `${op.currency.toUpperCase()} · ${this.when(op.createdAt)}${op.txHash ? ' · tx ' + hashBeside(op.address, op.txHash).slice(0, 10) + '…' : ''}`,
         units: deposit && op.state === 'finished' ? op.creditedUnits : op.amountUnits, sign: deposit ? (op.state === 'finished' ? '+' : '') : '−',
         status: translateText(CRYPTO_STATUS[op.state] ?? 'Проверяется'), tone: op.state === 'finished' ? 'ok' : done ? 'bad' : 'wait', active: !done, createdAt: op.createdAt });
     }

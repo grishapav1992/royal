@@ -15,6 +15,7 @@ import {
   signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, tronBandwidthFee, tronForwardCall, unsignedTransaction, word, type TronPart,
 } from './transaction';
 import { SUN, readTronSigned } from './tron';
+import { tronReference } from './tron-rpc';
 
 // Moves money already on player deposit addresses to the casino wallet (treasury) fixed in the factory.
 // Crediting is untouched: the sweeper only reads chain_deposits, chain_addresses and chain_networks, never takes the ledger lock
@@ -321,6 +322,7 @@ export class ChainSweeper {
         send: (raw, hash) => m(() => rpc.send(raw, hash)), transaction: hash => m(() => rpc.transaction(hash)),
         receipt: (hash, factory, logs) => m(() => rpc.receipt(hash, factory, logs)),
         ...(rpc.reference ? { reference: () => m(() => rpc.reference!()) } : {}), ...(rpc.energy ? { energy: (owner: string) => m(() => rpc.energy!(owner)) } : {}),
+        ...(rpc.failed ? { failed: (hash: string) => m(() => rpc.failed!(hash)) } : {}),
       };
     };
     return { primary: wrap('primary'), secondary: wrap('secondary') };
@@ -731,7 +733,7 @@ export class ChainSweeper {
 
     // L1 data fee of OP Stack networks: the upper bound for the unsigned size plus 8 bytes for a later price change.
     let l1 = 0n;
-    const tron: TronPart | undefined = isTron(network) ? { owner: this.gasPayer, ...await rpc.primary.reference!() } : undefined;
+    const tron: TronPart | undefined = isTron(network) ? { owner: this.gasPayer, ...await tronReference(rpc, this.now()) } : undefined;
     const build = (limit: bigint) => buildSweepTransaction(network, token.contract, items.map(i => i.salt), nonce, price, limit, tron);
     if (tron) l1 = tronBandwidthFee(unsignedTransaction(build(gasLimit)));
     if (settings.l1Fee === 'op-stack') {
@@ -1464,24 +1466,26 @@ export class ChainSweeper {
     if (heads.some(h => h.timestamp === undefined || h.timestamp * 1000n < end)) return null;
     // Read after the heads: this state holds everything up to them.
     if ((await Promise.all(roles.map(r => r.nonce(String(sweep.factory), 'finalized')))).some(n => n > nonce)) return null;
-    const failed = (await Promise.all(roles.map(r => r.transaction(String(newest.hash))))).includes(true);
+    // A node may still keep the expired transaction in its pool: only a block tells that it failed.
+    const failed = (await Promise.all(roles.map(r => r.failed!(String(newest.hash))))).includes(true);
     const items = await this.db.prepare('SELECT salt,address FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(id), addresses = items.map(i => String(i.address));
     const unclean = await this.anyUnsettled(network, String(sweep.token), addresses);
     const settings = network.sweep, price = settings && !failed && !unclean ? { ...this.price(network, await rpc.primary.fees('tron')), energy: await rpc.primary.energy!(this.gasPayer) } : null;
-    if (price && !price.over && attempts.length < MAX_ATTEMPTS && this.signer?.address === sweep.payer && !this.signerBroken && sweep.factory === network.factory
+    // The fee was weighed against the money at the price of the last attempt; a dearer one is for the next decision.
+    if (price && !price.over && price.maxFee <= BigInt(String(newest.max_fee_wei)) && attempts.length < MAX_ATTEMPTS && this.signer?.address === sweep.payer && !this.signerBroken && sweep.factory === network.factory
       && Number(sweep.chain_id) === network.chainId && network.tokens.some(t => t.contract === sweep.token)) {
       const saved = { ...network, sweep: { ...settings!, maxAddresses: Number(sweep.addresses) } }, gasLimit = BigInt(sweep.gas_limit);
       const balance = await rpc.primary.balance(this.gasPayer), need = burned(gasLimit, price) * price.maxFee + BigInt(String(sweep.l1_fee_wei));
       await this.saveGas(network, balance);
       if (balance < need) { this.gasShort(network, need, balance); return null; }
       const fields = buildSweepTransaction(saved, String(sweep.token), items.map(i => String(i.salt)), nonce, price, gasLimit,
-        { owner: this.gasPayer, ...await rpc.primary.reference!() });
+        { owner: this.gasPayer, ...await tronReference(rpc, this.now()) });
       const signature = this.sign(fields);
       if (signature) return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), price, addresses);
     }
     const now = this.now();
     const released = (await this.write(network, () => this.db.prepare(`UPDATE chain_sweeps SET state='released',end_reason='rejected',ended_at=?,updated_at=?
-      WHERE id=? AND state='open' AND seen_block IS NULL`).run(now, now, id))).changes > 0;
+      WHERE id=? AND state='open' AND seen_block IS NULL AND (SELECT max(attempt) FROM chain_sweep_txs WHERE sweep_id=chain_sweeps.id)=?`).run(now, now, id, newest.attempt))).changes > 0;
     if (released) {
       this.alert(network, 'sweep-rejected', { sweep: id }, `Chain gateway sweep ${id} on ${network.id}: number ${nonce}, ${failed ? 'the transaction failed in a block'
         : 'no block took the transaction before its end'}${unclean ? ', and money that is not settled came to its addresses since' : ''}; nothing was moved and the network waits 6 hours`, false, String(id));

@@ -1,5 +1,5 @@
 import { ChainRpcError, postJson, rpcRequest, type RpcOptions, type RpcSource } from './rpc';
-import { JsonRpcSweepClient, PROBE_FROM, quantity256, type SweepFees, type SweepReceipt } from './sweep-rpc';
+import { JsonRpcSweepClient, PROBE_FROM, quantity256, type SweepFees, type SweepReceipt, type SweepRpc } from './sweep-rpc';
 import { TRON_PAY_REFUSED_TOPIC, TRON_SEQUENCE_SELECTOR, TRON_SWEEP_REFUSED_TOPIC } from './transaction';
 import { SUN, readTronSigned, TRON_TX_MS, type TronReference } from './tron';
 
@@ -51,6 +51,30 @@ const text = (value: unknown) => {
   return /^([0-9a-f]{2})+$/i.test(value) ? Buffer.from(value, 'hex').toString('utf8').slice(0, 500) : value.slice(0, 500);
 };
 
+/** How far the time of the final block may be from our clock. It is about a minute behind when the network and both clocks are well. */
+export const TRON_CLOCK_ROOM_MS = 5n * 60_000n;
+/**
+ * The reference of a transaction to be signed. Its end is counted from the time the node gives, so one wrong answer would make a transaction whose
+ * end never comes: nothing else of that number could be signed until then, and the signing server would refuse it. Such a node is passed over for
+ * the other provider; when neither agrees with our clock, nothing is signed now.
+ */
+export async function tronReference(rpc: Record<'primary' | 'secondary', Pick<SweepRpc, 'reference'>>, now: number): Promise<TronReference> {
+  for (const role of ['primary', 'secondary'] as const) {
+    const found = await rpc[role].reference!(), ahead = found.timestamp - BigInt(now);
+    if (ahead <= TRON_CLOCK_ROOM_MS && ahead >= -TRON_CLOCK_ROOM_MS) return found;
+  }
+  throw new ChainRpcError('The time of the final block is not that of our clock');
+}
+
+/** The number of the factory or the vault in the final blocks. eth_call knows no other state than the latest; /walletsolidity answers from the final blocks. */
+export async function finalSequence(request: (method: string, params: unknown[]) => Promise<unknown>, counter: string) {
+  const answer = await request('walletsolidity/triggerconstantcontract', [{ owner_address: account(PROBE_FROM), contract_address: account(counter),
+    data: TRON_SEQUENCE_SELECTOR.slice(2) }]) as { constant_result?: unknown; result?: { result?: unknown } };
+  const number = answer.result?.result === true && Array.isArray(answer.constant_result) ? word(answer.constant_result[0]) : null;
+  if (number === null) throw new ChainRpcError('Invalid sequence');
+  return number;
+}
+
 export class TronClient extends JsonRpcSweepClient {
   constructor(source: string | RpcSource, options: RpcOptions = {}) {
     super(typeof source === 'string' ? { request: (method, params) => tronRequest(source, method, params, options) } : source);
@@ -70,12 +94,7 @@ export class TronClient extends JsonRpcSweepClient {
       if (number === null) throw new ChainRpcError('Invalid sequence');
       return number;
     }
-    // eth_call knows no other state than the latest; /walletsolidity answers from the final blocks.
-    const answer = await this.request('walletsolidity/triggerconstantcontract', [{ owner_address: account(PROBE_FROM), contract_address: account(counter),
-      data: TRON_SEQUENCE_SELECTOR.slice(2) }]) as { constant_result?: unknown; result?: { result?: unknown } };
-    const number = answer.result?.result === true && Array.isArray(answer.constant_result) ? word(answer.constant_result[0]) : null;
-    if (number === null) throw new ChainRpcError('Invalid sequence');
-    return number;
+    return finalSequence((method, params) => this.request(method, params), counter);
   }
 
   async reference(): Promise<TronReference> {
@@ -112,6 +131,10 @@ export class TronClient extends JsonRpcSweepClient {
     if (await super.transaction(expected)) return true;
     const pending = await this.request('wallet/gettransactionfrompending', [{ value: id(expected) }]) as { txID?: unknown };
     return typeof pending.txID === 'string' && pending.txID.toLowerCase() === id(expected);
+  }
+
+  async failed(txHash: string) {
+    return (await this.request('eth_getTransactionReceipt', [txHash]) as { status?: unknown } | null)?.status === '0x0';
   }
 
   protected async sweepReceipt(txHash: string, contract: string, maxLogs: number, topics: string[]): Promise<SweepReceipt | null> {

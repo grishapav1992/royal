@@ -403,6 +403,15 @@ describe('TRON vault', () => {
     assert.equal((await ordered(chain, vault, vault, schedule(LIMITS, false))).ok, true);
     assert.equal((await ordered(chain, vault, vault, pause)).ok, true);
     assert.equal(await chain.view(vault, selector('applyAfter()')), word(0));
+    // Also when the payer was faster: the order of the owners must not fail and leave the change waiting.
+    assert.equal((await ordered(chain, vault, vault, schedule(LIMITS, true))).ok, true);
+    chain.time += DAY;
+    assert.equal((await ordered(chain, vault, vault, apply)).ok, true);
+    assert.equal((await ordered(chain, vault, vault, schedule({ ...LIMITS, maximum: 50n * USD }, false))).ok, true);
+    assert.equal((await chain.call(PAYER, vault, pause)).ok, true);
+    assert.notEqual(await chain.view(vault, selector('applyAfter()')), word(0));
+    assert.equal((await ordered(chain, vault, vault, pause)).ok, true);
+    assert.deepEqual([await chain.view(vault, selector('applyAfter()')), await chain.view(vault, selector('paused()'))], [word(0), YES]);
   });
 
   it('changes the payer and the owners by an order, never into one another', async () => {
@@ -413,7 +422,9 @@ describe('TRON vault', () => {
     assert.equal((await ordered(chain, vault, vault, setPayer(NEXT))).ok, true);
     assert.equal((await chain.call(PAYER, vault, payData(0, 1, 1, player(1), USD, chain.time))).ok, false);
     assert.equal((await chain.call(NEXT, vault, payData(0, 1, 1, player(1), USD, chain.time))).value, YES);
-    for (const [list, needed] of [[[NEXT], 1], [[], 0], [[keys[0].address], 2], [[vault], 1], [[token], 1]] as const) {
+    // Neither the payer, the vault and its coin, nor another contract, which has no key to sign with.
+    const contract = await chain.deploy('RoyalTronVault', vaultArgs(token));
+    for (const [list, needed] of [[[NEXT], 1], [[], 0], [[keys[0].address], 2], [[vault], 1], [[token], 1], [[contract], 1], [[keys[0].address, contract], 1]] as const) {
       assert.equal((await ordered(chain, vault, vault, setOwners([...list], needed))).ok, false);
     }
     assert.equal((await ordered(chain, vault, vault, setOwners([keys[2].address, player(9)], 1))).ok, true);

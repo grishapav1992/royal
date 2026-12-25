@@ -40,6 +40,8 @@ export interface SweepRpc {
   receipt(hash: string, contract: string, maxLogs: number, topics?: string[]): Promise<SweepReceipt | null>;
   /** TRON only (tron-rpc.ts): the block a new transaction refers to and the time it ends at. */
   reference?(): Promise<TronReference>;
+  /** TRON only: whether a block took the transaction and it failed there; receipt() shows nothing of such a one. */
+  failed?(hash: string): Promise<boolean>;
   /** TRON only: the energy the account has from staked or rented coin now; it is spent before any coin is burned. */
   energy?(owner: string): Promise<bigint>;
 }

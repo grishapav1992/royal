@@ -2,7 +2,7 @@ import type { DatabaseRow, PostgresDatabase } from '../database';
 import { CryptoError } from '../crypto/config';
 import type { CryptoStore } from '../crypto/store';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
-import { casinoFree, type ChainCasinoBlock, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../../src/shared/chainCasino';
+import { CHAIN_CASINO_FOREIGN_SIGNATURE, casinoFree, type ChainCasinoBlock, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../../src/shared/chainCasino';
 import { isTestNetwork, MAINNET_TOKENS, NATIVE_SYMBOL, payoutsOpen, payoutTokens, type ChainNetwork } from './config';
 import type { ChainDepositStore } from './deposits';
 import { isTron, showAddress, typedAddress } from './family';
@@ -15,6 +15,7 @@ import { EXECUTION_SUCCESS_TOPIC, ownerSignatures, SAFE_NONCE, SAFE_THRESHOLD, s
 import type { GasSigner } from './signer';
 import { payoutGasCap, signedRaw, signingDigest, transactionHash, transferCall, word, type SweepTxFields } from './transaction';
 import { TRON_TX_MS } from './tron';
+import { tronReference } from './tron-rpc';
 import { tronEnd } from './vault';
 import { sampleWithdrawal, VAULT_ORDERS, VAULT_THRESHOLD, vaultSignatures, vaultWithdrawCall, withdrawalHash, withdrawalHashCall, withdrawalTypedData, WITHDRAWN_TOPIC,
   type VaultWithdrawal } from './vault-owner';
@@ -178,10 +179,13 @@ export class ChainCasino {
       txHash: row.tx_hash as string | null, note: row.note as ChainCasinoWithdrawal['note'],
       ...(row.state === 'sending' && this.now() - Number(row.sent_at) >= STUCK_MS ? { late: true } : {}), createdAt: Number(row.created_at),
       sentAt: row.sent_at === null ? null : Number(row.sent_at), endedAt: row.ended_at === null ? null : Number(row.ended_at),
-      ...(token && row.deadline !== null ? { typedData: withdrawalTypedData(this.withdrawal(row)), signedBy: this.given(row).length } : token ? { file: transactionFile({ chainId: Number(row.chain_id),
+      ...(row.state === 'signing' && row.deadline !== null ? { signUntil: this.signUntil(row), ...(token && this.now() < this.signUntil(row)
+        ? { typedData: withdrawalTypedData(this.withdrawal(row)), signedBy: this.given(row).length } : {}) } : token ? { file: transactionFile({ chainId: Number(row.chain_id),
         safe: showAddress(String(row.network), String(row.safe)), to: showAddress(String(row.network), String(row.token)), data: transferCall(String(row.address), tokenUnits(BigInt(units), token.decimals)), name: 'Вывод денег казино', description: `${written(BigInt(units), symbol)} на ${address}`,
         createdAt: Number(row.created_at) }) } : {}) };
   }
+  /** When a transaction with the signature could no longer get into a block before the signature ends. */
+  private signUntil(row: DatabaseRow) { return Number(row.deadline) * 1000 - Number(TRON_TX_MS); }
   /** The withdrawal of a request as the owners of the vault sign it. */
   private withdrawal(row: DatabaseRow): VaultWithdrawal {
     return { chainId: Number(row.chain_id), vault: String(row.safe), recipient: String(row.address), units: BigInt(row.units), number: BigInt(row.safe_nonce), deadline: BigInt(row.deadline) };
@@ -317,7 +321,7 @@ export class ChainCasino {
     const signature = value === undefined ? undefined : readSignature(value), hash = String(row.safe_hash);
     if (signature === undefined) return this.given(row);
     if (signature === null || !ownerSignatures([signature], owners, 1, hash)) {
-      return fail(409, 'Это подпись не владельца кошелька казино или не этой заявки. Ничего не отправлено. Выбери в кошельке нужный счёт и подпиши ещё раз.');
+      return fail(409, CHAIN_CASINO_FOREIGN_SIGNATURE);
     }
     // Two owners may sign at once: each adds to what is there.
     return this.db.transaction(async () => {
@@ -334,7 +338,8 @@ export class ChainCasino {
     if (row.state !== 'signing') return this.view(row);
     if (signature !== undefined && row.deadline === null) fail(400, 'Некорректный запрос.');
     const at = this.now();
-    if (at - (this.looked.get(id) ?? 0) < LOOK_AGAIN_MS) fail(429, 'Подожди несколько секунд и проверь ещё раз.');
+    // A signature brought with the button asks no service of Safe.
+    if (signature === undefined && at - (this.looked.get(id) ?? 0) < LOOK_AGAIN_MS) fail(429, 'Подожди несколько секунд и проверь ещё раз.');
     this.looked.set(id, at);
     const network = this.network(row.network), units = BigInt(row.units), hash = String(row.safe_hash);
     await this.refuseBlocked(network);
@@ -348,7 +353,7 @@ export class ChainCasino {
       if (nonce > number) return this.carried(network, row, found.executed);
       if (nonce < number) fail(409, 'Узел сети отстаёт. Ничего не отправлено, повтори через минуту.');
       // Its transaction must be in a block before the signature ends.
-      if (row.deadline !== null && at + Number(TRON_TX_MS) >= Number(row.deadline) * 1000) fail(409, 'Срок подписи вышел, она действует сутки. Ничего не отправлено. Отмени заявку и создай новую.');
+      if (row.deadline !== null && at >= this.signUntil(row)) fail(409, 'Срок подписи вышел, она действует сутки. Ничего не отправлено. Отмени заявку и создай новую.');
       const { contract: token, decimals } = coin(network), safe = network.payout!.treasury, call = transferCall(String(row.address), tokenUnits(units, decimals));
       const [list, needed] = await Promise.all([this.both(network, safe, SAFE_SELECTORS.getOwners), this.both(network, safe, isTron(network) ? VAULT_THRESHOLD : SAFE_THRESHOLD)]);
       const owners = list === null ? null : readSafeOwners(list), threshold = needed && /^0x[0-9a-f]{64}$/.test(needed) ? BigInt(needed) : 0n;
@@ -392,7 +397,10 @@ export class ChainCasino {
   /** The number of the Safe is behind the request: somebody carried out this very operation («Execute» on the site), or another one. */
   private async carried(network: ChainNetwork, row: DatabaseRow, executed: string | null) {
     if (!await this.found(network, row, executed)) {
-      return fail(409, isTron(network) ? 'Владельцы кошелька казино уже выполнили другую операцию с этим номером. Ничего не отправлено. Отмени заявку и создай новую.'
+      // A signature that was sent once is known to the network, and anybody may carry it.
+      return fail(409, isTron(network) ? row.note ? 'Операция владельца с этим номером уже выполнена. Подпись этой заявки уже уходила в сеть, поэтому это может быть и этот самый перевод. '
+        + 'Посмотри переводы кошелька казино в обозревателе блоков. Потом отмени заявку, а новую создавай, только если этого перевода там нет.'
+        : 'Владельцы кошелька казино уже выполнили другую операцию с этим номером. Ничего не отправлено. Отмени заявку и создай новую.'
         : 'Операция с этим номером в Safe уже выполнена, но этот ли перевод, пока не видно. Проверь ещё раз через минуту. '
         + 'Если выполнялась другая операция, отмени заявку и создай новую.');
     }
@@ -428,8 +436,8 @@ export class ChainCasino {
 
   /** The transaction of TRON that carries the signatures: a fresh reference and the price of energy, within the ceiling of the settings. */
   private async tronPrice(network: ChainNetwork, order: VaultWithdrawal, data: string): Promise<SweepTxFields> {
-    const rpc = this.payouts.rpc(network).primary, sender = this.signer!.address, settings = network.payout!, cap = payoutGasCap(network);
-    const [estimate, { gasPrice }, wei, reference] = await Promise.all([rpc.estimateGas(sender, order.vault, data), rpc.fees('tron'), rpc.balance(sender), rpc.reference!()]);
+    const both = this.payouts.rpc(network), rpc = both.primary, sender = this.signer!.address, settings = network.payout!, cap = payoutGasCap(network);
+    const [estimate, { gasPrice }, wei, reference] = await Promise.all([rpc.estimateGas(sender, order.vault, data), rpc.fees('tron'), rpc.balance(sender), tronReference(both, this.now())]);
     if (gasPrice === null) throw new ChainRpcError('Invalid energy price');
     if (estimate > cap || gasPrice > settings.maxFeeWei) fail(409, 'Комиссия сети сейчас выше предела из настроек. Ничего не отправлено, повтори позже.');
     const fields: SweepTxFields = { type: 41, chainId: BigInt(network.chainId), nonce: order.number, tip: gasPrice, maxFee: gasPrice, gasLimit: min(estimate * 13n / 10n + 5_000n, cap),

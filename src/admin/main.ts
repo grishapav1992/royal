@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { inNetworkWords,shownHash } from '../shared/chainTron';
+import { hashBeside,inNetworkWords,shownHash } from '../shared/chainTron';
 import { CHAIN_ROLLBACK_RETURN_TEXT,CHAIN_HALT_TEXT,CHAIN_WRITE_OFF_TEXT,chainDepositCreditText,chainDepositFreezeText,chainPayoutBlockText,chainPayoutStopText,chainRollbackCloseText,chainRollbackText,type ChainGatewayStatus,type ChainRollbackRow } from '../shared/chainGatewayAdmin';
 import { CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView } from '../shared/chainWriteOff';
 import type { ChainCasinoView } from '../shared/chainCasino';
@@ -444,7 +444,7 @@ function bindChain(content:HTMLElement){
 }
 function modal(html:string){const el=document.querySelector<HTMLDialogElement>('#modal')!;el.innerHTML=`<button class="close" aria-label="Закрыть">${icon('close')}</button>`+html;el.querySelector<HTMLButtonElement>('.close')!.onclick=()=>el.close();if(!el.open)el.showModal();return el;}
 function operationModal(op:FinanceOperation){
-  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',op.txId],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
+  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',hashBeside(op.address,op.txId)],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
 }
 type PlayerWallet=FinanceReport['wallets'][string];
 /** What a debit can take: the money the player has now, also the part in the casino games. */

@@ -30,6 +30,7 @@ import {
 } from './safe';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, feeCap, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
+import { tronReference } from './tron-rpc';
 import { tronEnd, tronTarget, VAULT_PAID, vaultCheckCause, vaultPayCall } from './vault';
 import {
   CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, l1FeeCall, payoutGasCap,
@@ -2278,7 +2279,7 @@ export class ChainPayouts {
 
   /** TRON: the account that signs, the block the transaction refers to and its end; undefined elsewhere. */
   private async tronPart(network: ChainNetwork, owner: string): Promise<TronPart | undefined> {
-    return isTron(network) ? { owner, ...await this.rpc(network).primary.reference!() } : undefined;
+    return isTron(network) ? { owner, ...await tronReference(this.rpc(network), this.now()) } : undefined;
   }
 
   /**

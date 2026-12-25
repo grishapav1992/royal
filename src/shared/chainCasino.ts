@@ -25,6 +25,8 @@ export type ChainCasinoWithdrawal = {
   file?: unknown;
   /** On TRON instead: what the wallet of the owner signs in the cabinet itself (eth_signTypedData_v4), and how many signatures are there already. */
   typedData?: unknown; signedBy?: number;
+  /** Until when a signature can still be sent there; after it the request has no typedData and is only cancelled. */
+  signUntil?: number;
 };
 export type ChainCasinoNetwork = {
   id: string; name: string; test?: boolean;
@@ -61,6 +63,8 @@ export const CHAIN_CASINO_NOTE_TEXT: Record<NonNullable<ChainCasinoWithdrawal['n
   used: 'Операция с этим номером в Safe уже выполнена, возможно, это и есть твой перевод. Нажми «Проверить подпись и отправить»: кабинет найдёт его, а второй раз не отправит. '
     + 'Не создавай новую заявку, пока не посмотришь историю Safe.',
 };
+/** The refusal of a signature by another account: only then the wallet is asked to choose one. */
+export const CHAIN_CASINO_FOREIGN_SIGNATURE = 'Это подпись не владельца кошелька казино или не этой заявки. Ничего не отправлено. Выбери в кошельке нужный счёт и подпиши ещё раз.';
 /** What the owner may take: what the Safe holds above the withdrawals of its network and nobody else owns, less what the payout module always leaves there. */
 export const casinoFree = (safe: bigint, own: bigint, reserve: bigint) => {
   const free = (safe < own ? safe : own) - reserve;

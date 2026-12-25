@@ -1,7 +1,7 @@
 import type { ChainGatewayConfig, ChainNetwork } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, addressTopic, rpcRequest, type RpcOptions, type RpcSource } from './rpc';
 import { isTronChain } from './tron';
-import { TRON_SEND, tronRequest } from './tron-rpc';
+import { finalSequence, TRON_SEND, tronRequest } from './tron-rpc';
 import type { ChainAlertCode, ChainProviderRole, ChainProviderSpare } from '../../src/shared/chainGatewayAdmin';
 
 // The gateway takes a decision only when two providers of a network answer alike. A provider that refuses a request for a moment is asked
@@ -234,7 +234,7 @@ export class ProviderPlace implements RpcSource {
 
   /**
    * Why the provider (0 the main one, 1 the spare) may not work in this place now; null when it may. Its chain, its newest block and the
-   * widest log request of the settings decide. The final and safe blocks are labels providers move at different times, up to a quarter of
+   * widest log request of the settings decide, on TRON its own requests too. The final and safe blocks are labels providers move at different times, up to a quarter of
    * an hour apart, and a lower one only makes the gateway wait: they must be recent, or not below what this place has answered.
    */
   private async fault(which: number, send: Send): Promise<string | null> {
@@ -259,7 +259,10 @@ export class ProviderPlace implements RpcSource {
             if (which === 0 && error instanceof ChainRpcError && error.kind === 'limit') return [];
             throw error;
           });
-          return Array.isArray(logs) ? null : 'no transfer search';
+          if (!Array.isArray(logs)) return 'no transfer search';
+          // A node of TRON may serve /jsonrpc and not the requests of its own, without which nothing is swept or paid.
+          if (isTronChain(this.network.chainId)) await finalSequence(ask, this.network.factory);
+          return null;
         }
         if (tries >= CATCH_UP_TRIES) return 'behind the network';
         await this.sleep(SECOND);

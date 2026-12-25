@@ -72,3 +72,12 @@ export async function ownerOrder(node: TronNode, vault: string, target: string, 
   return { to: vault, data: selector('order(address,uint256,bytes,uint256,bytes)') + pad(target) + pad(0n) + pad(5n * 32n) + pad(deadline) + pad(BigInt(5 * 32 + first.length / 2)) + first
     + blob(ownerSign(orderDigest(node.chainId, vault, target, data, number, deadline), count)) };
 }
+
+/** The answers of a node whose final block carries a time `ahead()` seconds from the true one. */
+export const wrongTime = (fetcher: typeof fetch, ahead: () => number): typeof fetch => async (url, init) => {
+  const answer = await fetcher(url, init), asked = JSON.parse(String(init!.body)) as { method?: string; params?: unknown[] };
+  if (!ahead() || asked.method !== 'eth_getBlockByNumber' || asked.params?.[0] !== 'finalized') return answer;
+  const body = await answer.json() as { result: { timestamp: string } };
+  body.result.timestamp = '0x' + (BigInt(body.result.timestamp) + BigInt(ahead())).toString(16);
+  return Response.json(body);
+};

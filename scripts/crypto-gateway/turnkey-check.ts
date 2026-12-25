@@ -13,7 +13,7 @@ import { checksumAddress } from '../../server/chain-gateway/address';
 import { showAddress } from '../../server/chain-gateway/family';
 import { MAINNET_TOKENS, networkOfChain, TEST_CHAIN_IDS, turnkeySettings } from '../../server/chain-gateway/config';
 import { SignerFault, SignerUnavailable } from '../../server/chain-gateway/signer';
-import { isTronChain, readTronAddress } from '../../server/chain-gateway/tron';
+import { isTronChain, readTronAddress, SUN } from '../../server/chain-gateway/tron';
 import { loadTurnkeyPayoutSigner } from '../../server/chain-gateway/turnkey';
 
 const fail = (text: string, code = 1): never => {
@@ -39,7 +39,7 @@ try { settings = turnkeySettings(file!.turnkey); } catch (error) {
 const payable = (chainId: number) => TEST_CHAIN_IDS.has(chainId) || networkOfChain(chainId) !== undefined;
 // The probe's chain: the argument, or the first payout network of the settings, preferring the signing wallet's (the
 // treasury itself, or in Safe mode a network whose payout key it is).
-type PayoutNetwork = { chainId?: unknown; treasury?: unknown; payout?: { treasury?: unknown; safe?: { module?: unknown } } };
+type PayoutNetwork = { chainId?: unknown; treasury?: unknown; payout?: { treasury?: unknown; maxEnergySun?: unknown; safe?: { module?: unknown } } };
 const payoutNetworks = (Array.isArray(file!.networks) ? file!.networks : [])
   .map(n => n as PayoutNetwork)
   .filter(n => n && typeof n.chainId === 'number' && payable(n.chainId) && n.payout && typeof n.payout === 'object');
@@ -60,9 +60,17 @@ const modules = [...new Set(payoutNetworks.filter(n => n.chainId === chainId && 
   if (typeof module !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(module)) fail('Invalid payout.safe.module in the settings.', 2);
   return String(module).toLowerCase();
 }))];
+// The highest price of energy of the TRON network: the policy limits the fee, so the check asks for the dearest payment the service may send.
+const ceilings = new Map<number, bigint>();
+if (isTronChain(chainId!)) {
+  const prices = payoutNetworks.filter(n => n.chainId === chainId).map(n => String(n.payout!.maxEnergySun));
+  if (!prices.length) fail('The settings have no payouts on this TRON network: without its vault there is nothing to check.', 2);
+  if (!prices.every(price => /^[1-9][0-9]{0,3}$/.test(price))) fail('Invalid payout.maxEnergySun in the settings.', 2);
+  ceilings.set(chainId!, prices.map(price => BigInt(price) * SUN).reduce((a, b) => a > b ? a : b));
+}
 
 try {
-  const signer = loadTurnkeyPayoutSigner(keyPath!, settings!);
+  const signer = loadTurnkeyPayoutSigner(keyPath!, settings!, { ceilings });
   const names = await (modules.length ? signer.probe(chainId!, modules) : signer.probe(chainId!));
   console.log(`Organization: ${names.organizationName}`);
   console.log(`User: ${names.userName}`);

@@ -13,12 +13,12 @@ const SWEEP = { enabled: true, maxEnergySun: '210', nativeUsd: '0.29', maxFeeSha
 const PAYOUT = { enabled: true, minUnits: '1000000', maxUnits: '20000000', playerDailyUnits: '20000000', casinoDailyUnits: '50000000', autoApproveUnits: '0', riskReviewScore: 71,
   risk: 'misttrack', maxEnergySun: '210', lowGasBalance: '100', vaultDelay: 86_400 };
 type Edit = (n: Record<string, unknown>) => void;
-const read = (edit?: Edit) => {
+const read = (edit?: Edit, primary = 'https://one.invalid') => {
   const network: Record<string, unknown> = { id: 'tron', name: 'TRON', chainId: TRON_CHAIN_ID, factory: tronAddress(FACTORY), treasury: tronAddress(VAULT), blockSeconds: 3, maxBlockRange: 5000,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDT', contract: USDT, decimals: 6, blacklist: 'usdt' }], dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
     depositRisk: { mode: 'misttrack', holdScore: 71 }, sweep: { ...SWEEP }, payout: { ...PAYOUT } };
   edit?.(network);
-  return paymentGatewayConfig({ NODE_ENV: 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'f', CHAIN_GATEWAY_RPC_TRON_PRIMARY: 'https://one.invalid',
+  return paymentGatewayConfig({ NODE_ENV: 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'f', CHAIN_GATEWAY_RPC_TRON_PRIMARY: primary,
     CHAIN_GATEWAY_RPC_TRON_SECONDARY: 'https://two.invalid#key' }, () => JSON.stringify({ gasPayer: PAYER, mistTrackDailyRequests: 100, dailyWithdrawals: 1, playerDailyWithdrawals: 1, networks: [network] })).networks[0];
 };
 const set = (block: 'sweep' | 'payout', change: Record<string, unknown>): Edit => n => { n[block] = { ...(n[block] as object), ...change }; };
@@ -37,6 +37,7 @@ test('the settings of TRON: T addresses become ours, the vault is the treasury a
 
 test('what does not fit TRON stops the start or turns the payouts off with a reason', () => {
   const starts = (edit: Edit) => () => read(edit);
+  assert.throws(() => read(undefined, 'https://one.invalid/?key=SECRET'), (error: Error) => /Provider URL for tron must have no query/.test(error.message) && !error.message.includes('SECRET'));
   assert.throws(starts(n => { n.chainId = 1; }), /Invalid chainId for tron/);
   assert.throws(starts(n => { n.id = 'ethereum'; }), /Invalid chainId for ethereum/);
   assert.throws(starts(n => { delete n.treasury; }), /Invalid treasury for tron/);

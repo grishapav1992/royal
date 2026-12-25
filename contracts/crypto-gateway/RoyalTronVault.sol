@@ -224,10 +224,11 @@ contract RoyalTronVault {
     }
 
     /// The emergency stop, by the owners or by the payer. Only the owners resume, through schedule and the delay. A pause by the owners
-    /// drops a scheduled change; one by the payer keeps it, so whoever holds the payer's key can never erase what the owners scheduled.
+    /// drops a scheduled change, also when the payer has paused already; one by the payer keeps it, so whoever holds the payer's key can
+    /// never erase what the owners scheduled.
     function pause() external {
         require(msg.sender == address(this) || msg.sender == desk.payer);
-        require(!desk.paused);
+        require(msg.sender == address(this) || !desk.paused);
         desk.paused = true;
         ++epoch;
         if (msg.sender == address(this)) clear();
@@ -283,6 +284,8 @@ contract RoyalTronVault {
     function name(address[] memory next, uint256 needed) private {
         require(needed > 0 && needed <= next.length && next.length <= 10);
         for (uint256 i = 0; i < next.length; ++i) {
+            // A contract has no key to sign with: as an owner it would lock the money for good.
+            require(next[i].code.length == 0);
             require(next[i] != address(0) && next[i] != address(this) && next[i] != address(token) && !isOwner[next[i]]);
             isOwner[next[i]] = true;
         }

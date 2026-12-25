@@ -178,13 +178,21 @@ test('another key that collects the deposits is named to the factory', async t =
 
 test('an order done meanwhile without this signature is told, not repeated', async t => {
   const s = await launched(t), phone = phones(KEYS.phone);
-  // The payout key pauses while the phone is signing.
-  assert.equal(await s.operate('pause', [], { phone: async r => { await s.node.mine([{ to: s.at.vault, data: selector('pause()'), from: KEYS.payer.address }]); return phone(r); } }), 'done', text(s));
+  // The same order from another run while this phone is signing.
+  assert.equal(await s.operate('pause', [], { phone: async r => { await s.operate('pause'); return phone(r); } }), 'done', text(s));
   assert.match(text(s), /Пауза: уже сделано\./);
-  assert.equal(s.node.sent.length, 2);
+  assert.equal(s.node.sent.length, 3);
   // Another order takes the number: this signature is worth nothing now.
   await assert.rejects(s.operate('payer', [tronAddress(FRESH.address)], { phone: async r => { await s.operate('limits', ['reserve=150']); return phone(r); } }), /Новый ключ выводов: кошелёк казино за это время выполнил другое распоряжение, и этот приказ больше не действует\. Запусти эту же команду снова и подпиши заново/);
   assert.equal((await s.state()).payer, KEYS.payer.address);
+});
+
+test('the payout key pauses while the owner signs a pause: the order still goes, so a scheduled change disappears', async t => {
+  const s = await launched(t), phone = phones(KEYS.phone);
+  assert.equal(await s.operate('limits', ['reserve=150']), 'done', text(s));
+  assert.notEqual((await s.state()).applyAfter, 0n);
+  assert.equal(await s.operate('pause', [], { phone: async r => { await s.node.mine([{ to: s.at.vault, data: selector('pause()'), from: KEYS.payer.address }]); return phone(r); } }), 'done', text(s));
+  assert.deepEqual([(await s.state()).paused, (await s.state()).applyAfter], [true, 0n]);
 });
 
 test('an order whose number is taken, or whose hour has passed, says so and may be given again at once', async t => {

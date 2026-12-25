@@ -139,7 +139,9 @@ test('a signature of a stranger, of another request or of other words sends noth
 test('two owners sign one after the other, each on a phone of their own; the first signature waits in the request', async t => {
   const f = await stand(t, { threshold: 2 }), asked = await f.ask();
   await assert.rejects(f.send(asked.id, f.signs(asked, OWNERS[1].key)), refused(409, /подписей 1 из 2/));
-  await assert.rejects(f.send(asked.id, f.signs(asked, OWNERS[1].key)), refused(409, /подписей 1 из 2/));
+  // The button with a signature asks no service, so it may be pressed again at once; without one it waits.
+  await assert.rejects(f.casino.send({ id: asked.id, signature: f.signs(asked, OWNERS[1].key) }, 0n, f.actor), refused(409, /подписей 1 из 2/));
+  await assert.rejects(f.casino.send({ id: asked.id }, 0n, f.actor), refused(429, /Подожди несколько секунд/));
   assert.equal((await f.free()).open!.signedBy, 1);
   f.casino = f.make();
   const sent = await f.send(asked.id, f.signs(asked, OWNERS[0].key));
@@ -218,14 +220,33 @@ test('an order that overtook a transfer in the pool: the money stays and the own
   await f.drive(3);
   const row = await f.row(asked.id);
   assert.deepEqual([row.state, row.note, await f.home()], ['signing', 'used', 0n], f.lines.join('\n'));
-  await assert.rejects(f.send(asked.id), refused(409, /уже выполнили другую операцию/));
+  await assert.rejects(f.send(asked.id), refused(409, /с этим номером уже выполнена.+может быть и этот самый перевод/));
   assert.equal((await f.casino.cancel({ id: asked.id }, f.actor)).state, 'cancelled');
 });
 
+test('a transfer that ended without a block is carried by somebody else, who has seen its signature: nobody says that the money stayed', async t => {
+  const f = await stand(t), asked = await f.ask(), release = f.node.hold(), signature = f.signs(asked);
+  await f.send(asked.id, signature);
+  await f.drive(14);
+  assert.deepEqual([(await f.row(asked.id)).state, (await f.row(asked.id)).note], ['signing', 'lost']);
+  release();
+  const w = { chainId: f.node.chainId, vault: f.vault, recipient: HOME, units: 123_450_000n, number: 0n, deadline: BigInt((asked.typedData as TypedData).message.deadline) };
+  await f.block([{ to: f.vault, data: vaultWithdrawCall(w, signature) }]);
+  f.node.finalize();
+  assert.equal(await f.home(), 123_450_000n);
+  await assert.rejects(f.send(asked.id), refused(409, /может быть и этот самый перевод.+новую создавай, только если этого перевода там нет/));
+  const cancelled = await f.casino.cancel({ id: asked.id }, f.actor);
+  assert.deepEqual([cancelled.state, cancelled.note], ['cancelled', 'used']);
+});
+
 test('a signature holds for a day; a day later nothing is sent and the request is cancelled', async t => {
-  const f = await stand(t), asked = await f.ask();
+  const f = await stand(t), asked = await f.ask(), until = Number((asked.typedData as TypedData).message.deadline) * 1000 - 10 * MINUTE;
+  assert.equal(asked.signUntil, until);
   f.advance(24 * HOUR - 9 * MINUTE);
   await f.block();
+  // The cabinet is not given anything to sign that could not be sent any more.
+  const over = (await f.free()).open!;
+  assert.deepEqual([over.state, over.signUntil, over.typedData, over.signedBy], ['signing', until, undefined, undefined]);
   await assert.rejects(f.send(asked.id, f.signs(asked)), refused(409, /Срок подписи вышел/));
   assert.equal((await f.casino.cancel({ id: asked.id }, f.actor)).note, null);
   const w = { chainId: f.node.chainId, vault: f.vault, recipient: HOME, units: 123_450_000n, number: 0n, deadline: BigInt((asked.typedData as TypedData).message.deadline) };

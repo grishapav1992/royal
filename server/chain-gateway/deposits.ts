@@ -2018,7 +2018,7 @@ export class ChainDepositStore {
       const id = String(newest.id), operationId = depositOperationId(id);
       try {
         await this.wallet.creditChainDeposit(accountId, operationId, id, String(pool.units),
-          { currency: String(newest.token).toLowerCase(), txHash: String(newest.tx_hash), address: String(newest.address), network: String(newest.network),
+          { currency: String(newest.token).toLowerCase(), txHash: String(newest.tx_hash), address: showAddress(String(newest.network), String(newest.address)), network: String(newest.network),
             pooledTransfers: String(pool.count - 1) },
           async () => {
             const current = await this.pool(accountId);
@@ -2035,12 +2035,12 @@ export class ChainDepositStore {
     }
   }
 
-  /** True when the transfer comes from an address of the casino: a casino wallet, the gas payer or the factory. */
+  /** True when the transfer comes from an address of the casino: a casino wallet (on TRON also without sweeps and payouts), the gas payer or the factory. */
   private fromCasino(network: ChainNetwork, log: ChainLog) {
     // A sender topic that is not an address cannot be checked: it is treated as the casino's, so it waits for the owner.
     if (!/^0x0{24}[0-9a-f]{40}$/.test(log.topics[1] ?? '')) return true;
     const sender = '0x' + log.topics[1].slice(26);
-    return [network.sweep?.treasury, network.payout?.treasury, this.config.gasPayer, network.factory].includes(sender);
+    return [network.treasury, network.sweep?.treasury, network.payout?.treasury, this.config.gasPayer, network.factory].includes(sender);
   }
 
   /**
@@ -2080,7 +2080,7 @@ export class ChainDepositStore {
     const total = c.units + pool.units, operationId = depositOperationId(c.depositKey);
     try {
       await this.wallet.creditChainDeposit(c.accountId, operationId, c.depositKey, String(total),
-        { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: c.recipient, network: network.id, pooledTransfers: String(pool.count) },
+        { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: showAddress(network.id, c.recipient), network: network.id, pooledTransfers: String(pool.count) },
         async () => {
           // The finality check may have rolled the transfer back since the check above: read again under the same ledger lock, so a
           // transfer gone from the chain is never credited (the whole credit is undone and the owner reviews it).

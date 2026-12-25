@@ -18,6 +18,8 @@ export const chainAddressSample = (network: string) => isTronNetwork(network) ? 
 const TRONSCAN: Record<string, string> = { tron: 'https://tronscan.org/#/transaction/', 'tron-nile': 'https://nile.tronscan.org/#/transaction/' };
 /** A transaction hash as the explorers of the network write it: without 0x on TRON. */
 export const shownHash = (network: string, hash: string) => isTronNetwork(network) ? hash.replace(/^0x/, '') : hash;
+/** The same where only the address beside the hash tells the network. */
+export const hashBeside = (address: string, hash: string) => shownHash(TRON_ADDRESS.test(address) ? 'tron' : '', hash);
 /** The page of a transaction. */
 export const tronTransactionLink = (network: string, hash: string) => TRONSCAN[network] ? TRONSCAN[network] + shownHash(network, hash) : null;
 

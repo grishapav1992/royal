@@ -3613,7 +3613,7 @@ test('createChainPayouts with the own signing server: payoutSigner picks the one
   const signingServer = { url: 'http://payout-signer:2590', address: '0x' + '7'.repeat(40) };
   const noRead = () => { throw new Error('no key file read'); };
   let turnkeyLoads: unknown[][] = [], serverLoads: unknown[][] = [];
-  const loadTurnkey = (path: string, settings: unknown) => { turnkeyLoads.push([path, settings]); return remoteSigner().signer; };
+  const loadTurnkey = (path: string, settings: unknown, options: { ceilings: ReadonlyMap<number, bigint> }) => { turnkeyLoads.push([path, settings, [...options.ceilings]]); return remoteSigner().signer; };
   const loadServer = (path: string, settings: { address: string }, options?: { ceilings?: ReadonlyMap<number, bigint> }) => {
     serverLoads.push([path, settings, [...options!.ceilings!]]);
     return { ...remoteSigner().signer, kind: 'server' as const, organizationId: null, address: settings.address };
@@ -3627,7 +3627,7 @@ test('createChainPayouts with the own signing server: payoutSigner picks the one
   // Turnkey signs, the server is the reserve.
   let status = await signer(make({ turnkey, signingServer, payoutSigner: 'turnkey' }, both));
   assert.deepEqual([status.kind, status.standby?.kind, status.standby?.address], ['turnkey', 'server', checksumAddress(signingServer.address)]);
-  assert.deepEqual([turnkeyLoads, serverLoads], [[['/api', turnkey]], [['/secret', signingServer, ceilings]]]);
+  assert.deepEqual([turnkeyLoads, serverLoads], [[['/api', turnkey, ceilings]], [['/secret', signingServer, ceilings]]]);
   // The server signs: Turnkey's key file is not read and may be gone; its settings may stay.
   for (const [config, env] of [[{ turnkey, signingServer, payoutSigner: 'server' }, both], [{ signingServer, payoutSigner: 'server' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret' }]] as [Partial<ChainGatewayConfig>, NodeJS.ProcessEnv][]) {
     status = await signer(make(config, env));

@@ -127,7 +127,7 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
       // A server without an allowance is an older build: it would sign without end.
       if (!note(chainId, chain.daily)) throw refuse('answer');
     } catch (error) { throw fixed(error); }
-    if (isTronChain(chainId)) for (const vault of modules) for (const fields of Object.values(probeTronTransactions(chainId, address, vault))) await signTransaction(fields);
+    if (isTronChain(chainId)) for (const vault of modules) for (const fields of Object.values(probeTronTransactions(chainId, address, vault, ceilings?.get(chainId)))) await signTransaction(fields);
     else {
       for (const module of modules) {
         await signTransaction(probeModuleTransaction(chainId, module));

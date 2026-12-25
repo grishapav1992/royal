@@ -83,6 +83,8 @@ export function rpcErrorReason(code: unknown, message: unknown): ChainRpcErrorRe
 }
 
 const HASH = /^0x[0-9a-f]{64}$/;
+/** The most addresses in one log request: both providers of TRON refuse 1001 (25.12.2026). */
+const MAX_TOPICS = 1000;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
 const quantity = (value: unknown, field: string) => {
   if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{1,16}$/.test(value)) throw new ChainRpcError('Invalid ' + field);
@@ -198,12 +200,16 @@ export class JsonRpcReader implements ChainReader {
 
   async transfers(filter: LogFilter) {
     if (filter.toBlock < filter.fromBlock || !filter.contracts.length || !filter.recipients.length) return [];
-    const result = await this.request('eth_getLogs', [{
-      fromBlock: hexQuantity(filter.fromBlock), toBlock: hexQuantity(filter.toBlock), address: filter.contracts,
-      topics: [TRANSFER_TOPIC, filter.senders?.length ? filter.senders.map(addressTopic) : null, filter.recipients.map(addressTopic)],
-    }]);
-    if (!Array.isArray(result)) throw new ChainRpcError('Invalid eth_getLogs result');
-    return result.map(parseLog);
+    const logs: ChainLog[] = [];
+    for (let i = 0; i < filter.recipients.length; i += MAX_TOPICS) {
+      const result = await this.request('eth_getLogs', [{
+        fromBlock: hexQuantity(filter.fromBlock), toBlock: hexQuantity(filter.toBlock), address: filter.contracts,
+        topics: [TRANSFER_TOPIC, filter.senders?.length ? filter.senders.map(addressTopic) : null, filter.recipients.slice(i, i + MAX_TOPICS).map(addressTopic)],
+      }]);
+      if (!Array.isArray(result)) throw new ChainRpcError('Invalid eth_getLogs result');
+      for (const log of result) logs.push(parseLog(log));
+    }
+    return logs;
   }
 
   async receipt(txHash: string, logIndex: number) {

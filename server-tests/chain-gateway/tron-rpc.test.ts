@@ -149,7 +149,7 @@ test('the key of a provider goes into the header and never into an address or an
 
 test('a place of TRON changes to its spare for reads and never sends a transaction twice', async () => {
   const f = await setup(), clock = { now: Number(f.node.time) }, calls: string[] = [], dead = new Set<string>();
-  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
+  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
     primaryRpc: 'https://main.example/#A', primarySpareRpc: 'https://spare.example/#B', secondaryRpc: 'https://other.example' } as unknown as ChainNetwork;
   const fetcher = (async (url: string, init: RequestInit) => {
     const host = new globalThis.URL(url).host;
@@ -171,4 +171,22 @@ test('a place of TRON changes to its spare for reads and never sends a transacti
   assert.equal(await client.send(raw, hash), 'known');
   assert.deepEqual(calls, ['spare.example/wallet/broadcasthex']);
   assert.equal((await f.client.call(f.vault, TRON_SEQUENCE_SELECTOR)).length, 66);
+});
+
+test('a spare that serves only the requests other networks know never takes over: nothing could be swept or paid with it', async () => {
+  const f = await setup(), clock = { now: Number(f.node.time) };
+  const network = { id: 'tron-nile', chainId: TRON_NILE_CHAIN_ID, factory: f.factory, maxBlockRange: 100, tokens: [{ symbol: 'USDT', contract: f.usdt, decimals: 6, currency: 'USD' }],
+    primaryRpc: 'https://main.example', primarySpareRpc: 'https://spare.example', secondaryRpc: 'https://other.example' } as unknown as ChainNetwork;
+  let half = true;
+  const fetcher = (async (url: string, init: RequestInit) => {
+    const at = new globalThis.URL(url);
+    if (at.host === 'main.example') return new Response('', { status: 503 });
+    return half && at.pathname !== '/jsonrpc' ? new Response('not found', { status: 404 }) : f.node.fetcher()(url, init);
+  }) as typeof fetch;
+  const place = new ProviderPlace(network, 'primary', { fetcher, now: () => clock.now, sleep: async ms => { clock.now += ms; } }), client = new TronClient(place);
+  await assert.rejects(client.nonce(f.vault, 'finalized'), ChainRpcError);
+  assert.equal(place.status().state, 'bad');
+  half = false; clock.now += 61_000;
+  assert.equal(await client.nonce(f.vault, 'finalized'), 0n);
+  assert.equal(place.status().state, 'works');
 });

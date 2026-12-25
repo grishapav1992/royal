@@ -13,7 +13,8 @@ import { ChainSweeper, PAUSE_MS, RECHECK_MS } from '../../server/chain-gateway/s
 import { transferCall } from '../../server/chain-gateway/transaction';
 import { SUN, readTronSigned, tronAddress, tronDigest, tronSigned } from '../../server/chain-gateway/tron';
 import { TronClient, tronRequest } from '../../server/chain-gateway/tron-rpc';
-import { GAS, TRX, USD, mintCall, tronChain, wallet as walletOf } from './tron-fixture';
+import { hashBeside } from '../../src/shared/chainTron';
+import { GAS, TRX, USD, mintCall, tronChain, wallet as walletOf, wrongTime } from './tron-fixture';
 
 // End to end on the local node of TRON: the contracts as compiled, real signatures, the scanner that finds a player's transfer and the sweeper
 // that takes it to the vault, both with the real clients.
@@ -38,8 +39,8 @@ async function setup(o: { funded?: bigint } = {}) {
     tokens: [{ symbol: 'USDT', contract: usdt, decimals: 6, currency: 'USD', blacklist: 'usdt' }], primaryRpc: URL, secondaryRpc: URL,
     dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 }, depositRisk: { mode: 'testnet-skip', holdScore: 71 }, sweep: { ...SWEEP, treasury: vault } };
   const config: ChainGatewayConfig = { enabled: true, minDepositUnits: USD, gasPayer: GAS.address, networks: [network] };
-  const lag = { primary: 0n, secondary: 0n }, lose = { primary: 0, secondary: 0 };
-  const fetcher = (role: 'primary' | 'secondary') => node.fetcher(() => lag[role], () => lose[role] > 0 && lose[role]-- > 0);
+  const lag = { primary: 0n, secondary: 0n }, lose = { primary: 0, secondary: 0 }, ahead = { primary: 0, secondary: 0 };
+  const fetcher = (role: 'primary' | 'secondary') => wrongTime(node.fetcher(() => lag[role], () => lose[role] > 0 && lose[role]-- > 0), () => ahead[role]);
   const reader = (role: 'primary' | 'secondary') => new JsonRpcReader({ request: (method, params) => tronRequest(URL, method, params, { fetcher: fetcher(role) }) });
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: reader('primary'), secondary: reader('secondary') }), () => clock, line => lines.push(line));
@@ -48,7 +49,7 @@ async function setup(o: { funded?: bigint } = {}) {
   await store.ready;
   let transfers = 0;
   const f = {
-    ...chain, db, network, store, alerts, lines, lag, lose, wallet,
+    ...chain, db, network, store, alerts, lines, lag, lose, ahead, wallet,
     clients: { primary: new TronClient(URL, { fetcher: fetcher('primary') }), secondary: new TronClient(URL, { fetcher: fetcher('secondary') }) },
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
@@ -101,6 +102,10 @@ test('a player asks for an address, pays to it from a wallet of TRON, is credite
   const deposits = (await f.store.snapshot(id)).deposits;
   assert.deepEqual(deposits.map(d => [d.state, d.units, d.token]), [['credited', String(120n * USD), 'USDT']], f.lines.join('\n'));
   assert.equal((await f.db.prepare('SELECT sender FROM chain_deposits').get())!.sender, WALLET.address);
+  // The history of the player and the journal of the owner name the address as the network writes it, and by it the hash too.
+  const { address, txHash } = JSON.parse(String((await f.db.prepare('SELECT detail FROM crypto_operations').get())!.detail));
+  assert.deepEqual([address, hashBeside(address, txHash)], [tronAddress(f.address(id)), txHash.slice(2)]);
+  assert.equal(hashBeside(f.address(id), txHash), txHash);
   await f.drive(6);
   const [sweep] = await f.sweeps();
   assert.deepEqual([sweep.state, Number(sweep.tx_type), String(sweep.swept_units), await f.held()], ['final', 41, String(120n * USD), 120n * USD], f.lines.join('\n'));
@@ -156,6 +161,62 @@ test('no block takes the transaction: nothing else is signed before its end, the
   assert.deepEqual([txs.length, sweep.state, Number(sweep.nonce), sweep.final_hash, await f.held()], [2, 'final', 0, txs[1].hash, 150n * USD]);
   assert.deepEqual([txs[0].max_fee_wei, Number(txs[1].attempt)], [txs[1].max_fee_wei, 2], 'at the same price');
   assert.equal(f.node.mined.filter(m => m.type === 41).length, 1);
+});
+
+test('a node with a wrong time: the sweep refers to the other one, and with neither nothing is signed that would never end', async () => {
+  const f = await setup(), id = await f.player(), YEAR = 365 * 86_400;
+  await f.mint([[id, 150n * USD]]);
+  f.ahead.primary = f.ahead.secondary = YEAR;
+  await f.drive(2);
+  assert.equal((await f.txs()).length, 0, f.lines.join('\n'));
+  // Behind is as bad: such a transaction has ended before it is sent.
+  f.ahead.primary = -3600;
+  await f.drive(1);
+  assert.equal((await f.txs()).length, 0);
+  f.ahead.primary = YEAR;
+  f.ahead.secondary = 0;
+  f.advance(PAUSE_MS);
+  await f.block();
+  f.node.finalize();
+  await f.drive(1);
+  const [tx] = await f.txs();
+  assert.ok(Math.abs(Number(readTronSigned(String(tx.raw))!.call.expiration) - f.now) <= 15 * MINUTE);
+  f.ahead.primary = 0;
+  await f.drive(5);
+  assert.deepEqual([(await f.sweeps()).map(s => s.state), await f.held()], [['final'], 150n * USD], f.lines.join('\n'));
+});
+
+test('energy got dearer while a sweep waited: it is not signed at the new price past the share of the owner, the next decision weighs it', async () => {
+  const f = await setup(), id = await f.player();
+  // Enough for the fee at 100 sun and too little at 210.
+  await f.mint([[id, 60n * USD]]);
+  f.advance(73 * HOUR);
+  await f.block();
+  f.node.finalize();
+  await f.sweeper.step();
+  assert.equal((await f.txs()).length, 1, f.lines.join('\n'));
+  const blocked = async () => { const back = f.node.hold(); await f.block(); f.node.finalize(); back(); };
+  f.node.energyPrice = 210n;
+  for (let i = 0; i < 8; i++) { f.advance(2 * MINUTE); await blocked(); }
+  await f.drive(3);
+  assert.deepEqual([(await f.txs()).length, (await f.sweeps()).map(s => s.state), await f.held()], [1, ['released'], 0n], f.lines.join('\n'));
+  f.node.energyPrice = 100n;
+  f.advance(PAUSE_MS);
+  await f.drive(5);
+  assert.deepEqual([(await f.sweeps()).at(-1)!.state, await f.held()], ['final', 60n * USD], f.lines.join('\n'));
+});
+
+test('an ended transaction still lies in the pool of a node: it did not fail in a block, so the sweep is signed anew at once', async () => {
+  const f = await setup(), id = await f.player();
+  await f.mint([[id, 150n * USD]]);
+  f.advance(2 * MINUTE);
+  await f.sweeper.step();
+  const [first] = await f.txs(), blocked = async () => { const back = f.node.hold(); await f.block(); f.node.finalize(); back(); };
+  for (let i = 0; i < 7; i++) { f.advance(2 * MINUTE); await blocked(); }
+  const known = f.clients.primary.transaction.bind(f.clients.primary);
+  f.clients.primary.transaction = async hash => hash === first.hash || known(hash);
+  await f.drive(4);
+  assert.deepEqual([(await f.txs()).length, (await f.sweeps()).map(s => s.state), f.codes()], [2, ['final'], []], f.lines.join('\n'));
 });
 
 test('dirty money comes to an address while its sweep waits for a block: the sweep is not signed again, and takes nothing until the owner has decided', async () => {

@@ -133,7 +133,7 @@ test('Turnkey is asked for a TRON transaction by its T... address and raw data; 
   const directory = mkdtempSync(join(tmpdir(), 'royal-turnkey-tron-')), api = apiKeyPair(), fake = await new FakeTurnkey(api.publicKey, KEY.key).start();
   t.after(async () => { await fake.close(); rmSync(directory, { recursive: true, force: true }); });
   const signer = loadTurnkeyPayoutSigner(writeKeyFile(join(directory, 'key.json'), keyFileOf(api)), { organizationId: ORG, userId: USER, apiPublicKey: api.publicKey, signWith: KEY.address },
-    { baseUrl: fake.url, timeoutMs: 3_000, pollMs: 5 });
+    { baseUrl: fake.url, timeoutMs: 3_000, pollMs: 5, ceilings: new Map([[TRON_NILE_CHAIN_ID, 210n * SUN]]) });
   const fields = pay(), ours = KEY.signer.sign(signingDigest(fields));
   const answer = (signed: string) => { fake.answers.sign = () => ({ status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', signed) }); };
   assert.deepEqual(await signer.signTransaction(fields), ours);
@@ -156,5 +156,7 @@ test('Turnkey is asked for a TRON transaction by its T... address and raw data; 
   const asked = fake.calls.filter(call => call.path.endsWith('sign_transaction')).map(call => readUnsignedTron(TRON_NILE_CHAIN_ID, '0x' + (call.body.parameters as { unsignedTransaction: string }).unsignedTransaction)!);
   assert.deepEqual(asked.map(f => [f.to, f.data]), [[VAULT, VAULT_PROBE_CALL], [VAULT, SAFE_PAUSE_CALL], [VAULT, tronSkipCall(PROBE_NONCE)]]);
   assert.ok(asked.every(f => f.tron!.expiration < BigInt(NOW - DAY)));
+  // For the most the service may ever pay: a policy with a lower limit is found here and not at the first dear payout.
+  assert.equal(asked[0].gasLimit * asked[0].maxFee, payoutGasCap({ id: 'tron-nile' }) * 210n * SUN);
   assert.deepEqual(fake.faults, []);
 });

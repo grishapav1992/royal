@@ -96,7 +96,7 @@ export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.Process
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
   load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null,
-  turnkey: (path: string, settings: ChainTurnkeySettings) => PayoutSigner = loadTurnkeyPayoutSigner, official?: OfficialSanctions,
+  turnkey: (path: string, settings: ChainTurnkeySettings, options: { ceilings: ReadonlyMap<number, bigint> }) => PayoutSigner = loadTurnkeyPayoutSigner, official?: OfficialSanctions,
   server: typeof loadSigningServerSigner = loadSigningServerSigner): ChainPayouts {
   // Environment values show in docker inspect; keys come from files only.
   if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
@@ -125,7 +125,7 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   if (config.enabled && turnkeyFile && !config.turnkey) throw new Error('TURNKEY_API_KEY_FILE needs the turnkey settings in CHAIN_GATEWAY_CONFIG_FILE');
   const ceilings = new Map(config.networks.filter(n => n.payout?.enabled).map(n => [n.chainId, n.payout!.maxFeeWei]));
   const own = config.signingServer ? server(secretFile!, config.signingServer, { ceilings }) : null;
-  const signer = active === 'server' ? own : active === 'turnkey' ? turnkey(turnkeyFile!, config.turnkey!) : file ? load(file, address(file)) : null;
+  const signer = active === 'server' ? own : active === 'turnkey' ? turnkey(turnkeyFile!, config.turnkey!, { ceilings }) : file ? load(file, address(file)) : null;
   // The scorer the deposit check already uses (createRiskScorer), or one of its own when called alone.
   const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
   const list = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined), sanctions = official ? new SanctionsScreen(list, official) : list;

@@ -568,6 +568,8 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     let parsed: URL;
     try { parsed = new URL(url); } catch { throw new Error('Missing or invalid provider URL for ' + id); }
     if (parsed.protocol !== 'https:' && !(id === 'local' && parsed.protocol === 'http:')) throw new Error('Provider URL for ' + id + ' must use https');
+    // The name of the request is put behind the address of the node, so nothing may follow it there; a key goes behind a # (tron-rpc.ts).
+    if (tron && parsed.search) throw new Error('Provider URL for ' + id + ' must have no query');
   }
   if (new URL(primaryRpc).host === new URL(secondaryRpc).host) throw new Error('Primary and secondary providers for ' + id + ' must differ');
   if (new Set([primaryRpc, secondaryRpc, ...spares].map(url => new URL(url).host)).size !== 2 + spares.length) {

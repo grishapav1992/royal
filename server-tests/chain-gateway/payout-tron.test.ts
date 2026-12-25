@@ -21,7 +21,7 @@ import { ONLY_SENDER_SQL } from '../../server/chain-gateway/sender-schema';
 import { tronSkipCall } from '../../server/chain-gateway/transaction';
 import { SUN, TRON_TX_MS, readTronSigned, tronAddress, tronDigest, tronSigned } from '../../server/chain-gateway/tron';
 import { TronClient } from '../../server/chain-gateway/tron-rpc';
-import { GAS, PAYER, SENDER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, tronChain, wallet as walletOf, type VaultLimits } from './tron-fixture';
+import { GAS, PAYER, SENDER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, tronChain, wallet as walletOf, type VaultLimits, wrongTime } from './tron-fixture';
 
 // Payouts end to end on the local node of TRON: the vault as compiled, real signatures, the real client. The ledger and the rows are real.
 
@@ -47,15 +47,15 @@ async function setup(o: { payerSun?: bigint; held?: bigint; limits?: Partial<Vau
     payout: { ...PAYOUT, treasury: vault, safe: { module: vault, delay: VAULT_DELAY }, ...o.payout } };
   const config: ChainGatewayConfig = { enabled: true, minDepositUnits: USD, gasPayer: GAS.address, networks: [network], playerDailyWithdrawals: 3 };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
-  const lag = { primary: 0n, secondary: 0n }, lose = { primary: 0, secondary: 0 };
-  const client = (role: 'primary' | 'secondary') => new TronClient(URL, { fetcher: node.fetcher(() => lag[role], () => lose[role] > 0 && lose[role]-- > 0) });
+  const lag = { primary: 0n, secondary: 0n }, lose = { primary: 0, secondary: 0 }, ahead = { primary: 0, secondary: 0 };
+  const client = (role: 'primary' | 'secondary') => new TronClient(URL, { fetcher: wrongTime(node.fetcher(() => lag[role], () => lose[role] > 0 && lose[role]-- > 0), () => ahead[role]) });
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, line => lines.push(line));
   const report = store.report.bind(store);
   store.report = (alert, message, gated) => { alerts.push(alert); lines.push(message); report(alert, message, gated); };
   await store.ready;
   const f = {
-    ...chain, db, wallet, network, alerts, lines, lag, lose, store,
+    ...chain, db, wallet, network, alerts, lines, lag, lose, ahead, store,
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
     make(signer: PayoutSigner = PAYER.signer) {
@@ -173,6 +173,17 @@ test('a payment left out of every block is signed anew only once its end is fina
   assert.deepEqual([(await f.row(id)).state, await f.paid(), await f.sequence()], ['paid', 100n, 1n], f.lines.join('\n'));
   assert.equal((await f.row(id)).final_hash, (await f.txs(id))[1].hash);
   assert.deepEqual(await f.balance(player), { available: 900n, reserved: 0n });
+});
+
+test('a node with a wrong time: a payment is never signed with an end that is far away, and goes by the other node', async () => {
+  const f = await setup(), player = await f.player(), YEAR = 365 * 86_400;
+  f.ahead.primary = f.ahead.secondary = YEAR;
+  const { id } = await f.approved(player, 40n * USD);
+  await f.drive(3);
+  assert.deepEqual([(await f.txs(id)).length, (await f.row(id)).state], [0, 'queued'], f.lines.join('\n'));
+  f.ahead.secondary = 0;
+  await f.drive(8);
+  assert.deepEqual([(await f.txs(id)).length, (await f.row(id)).state, await f.paid()], [1, 'paid', 40n], f.lines.join('\n'));
 });
 
 test('a payment that failed in a block for want of energy used no number: it is made again after its end', async () => {
