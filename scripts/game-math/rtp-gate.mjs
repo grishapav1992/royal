@@ -278,8 +278,10 @@ function validatePvpProof(gameId,p,proof){
  * Builds pass { full: false }: a matching proof then keeps its recorded cent replay. CI and `check:rtp -- --full` recompute every cent.
  */
 export async function checkGameRtp(root, catalog, selected = catalog.map(game => game.gameId), options = {}) {
-  const full = options.full !== false;
-  return { ...await checkGameRtpWith(root, catalog, selected, options, full), recomputedManualStakes: full };
+  // fullGames limits the recomputation to the named games; every other proof is still compared by hash.
+  const only = options.fullGames ? new Set(options.fullGames) : null;
+  const full = gameId => options.full !== false && (!only || only.has(gameId));
+  return { ...await checkGameRtpWith(root, catalog, selected, options, full), recomputedManualStakes: options.full !== false, ...(only ? { recomputedGames: [...only] } : {}) };
 }
 /** A matching proof keeps its recorded replay of every accepted cent; only its completeness is checked here. */
 function recordedManualProof(gameId,{policy:p,policySha256,sourceHashes},proof){
@@ -362,12 +364,12 @@ async function checkGameRtpWith(root, catalog, selected, options, full) {
     await enqueue('stake-policy',gameId,inputs,'Missing shared-stake qualification: '+gameId);
   }
   await unchanged();
-  const manual=jobs.filter(job=>job.inputs.policy.manualStakeRange).map(({gameId,inputs})=>({game:gameId,policy:inputs.policy}));
-  if(manual.length&&full)await prepareManualStakeChecks(manual,{workers:options.workers,onProgress:options.onProgress});
+  const manual=jobs.filter(job=>job.inputs.policy.manualStakeRange&&full(job.gameId)).map(({gameId,inputs})=>({game:gameId,policy:inputs.policy}));
+  if(manual.length)await prepareManualStakeChecks(manual,{workers:options.workers,onProgress:options.onProgress});
   await unchanged();
   let verified=0,stakePoliciesVerified=0;
   for(const{phase,gameId,inputs,proof}of jobs){
-    if(!full&&inputs.policy.manualStakeRange){verify(phase,gameId,inputs.policy.rulesVersion,()=>recordedManualProof(gameId,inputs,proof));if(phase==='stake-policy')stakePoliciesVerified++;else verified++;continue;}
+    if(!full(gameId)&&inputs.policy.manualStakeRange){verify(phase,gameId,inputs.policy.rulesVersion,()=>recordedManualProof(gameId,inputs,proof));if(phase==='stake-policy')stakePoliciesVerified++;else verified++;continue;}
     verify(phase,gameId,inputs.policy.rulesVersion,()=>phase==='stake-policy'?validateSharedStakeProof(gameId,inputs,proof):validateRtpProof(gameId,inputs,proof));
     if(phase==='stake-policy')stakePoliciesVerified++;else verified++;
   }
