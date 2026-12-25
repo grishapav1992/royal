@@ -361,10 +361,35 @@ class Switch(unittest.TestCase):
         self.assertEqual(server.running['game']['State']['Health']['Status'], 'healthy')
         self.assertFalse((s.STATE / 'running.json').exists())
         server.new_settings()
-        report = s.check()
-        self.assertEqual((report['restarts'], report['notHealthyNow']), (['payments'], ['payments']))
+        # The first repair may fail as well, and the next one must still be possible.
+        for _ in range(2):
+            report = s.check()
+            self.assertEqual((report['restarts'], report['notHealthyNow']), (['payments'], ['payments']))
+            self.refused('not healthy with them: payments', lambda: s.apply(report['code']))
+            self.assertTrue(s.NEXT.exists())
         server.ill = None
+        # So may the game: it is started again with the repair.
+        server.running['game']['State']['Health']['Status'], server.active = 'unhealthy', 2
+        report = s.check()
+        self.assertEqual((report['restarts'], report['activeMatches']), (['game', 'payments'], 2))
         self.assertTrue(s.apply(report['code'])['applied'])
+        self.assertEqual([row['State']['Health']['Status'] for row in server.running.values()], ['healthy', 'healthy'])
+
+    def test_a_way_back_whose_answer_is_lost_is_carried_on(self):
+        server, s = self.server, self.s
+        server.new_settings()
+        before = server.state()
+        s.apply(s.check()['code'])
+        real = s.sql
+
+        def lost(text):
+            answer = real(text)
+            if text.startswith('-- Back'):
+                raise RuntimeError('The database did not answer')
+            return answer
+        s.sql = lost
+        s.rollback()
+        self.assertEqual(server.state(), before)
 
     def test_a_service_that_does_not_stop_and_a_silent_database_lose_nothing(self):
         server, s = self.server, self.s

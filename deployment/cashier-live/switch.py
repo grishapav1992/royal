@@ -301,9 +301,9 @@ def plan():
     digests = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(NEXT.iterdir())}
     seen = [first, digests, {service: [row['Id'], environment(row)] for service, row in before.items()}, [(ROOT / name).read_text() for name in ['switch.sql', 'restore.sql']]]
     code = hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:8]
-    restarts = list(SERVICES) if first else ['payments']
+    restarts = [service for service in SERVICES if first or service == 'payments' or service in ill]
     report = {'code': code, 'change': 'from test coins to real money, with an empty journal' if first else 'new settings, the journal stays', 'restarts': restarts,
-              'notHealthyNow': ill, 'settings': answer, 'activeMatches': active_matches() if first else None}
+              'notHealthyNow': ill, 'settings': answer, 'activeMatches': active_matches() if 'game' in restarts else None}
     return {'report': report, 'code': code, 'first': first, 'restarts': restarts, 'before': before, 'names': names, 'files': files, 'mounted': mounted, 'chosen': chosen, 'added': added, 'kept': kept}
 
 
@@ -314,7 +314,8 @@ def check():
 def apply(code):
     p = plan()
     require(code == p['code'], 'Something changed since the check: check again')
-    require(not p['report']['activeMatches'], 'Paid matches are active; retry later')
+    # A game that does not work is started anew whatever it left open.
+    require(not p['first'] or not p['report']['activeMatches'], 'Paid matches are active; retry later')
     stamp, others = time.strftime('%Y%m%d%H%M%S', time.gmtime()), persistent()
     folder = SECRETS / ('live-' + stamp)
     require(not folder.exists(), 'Two runs in one second')
@@ -357,9 +358,11 @@ def restore():
         try:
             sql(script('restore.sql', stamp))
         except RuntimeError:
-            if not journal()['used']:
-                raise
-            stay(note, names, 'Real money is already in the journal')
+            # Only the answer may have been lost: then the test journal is back already.
+            if aside(stamp):
+                if not journal()['used']:
+                    raise
+                stay(note, names, 'Real money is already in the journal')
     elif not note['first']:
         # The interrupted settings may have run for hours: an address in a network the old ones do not watch must not be left alone.
         stop(note['restarts'])
@@ -371,7 +374,7 @@ def restore():
     else:
         write(present, note['overlay'].encode())
     failed = start_all([*reversed(note['restarts'])], names)
-    require(not failed, 'Not running as before, repeat the rollback: ' + ', '.join(failed))
+    require(not failed or not note['first'], 'Not running as before, repeat the rollback: ' + ', '.join(failed))
     if folder.exists() and not NEXT.exists():
         folder.rename(NEXT)
     (STATE / 'running.json').rename(STATE / ('undone-' + stamp + '.json'))
@@ -379,6 +382,8 @@ def restore():
         # Nothing done on top of a switch that is undone is still in force.
         for path in STATE.glob('[0-9]*.json'):
             path.rename(STATE / ('undone-' + path.name))
+    # The old settings may be the broken ones that this run was to repair. A repeat would not help, newer settings do.
+    require(not failed, 'The old settings are back, but not healthy with them: ' + ', '.join(failed))
     print(json.dumps({'restored': True}), file=sys.stderr)
 
 
