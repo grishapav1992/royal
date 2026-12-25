@@ -73,10 +73,11 @@ export function turnkeyOf(f: { payer: string; worker: { signer: PayoutSigner } }
  * `withdrawals`: playerDailyWithdrawals of the settings, the module's own count by default. `settings` changes the network of the settings
  * file before it is read (a test of another delay, for example). `base`: the chain is Base itself (chain id 8453) with its settings, the
  * official lists `official` and the payouts opened or not by the switch of the environment; Turnkey signs. `usdc`: the token is the real
- * USDC contract of Base, its code and settings copied from the chain.
+ * USDC contract of Base, its code and settings copied from the chain. `legacy`: the Safe has version 2 of the module.
  */
 export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS, options: { withdrawals?: number;
-  settings?: (network: Record<string, unknown>) => void; base?: { open: boolean; official?: OfficialSanctions; usdc?: boolean } } = {}) {
+  settings?: (network: Record<string, unknown>) => void; base?: { open: boolean; official?: OfficialSanctions; usdc?: boolean };
+  legacy?: boolean } = {}) {
   if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1' || process.env.PGDATABASE !== 'royal_test') {
     throw Error('Requires the temporary local database runner');
   }
@@ -87,7 +88,8 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     try { await db.dropSchema(); } finally { await db.close(); }
   };
   try {
-    const f = await safeFixture({ payer: worker.address, owner, limits, ...(options.base ? { chainId: 8453 } : {}), ...(options.base?.usdc ? { token: 'base' } : {}) });
+    const f = await safeFixture({ payer: worker.address, owner, limits, ...(options.base ? { chainId: 8453 } : {}), ...(options.base?.usdc ? { token: 'base' } : {}),
+      legacy: options.legacy });
     const { node, safe, module } = f;
     if (options.base) node.l1Fee = 10_000_000_000n;
     const player = randomUUID(), actor = randomUUID();

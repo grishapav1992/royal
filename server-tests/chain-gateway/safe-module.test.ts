@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { APPLY, CANCEL, LOCAL_CHAIN, PAUSE, pad, scheduleCall as schedule, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { delegationTarget, MODULE_SELECTORS, moduleMatches, readSafeLimits, readSafeOwners, readSafeQuote, safePayCall, safePayoutKey, safePlayerKey,
   safeQuoteCall, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { keccak256 } from '../../server/chain-gateway/keccak';
-import { safeFixture, send, order, TEST_LIMITS, TWO_PAYOUT_LIMITS, TEST_GUARDS, START, DELAY, DESTINATION, USD } from './safe-fixture';
+import { safeFixture, send, order, TEST_LIMITS, TWO_PAYOUT_LIMITS, TEST_GUARDS, START, DELAY, DESTINATION, USD, USDT_STATE, type UsdtNetwork } from './safe-fixture';
 import { EvmNode, COMPILED } from './evm-node';
+import { depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
+import { sweepCalldata } from '../../server/chain-gateway/transaction';
 
 const topic = (signature: string) => '0x' + Buffer.from(keccak256(new TextEncoder().encode(signature))).toString('hex');
 type Log = { address: string; topics: string[]; data: string };
@@ -54,7 +57,7 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   await f.mint(2000n * USD);
   const address = async (name: keyof typeof MODULE_SELECTORS) => '0x' + (await f.raw(MODULE_SELECTORS[name])).slice(-40);
   assert.equal(await address('safe'), f.safe);
-  assert.equal(await address('usdc'), f.node.usdc);
+  assert.equal(await address('token'), f.node.usdc);
   assert.equal(await address('payer'), f.payer);
   assert.equal(await f.view(MODULE_SELECTORS.delay), DELAY);
   assert.equal(await f.view(MODULE_SELECTORS.paused), 0n);
@@ -270,7 +273,7 @@ test('a second payment from inside the Safe\'s USDC transfer is refused by the r
   assert.equal(await f.node.tokenBalance(f.node.usdc, f.safe), 1995n * USD);
 });
 
-test('a failed USDC call rolls back the id and all limit counters, including false returns', async () => {
+test('a failed token call rolls back the id and all limit counters, including false returns', async () => {
   for (const token of ['stable', 'false'] as const) {
     const f = await safeFixture({ token }), w = order(), data = f.payData(w);
     if (token === 'false') await f.mint(2000n * USD);
@@ -282,17 +285,86 @@ test('a failed USDC call rolls back the id and all limit counters, including fal
   }
 });
 
-test('the module deploys only on Base and Base Sepolia, at a Safe and a token with code, with a valid payer, delay and limits', async () => {
+test('classic USDT answers a transfer with nothing: the payout goes out, and one it refuses leaves no trace', async () => {
+  const f = await safeFixture({ token: 'silent' });
+  assert.equal(await f.pay(order('1')), false, 'an empty Safe');
+  assert.equal(await f.spent(), 0n);
+  await f.mint(2000n * USD);
+  assert.ok(await f.pay(order('1')));
+  assert.deepEqual([await f.node.tokenBalance(f.node.usdc, f.safe), await f.node.tokenBalance(f.node.usdc, DESTINATION), await f.spent()],
+    [1990n * USD, 10n * USD, 10n * USD]);
+  assert.equal(await f.pay(order('1')), false, 'once');
+  // Tether's list stops the sender in the token itself.
+  await f.node.mine([{ to: f.node.usdc, data: selector('addBlackList(address)') + pad(f.safe) }]);
+  assert.equal(await f.pay(order('2', 1n, 'b')), false);
+  assert.equal(await f.view(selector('used(bytes32)') + safePayoutKey('2').slice(2)), 0n);
+});
+
+test('silence is no proof of a payment: a fee kept by the token, or an odd answer, refuses the payout', async () => {
+  const f = await safeFixture({ token: 'fee' });
+  await f.mint(2000n * USD);
+  assert.ok(await f.pay(order('1')), 'no fee, as USDT is now');
+  await f.node.mine([{ to: f.node.usdc, data: selector('setFee(uint256)') + pad(1n) }]);
+  assert.equal(await f.pay(order('2', 10n, 'b')), false, 'the player would get less');
+  assert.deepEqual([await f.node.tokenBalance(f.node.usdc, f.safe), await f.spent()], [1990n * USD, 10n * USD]);
+  const g = await safeFixture({ token: 'odd', limits: [...TEST_LIMITS.slice(0, 5), 9n, ...TEST_LIMITS.slice(6)] as Limits });
+  await g.mint(2000n * USD);
+  const answer = (hex: string) => g.node.mine([{ to: g.node.usdc, data: selector('setAnswer(bytes)') + pad(32n) + pad(BigInt(hex.length / 2)) + hex.padEnd(Math.ceil(hex.length / 64) * 64, '0') }]);
+  for (const [i, hex, ok] of [['1', '', true], ['2', pad(1n), true], ['3', pad(0n), false], ['4', pad(2n), false], ['5', '01', false], ['6', pad(1n) + pad(1n), false]] as const) {
+    await answer(hex);
+    assert.equal(await g.pay(order(i, 1n)), ok, 'answer ' + (hex || 'nothing'));
+  }
+  assert.equal(await g.spent(), 2n * USD);
+});
+
+test('a coin of 18 decimals (USDT on BNB Chain): the same limits in its own units, to the last unit', async () => {
+  const wide = 10n ** 18n, scale = (limits: Limits) => limits.map((v, i) => i < 5 ? v * 10n ** 12n : v) as Limits;
+  const f = await safeFixture({ limits: scale(TWO_PAYOUT_LIMITS) });
+  const pay = (id: string, amount: bigint, player = 'a') => f.pay({ ...order(id, 1n, player), amount });
+  await f.mint(2000n * wide);
+  assert.deepEqual([await pay('low', wide - 1n), await pay('high', 100n * wide + 1n)], [false, false]);
+  assert.ok(await pay('1', 100n * wide));
+  assert.deepEqual([await f.spent(), await f.node.tokenBalance(f.node.usdc, f.safe)], [100n * wide, 1900n * wide]);
+  assert.equal(await pay('2', 90n * wide + 1n), false, 'the day of the player');
+  assert.ok(await pay('2', 90n * wide));
+  const q = readSafeQuote(await f.raw(safeQuoteCall('a')));
+  assert.deepEqual([q.minimum, q.surplus, q.slots], [wide, 810n * wide, 0n]);
+  // The largest ceilings a policy can name still add up in the history.
+  const most = (1n << 128n) - 1n, big = await safeFixture({ limits: [1n, most, most, most, 1n, 3n, 10_000n, 10_000n, 10_000n] });
+  await big.mint(1n << 130n);
+  assert.ok(await big.pay({ ...order('1'), amount: most }));
+  assert.equal(await big.spent(), most);
+  assert.equal(await big.pay({ ...order('2', 1n, 'b'), amount: 1n }), false);
+});
+
+for (const id of Object.keys(USDT_STATE) as UsdtNetwork[]) test(`the real USDT of ${id}: the module pays it out, keeps to its limits, and a deposit address sends it to the Safe`, async () => {
+  const real = USDT_STATE[id], unit = 10n ** BigInt(real.decimals);
+  const f = await safeFixture({ usdt: id, limits: TEST_LIMITS.map((v, i) => i < 5 ? v / USD * unit : v) as Limits });
+  assert.equal(await f.view(selector('decimals()'), real.usdt), BigInt(real.decimals));
+  await f.mint(2000n * unit);
+  assert.equal(await f.pay({ ...order('over'), amount: 100n * unit + 1n }), false, 'more than a share of the Safe');
+  assert.ok(await f.pay({ ...order('1'), amount: 10n * unit }));
+  assert.deepEqual([await f.node.tokenBalance(real.usdt, DESTINATION), await f.node.tokenBalance(real.usdt, f.safe)], [10n * unit, 1990n * unit]);
+  assert.equal(await f.pay({ ...order('2'), amount: unit }), false, 'one payout a day');
+  assert.ok(moduleMatches(await f.node.code(f.module), f.safe, real.usdt, DELAY, false));
+  const account = randomUUID(), salt = depositSalt(account), deposit = depositAddressForAccount(f.node.factory, account);
+  await f.mint(25n * unit, deposit);
+  assert.ok(await send(f.node, f.gas, f.node.factory, sweepCalldata([salt], real.usdt)));
+  assert.deepEqual([await f.node.tokenBalance(real.usdt, deposit), await f.node.tokenBalance(real.usdt, f.safe)], [0n, 2015n * unit]);
+});
+
+test('the module deploys only on the seven chains and their test networks, at a Safe and a token with code, with a valid payer, delay and limits', async () => {
   const f = await safeFixture();
   const code = (args: (string | bigint)[]) => COMPILED.RoyalSafePayoutModule.bytecode + args.map(pad).join('');
   const valid = [f.safe, f.node.usdc, f.payer, DELAY, ...TEST_LIMITS];
   const { createCustomCommon, Mainnet } = await import('@ethereumjs/common');
   const { createEVM } = await import('@ethereumjs/evm');
   const stateManager = f.node.evm.stateManager;
-  for (const chainId of [1, 84531, 11155111, 8453, Number(LOCAL_CHAIN)]) {
+  const chains = [1, 10, 56, 137, 8453, 42161, 43114, 11155111, 11155420, 97, 80002, Number(LOCAL_CHAIN), 421614, 43113];
+  for (const chainId of [...chains, 5, 100, 130, 250, 324, 8454, 31337, 42220, 59144, 84531]) {
     const node = new EvmNode(chainId, null);
     node.evm = await createEVM({ common: createCustomCommon({ chainId }, Mainnet), stateManager });
-    if (chainId !== 8453 && chainId !== Number(LOCAL_CHAIN)) await assert.rejects(node.deploy(code(valid)));
+    if (!chains.includes(chainId)) await assert.rejects(node.deploy(code(valid)), String(chainId));
     else assert.ok(await node.deploy(code(valid)));
   }
   const empty = '0x' + '7'.repeat(40);

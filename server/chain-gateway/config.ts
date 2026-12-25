@@ -81,7 +81,7 @@ export interface ChainPayoutSettings {
   safe?: ChainPayoutSafe;
 }
 /**
- * module: the address of the payout module v2; delay: the delay of its limit changes and resumes in seconds, as the owner deployed it. The
+ * module: the address of the payout module v3; delay: the delay of its limit changes and resumes in seconds, as the owner deployed it. The
  * full check on chain (payouts.ts, checkSafe) refuses a module whose delay differs (cause 'delay'): a shorter delay would let a change of
  * the limits or a resume take effect before the owner expects it.
  */
@@ -628,7 +628,7 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
 }
 
 /**
- * The safe key of a payout block: exactly { module, delay }, the address of the payout module v2 of this network's Safe (the treasury) and
+ * The safe key of a payout block: exactly { module, delay }, the address of the payout module v3 of this network's Safe (the treasury) and
  * the delay in seconds it was deployed with (a positive whole number, at most 30 days). The module pays from the Safe within limits it
  * keeps itself, so it is allowed only where the module may be deployed and the gateway checks it: Base, test chain ids, eip1559, payout tokens
  * of exactly one USDC with six decimals, and the owner approving every payout. Whether the module, its delay, the Safe and the payout key

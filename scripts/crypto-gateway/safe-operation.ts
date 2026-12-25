@@ -205,7 +205,7 @@ export type OperationStage = 'status' | 'nothing' | 'sign' | 'ready' | 'done';
 export async function operate(s: LaunchSettings, name: OperationName, args: string[], o: OperateOptions): Promise<OperationStage> {
   const log = o.log ?? console.log, plan = launchPlan(s), { rpc } = o, { safe, module } = plan.at, read = pairReader(rpc, AGAIN);
   await checkChainId(rpc, s.network);
-  if (await read.code(safe) !== release.proxy.code || !moduleMatches(await read.code(module), safe, plan.usdc, BigInt(s.delay), false)) {
+  if (await read.code(safe) !== release.proxy.code || !moduleMatches(await read.code(module), safe, plan.usdc, BigInt(s.delay), s.network === LAUNCH_NETWORKS.rehearsal)) {
     throw new Error(`В сети ${s.network.title} нет Safe ${label(safe)} с модулем ${label(module)}. Адреса следуют из файла настроек: нужен тот же файл и та же версия кода, с которыми запускали развёртывание. Ничего не сделано.`);
   }
   const rights = await safeRights(read, safe);

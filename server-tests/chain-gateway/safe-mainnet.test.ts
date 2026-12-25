@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { BASE_USDC, payoutsOpen } from '../../server/chain-gateway/config';
 import { RECHECK_MS, SAFE_RECHECK_MS } from '../../server/chain-gateway/payouts';
-import { moduleMatches, MODULE_CODE_HASH, MODULE_IMMUTABLES, MODULE_TEST_CODE_HASH } from '../../server/chain-gateway/safe';
+import { moduleMatches, MODULE_V2 } from '../../server/chain-gateway/safe';
 import type { OfficialSanctions } from '../../server/chain-gateway/sanctions';
 import { createTreasurySigner, SignerFault } from '../../server/chain-gateway/signer';
 import { chainAttention } from '../../src/shared/chainGatewayAdmin';
 import { APPLY, pad, scheduleCall, selector, setPayerCall } from '../../scripts/crypto-gateway/safe-abi';
 import { onBase, safeGatewayConfig, safePayments, safeSettingsFile, signingService, turnkeyOf } from './safe-payments';
-import { DELAY, DESTINATION, order, safeFixture, send, TEST_LIMITS, TWO_PAYOUT_LIMITS, USD } from './safe-fixture';
+import { DELAY, DESTINATION, LEGACY_MODULE, order, safeFixture, send, TEST_LIMITS, TWO_PAYOUT_LIMITS, USD } from './safe-fixture';
 import { depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
 import { payoutGasCap, sweepCalldata } from '../../server/chain-gateway/transaction';
 import { ARTIFACTS } from './evm-node';
@@ -256,35 +256,39 @@ test('limits raised in the Safe after the approval hold the signature; lowered a
   assert.deepEqual([(await f.row(id)).state, (await f.txs(id)).length, (await f.card()).block], ['sending', 1, null], f.logs.join('\n'));
 });
 
-test('the build of the module left on Base Sepolia runs the same instructions, and is accepted on test networks only', () => {
-  const current = (ARTIFACTS.contracts.RoyalSafePayoutModule as { bytecode: string; deployedBytecode: string }).deployedBytecode;
-  // The compiler's metadata ends the code: its length is in the last two bytes, the hash of the source in the middle.
-  const trailer = (Number.parseInt(current.slice(-4), 16) + 2) * 2;
+test('version 2 of the module, both its builds on Base Sepolia, is accepted on test networks only', () => {
+  const v2 = LEGACY_MODULE.deployedBytecode;
   const fill = (code: string) => {
-    for (const [name, offsets] of Object.entries(MODULE_IMMUTABLES)) {
-      const word = pad(name === 'safe' ? A.safe : name === 'usdc' ? A.usdc : DELAY);
+    for (const [name, offsets] of Object.entries(MODULE_V2.immutables)) {
+      const word = pad(name === 'safe' ? A.safe : name === 'token' ? A.usdc : DELAY);
       for (const at of offsets) code = code.slice(0, 2 + at * 2) + word + code.slice(2 + at * 2 + 64);
     }
     return code;
   };
-  const earlier = fill(current.slice(0, -trailer) + TEST_BUILD_METADATA), latest = fill(current);
-  assert.notEqual(MODULE_CODE_HASH, MODULE_TEST_CODE_HASH);
-  assert.deepEqual([moduleMatches(earlier, A.safe, A.usdc, DELAY, true), moduleMatches(earlier, A.safe, A.usdc, DELAY, false)], [true, false]);
-  assert.deepEqual([moduleMatches(latest, A.safe, A.usdc, DELAY, true), moduleMatches(latest, A.safe, A.usdc, DELAY, false)], [true, true]);
-  assert.equal(moduleMatches(earlier, A.usdc, A.usdc, DELAY, true), false);
+  // The build of 17.12 differs only in the compiler's metadata, which ends the code.
+  for (const code of [fill(v2), fill(v2.slice(0, -TEST_BUILD_METADATA.length) + TEST_BUILD_METADATA)]) {
+    assert.deepEqual([moduleMatches(code, A.safe, A.usdc, DELAY, true), moduleMatches(code, A.safe, A.usdc, DELAY, false)], [true, false]);
+    for (const [safe, token, delay] of [[A.usdc, A.usdc, DELAY], [A.safe, A.safe, DELAY], [A.safe, A.usdc, DELAY + 1n]] as const) {
+      assert.equal(moduleMatches(code, safe, token, delay, true), false);
+    }
+  }
+  const current = (ARTIFACTS.contracts.RoyalSafePayoutModule as { deployedBytecode: string }).deployedBytecode;
+  assert.equal(moduleMatches(fill(current), A.safe, A.usdc, DELAY, true), false, 'the offsets of version 2 fit no other code');
 });
 
 test('the payouts refuse the build of Base Sepolia on Base, and go on with it on a test network', async t => {
   const { official } = officialLists();
   for (const [base, expected] of [[{ open: true, official }, ['safe', 'code']], [undefined, [null, null]]] as const) {
-    const f = await safePayments(undefined, TEST_LIMITS, base ? { base } : {});
+    const f = await safePayments(undefined, TEST_LIMITS, { ...(base ? { base } : {}), legacy: true });
     t.after(f.close);
-    const code = await f.node.code(f.module);
-    await f.node.preinstall(f.module, code.slice(0, -TEST_BUILD_METADATA.length) + TEST_BUILD_METADATA);
-    f.payouts = f.make();
     await f.payouts.step();
     const card = await f.card();
     assert.deepEqual([card.block, card.blockDetail], expected);
+    if (base) continue;
+    const { id, command } = await f.request();
+    await f.approve(command);
+    await f.drive();
+    assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
   }
 });
 

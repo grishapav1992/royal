@@ -202,7 +202,7 @@ export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 
  */
 export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe' | 'mainnet';
 /**
- * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v2 of this
+ * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v3 of this
  * Safe, token and build), safe (the module belongs to another Safe than payout.treasury), token (it pays another token than the network's
  * USDC), safe-code (no Safe at payout.treasury), delay (the module's delay is not payout.safe.delay), module (the Safe has not enabled the
  * module), payer (the module's payer is not the payout key), owner (the payout key is an owner of the Safe), limits (the module lets out more
@@ -1018,7 +1018,7 @@ export const SAFE_OLD_KEY_TEXT = 'вывод, отправленный преж�
 /** Safe mode: what the check found and what the owner does about it (network card, alert payout-safe). */
 export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: string; fix: string }> = {
   code: { title: 'по адресу payout.safe.module нет модуля вывода этой сборки для этого Safe и этой монеты.', fix: 'Сверь адрес модуля в настройках сети '
-    + 'с адресом развёрнутого модуля версии 2. Модуль другой сборки или другой контракт платёжный сервис не вызывает.' },
+    + 'с адресом развёрнутого модуля версии 3. Модуль другой сборки или другой контракт платёжный сервис не вызывает.' },
   safe: { title: 'модуль привязан к другому Safe.', fix: 'В payout.treasury и sweep.treasury должен быть адрес того Safe, для которого развёрнут модуль. '
     + 'Сверь адреса в настройках сети.' },
   token: { title: 'модуль выплачивает другую монету.', fix: 'Монета вывода в настройках сети должна быть той USDC, для которой развёрнут модуль. '

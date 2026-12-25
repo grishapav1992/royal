@@ -27,7 +27,7 @@ import {
 //   node --import tsx scripts/crypto-gateway/mainnet-launch.ts <settings.json> --send <code> --key <file>  deploys what is missing
 //   ... --rehearsal   the same file on the Base Sepolia test network, with test USDC and without MistTrack
 // The settings file (docs/crypto-gateway-launch.example.json) holds the owner's numbers; this script has none of its own. It deploys three
-// contracts: the Safe 1.5.0 owned by the owner's phone, the payout module v2 with the limits of the file, and the deposit factory that
+// contracts: the Safe 1.5.0 owned by the owner's phone, the payout module v3 with the limits of the file, and the deposit factory that
 // sends every deposit to that Safe. All three go through a CREATE2 factory, so each address follows from the file alone: a run cut off at any
 // point is repeated without a second deployment, and other numbers give another module, never a changed one. `--send` needs the code the
 // look printed for exactly this file. The one-time key pays the gas and gets no right anywhere. The module is enabled by a Safe transaction
@@ -261,7 +261,7 @@ async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, 
   const code = await read.code(step.address);
   if (code === '0x') return 'missing';
   if (step.name === 'safe') return code === release.proxy.code && await isReleaseSafe(read, release, step.address) ? 'ready' : 'other';
-  if (step.name === 'module') return moduleMatches(code, plan.at.safe, plan.usdc, BigInt(s.delay), false) ? 'ready' : 'other';
+  if (step.name === 'module') return moduleMatches(code, plan.at.safe, plan.usdc, BigInt(s.delay), s.network === REHEARSAL) ? 'ready' : 'other';
   return factoryBuild(code, step.address, plan.at.safe) === 'current'
     && forwarderMatches(await read.code(forwarderImplementation(step.address)), step.address, plan.at.safe)
     && sweeperAnswer(await read.view(step.address, SWEEPER_SELECTOR)) === s.gasPayer ? 'ready' : 'other';
@@ -378,7 +378,7 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   if (!await checkSafeRights(final, s, plan)) return waiting(log);
   await checkModule(final, s, plan);
   const cause = await safeCheckCause({ code: final.code, call: (to, data) => final.view(to, data) }, { module: plan.at.module, safe: plan.at.safe, token: plan.usdc,
-    delay: s.delay, sender: s.payer, casinoDay: s.limits.casinoDay, test: false }, true);
+    delay: s.delay, sender: s.payer, casinoDay: s.limits.casinoDay, test: s.network === REHEARSAL }, true);
   if (cause) throw new Error(`Проверка платёжного сервиса не прошла: ${CHAIN_PAYOUT_SAFE_TEXT[cause]}. Настройки не записаны.`);
   writeSettings(s, plan, o.directory, log);
   return 'done';

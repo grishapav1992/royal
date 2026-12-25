@@ -29,7 +29,7 @@ import {
 // First the network setup of testnet-setup.ts (factory, test coins, test ETH), without minting test coins to the casino wallet. Then:
 // Safe 1.5.0 (SafeL2, its proxy factory, its fallback handler) at the canonical addresses, deployed through the Safe singleton factory when
 // the chain lacks them; a Safe owned by the test owner key ~/.royal-testnet/safe-owner.key alone (threshold 1), which stands in for the
-// owner's phone on test networks only; the payout module v2 with the owner's local test limits and a delay of 300 seconds, whose payer
+// owner's phone on test networks only; the payout module v3 with the owner's local test limits and a delay of 300 seconds, whose payer
 // (the payout key) is Turnkey's signWith from ~/.royal-testnet/turnkey-settings.json or, without that file, the casino wallet's key; the
 // module enabled by a Safe transaction the owner key signs and the operator sends; a deposit factory whose treasury is the Safe (the
 // factory of the ordinary settings stays as it is); the casino wallet's test USDC moved to the Safe, or minted to it, so it holds at least
@@ -271,7 +271,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
     return send('operator', { to: safe, data: signedExecCall(to, data, owner.sign(Buffer.from(hash.slice(2), 'hex'))) }, action, what);
   };
 
-  // 3. The payout module v2: the Safe, the test USDC, the payout key, the delay and the test limits in its code and storage.
+  // 3. The payout module v3: the Safe, the test USDC, the payout key, the delay and the test limits in its code and storage.
   const knownModule = journal?.contract('module') ?? (previous?.safe === safe ? previous.module : undefined);
   const moduleFits = async (address: string) => moduleMatches(await code(address), safe, usdc, BigInt(SAFE_DELAY), true);
   // On Base Sepolia a saved module is confirmed patiently (a provider may be behind); the local chain redeploys a missing one.
@@ -291,7 +291,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
     module = receipt.contractAddress!;
     const deployed = await settled(() => code(module), value => moduleMatches(value, safe, usdc, BigInt(SAFE_DELAY), true));
     if (deployed === '0x') throw notYet(`код модуля вывода ${label(module)}`);
-    if (!moduleMatches(deployed, safe, usdc, BigInt(SAFE_DELAY), true)) throw new Error(`По адресу нового модуля ${label(module)} не код модуля версии 2 для этого Safe. Настройки Safe не записаны.`);
+    if (!moduleMatches(deployed, safe, usdc, BigInt(SAFE_DELAY), true)) throw new Error(`По адресу нового модуля ${label(module)} не код модуля версии 3 для этого Safe. Настройки Safe не записаны.`);
     console.log(`Модуль вывода: ${label(module)}, задержка ${SAFE_DELAY} с, тестовые лимиты.`);
   }
   // The limits of the module, new or reused: the settings written below repeat them, so a module with other limits is not taken.
@@ -426,7 +426,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   }
   if (await coins(safe) < SAFE_COINS) throw new Error('В Safe меньше 2 000 тестовых USDC. Настройки Safe не записаны.');
   if (await eth(w.payer) < PAYER_TARGET) throw new Error(`У ключа выводов меньше ${formatEth(PAYER_TARGET)} ETH. Настройки Safe не записаны.`);
-  console.log('Проверка шлюза прошла у обоих провайдеров: модуль версии 2 для этого Safe, этой USDC и задержки, модуль включён, плательщик это '
+  console.log('Проверка шлюза прошла у обоих провайдеров: модуль версии 3 для этого Safe, этой USDC и задержки, модуль включён, плательщик это '
     + 'ключ выводов, он не владелец Safe, пауза снята; фабрика адресов собирает в Safe.');
 
   const deployment: SafeDeployment = { chain, chainId: SAFE_CHAIN_ID, safeVersion: SAFE_VERSION, singletonFactory: SINGLETON_FACTORY,

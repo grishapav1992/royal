@@ -63,7 +63,7 @@ import {
 // Console lines name the network, payout, nonce and attempt only: never the key, signatures, raw transactions, providers or MistTrack URLs.
 //
 // Safe mode (payout.safe, owner decision of 17.12.2026; the only mode on Base itself): the money sits in a Safe 1.5.0 (the treasury) and each payout is
-// a call of the Safe payout module v2 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
+// a call of the Safe payout module v3 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
 // the gas and owns the nonces; the module pays from the Safe within its own limits. The payout key holds no money and no right in the
 // Safe; the owner approves every payout in the cabinet and administers the module from the Safe (pause, limits, a new payer). Before
 // anything is signed the module, the Safe and the key are read on chain from both providers (checkSafe): a mismatch holds new signatures
@@ -1620,8 +1620,8 @@ export class ChainPayouts {
 
   /**
    * What does not fit, read from both providers, which must give the same answers (a provider error or a disagreement throws
-   * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v2
-   * artifact with this Safe, this token and its delay as immutables, its safe() and usdc(), its delay against payout.safe.delay, and code
+   * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v3
+   * artifact with this Safe, this token and its delay as immutables, its safe() and token(), its delay against payout.safe.delay, and code
    * at the Safe. Then, always: the Safe has enabled the module, the module's payer is the sending account, that account is no owner of
    * the Safe, the module's casino day is not above payout.casinoDailyUnits, the module is not paused.
    */

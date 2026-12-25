@@ -354,12 +354,12 @@ describe('crypto gateway contracts', () => {
     const forwarder = (contracts.RoyalDepositForwarder.abi as { type: string; name?: string; stateMutability?: string }[])
       .filter(e => e.type === 'function').map(e => `${e.name}:${e.stateMutability}`).sort();
     assert.deepEqual(forwarder, ['factory:view', 'sweep:nonpayable', 'sweepNative:nonpayable', 'treasury:view']);
-    // The Safe payout module v2: views, pay, the pause and the Safe's own actions, nothing else.
+    // The Safe payout module v3: views, pay, the pause and the Safe's own actions, nothing else.
     const module = (contracts.RoyalSafePayoutModule.abi as { type: string; name?: string; stateMutability?: string }[])
       .filter(e => e.type === 'function').map(e => `${e.name}:${e.stateMutability}`).sort();
     assert.deepEqual(module, ['applyAfter:view', 'applyPending:nonpayable', 'cancel:nonpayable', 'delay:view', 'epoch:view', 'limits:view', 'pause:nonpayable',
       'paused:view', 'pay:nonpayable', 'payer:view', 'pending:view', 'quote:view', 'resumePending:view', 'safe:view', 'schedule:nonpayable',
-      'setPayer:nonpayable', 'spent:view', 'usdc:view', 'used:view']);
+      'setPayer:nonpayable', 'spent:view', 'token:view', 'used:view']);
   });
 
   it('committed artifacts match a fresh compilation', async () => {
