@@ -299,6 +299,88 @@ test('signing in goes on without the promo code', async ({ page }) => {
   await expect(page.locator('#entry-adult-yes')).toBeVisible();
 });
 
+test('a code whose answer was lost is found among the rewards', async ({ page }, info) => {
+  const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
+  const alert = page.locator('#join-error'), apply = page.getByRole('button', { name: 'Применить' });
+  const applied = page.getByRole('heading', { name: 'Промокод HELLO применён' }), hint = page.locator('.entry-login-hint');
+  const lost = 'Ответ сервера не получен. Проверь соединение и введи код ещё раз.', redeem = '**/api/promo/redeem';
+  const signIn = async () => {
+    await page.goto('/');
+    await page.locator('#email').fill(email);
+    await page.getByRole('button', { name: 'Есть промокод?' }).click();
+    await page.locator('#entry-promo').fill(msg.promoCode);
+    await page.locator('#login-button').click();
+    await expect(page.locator('#email-code')).toBeVisible();
+    await page.locator('#email-code').fill(await codeFor(page, email));
+    await page.locator('#email-code-form button').click();
+  };
+  // The request never reached the server: nothing is promised.
+  await page.route(redeem, route => route.abort('failed'), { times: 1 });
+  await signIn();
+  await expect(alert).toHaveText(lost);
+  // The server applied the code, then the connection was gone for the answer and for the check.
+  let checks = 0;
+  await page.route(redeem, async route => { expect((await route.fetch()).status()).toBe(200); await route.abort('failed'); }, { times: 1 });
+  await page.route('**/api/promo', route => { checks++; return route.abort('failed'); }, { times: 2 });
+  await apply.click();
+  await expect.poll(() => checks).toBe(1);
+  await expect(apply).toBeEnabled();
+  await expect(alert).toHaveText(lost);
+  // "Already used" without a check is not repeated to the player as a loss.
+  await apply.click();
+  await expect.poll(() => checks).toBe(2);
+  await expect(apply).toBeEnabled();
+  await expect(alert).toHaveText(lost);
+  await apply.click();
+  await expect(applied).toBeVisible();
+  await expect(hint).toHaveText('Готово: 30 спинов ждут в «Моих наградах».');
+  await expect(page.locator('#entry-spend')).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('found.png') });
+  // Only the answer is lost: the gift is shown at once.
+  await page.context().clearCookies();
+  await page.route(redeem, async route => { await route.fetch(); await route.abort('failed'); }, { times: 1 });
+  await signIn();
+  await expect(applied).toBeVisible();
+  // A code played to the end is used, whatever happened to the answers before.
+  expect((await page.request.post('/api/test-spend')).status()).toBe(204);
+  await page.context().clearCookies();
+  await signIn();
+  await expect(alert).toHaveText('Этот промокод уже использован.');
+});
+
+test('leaving the account and entering the club exclude each other', async ({ page }) => {
+  const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
+  const invite = new URL(msg.promoActivationUrl);
+  await page.goto(invite.pathname + invite.hash);
+  await page.locator('#email').fill(email);
+  await page.locator('#login-button').click();
+  await expect(page.locator('#email-code')).toBeVisible();
+  await page.locator('#email-code').fill(await codeFor(page, email));
+  await page.locator('#email-code-form button').click();
+  const spend = page.locator('#entry-spend'), go = page.locator('#entry-continue'), other = page.locator('.entry-switch-account');
+  await expect(spend).toBeEnabled();
+  await page.request.post('/api/auth/adult', { data: { confirm: true } });
+  // A sign-out that fails gives every way on back.
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/auth/logout', async route => { await held; await route.abort('failed'); }, { times: 1 });
+  await other.click();
+  for (const button of [spend, go, other]) await expect(button).toBeDisabled();
+  release();
+  for (const button of [spend, go, other]) await expect(button).toBeEnabled();
+  await expect(page.locator('#join-error')).toBeVisible();
+  // The entry waits for the letters settings here, and the account cannot be left meanwhile.
+  let answer = () => {};
+  const waiting = new Promise<void>(resolve => { answer = resolve; });
+  await page.route(/\/api\/mail(\/|$)/, async route => { await waiting; await route.continue(); });
+  await page.goto('/mail.html');
+  await page.goto(invite.pathname + invite.hash);
+  await expect(spend).toBeEnabled();
+  await spend.click();
+  for (const button of [spend, go, other]) await expect(button).toBeDisabled();
+  answer();
+});
+
 test('a used invitation says so, and a foreign one is answered once', async ({ page }, info) => {
   const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
   const invite = new URL(msg.promoActivationUrl), path = invite.pathname + invite.hash;
