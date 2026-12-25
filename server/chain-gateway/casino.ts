@@ -4,16 +4,16 @@ import type { CryptoStore } from '../crypto/store';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import { casinoFree, type ChainCasinoBlock, type ChainCasinoNetwork, type ChainCasinoView, type ChainCasinoWithdrawal } from '../../src/shared/chainCasino';
 import { checksumAddress } from './address';
-import { isTestNetwork, payoutsOpen, type ChainNetwork } from './config';
+import { isTestNetwork, MAINNET_TOKENS, NATIVE_SYMBOL, payoutsOpen, payoutTokens, type ChainNetwork } from './config';
 import type { ChainDepositStore } from './deposits';
 import { payoutDestination } from './payout-checks';
 import { payoutUsd, type ChainPayouts } from './payouts';
 import { ChainRpcError } from './rpc';
-import { MODULE_SELECTORS, readSafeLimits, readSafeOwners, SAFE_SELECTORS } from './safe';
+import { MODULE_SELECTORS, readSafeLimits, readSafeOwners, SAFE_SELECTORS, tokenUnits } from './safe';
 import { EXECUTION_SUCCESS_TOPIC, ownerSignatures, SAFE_NONCE, SAFE_THRESHOLD, safeExecCall, safeLookup, SafeServiceSilent, safeTransactionHash, transactionFile,
   transactionHashCall, type SafeFound, type SafeLookup } from './safe-owner';
 import type { GasSigner } from './signer';
-import { signedRaw, signingDigest, transactionHash, transferCall, word, type SweepTxFields } from './transaction';
+import { payoutGasCap, signedRaw, signingDigest, transactionHash, transferCall, word, type SweepTxFields } from './transaction';
 
 // «Деньги казино»: the owner takes the casino's own money out of the Safe (owner decision of 23.12.2026: every time by the signature of the
 // phone). The cabinet asks for an amount and an address, the phone signs that one transfer on the site of Safe, and this service finds the
@@ -28,7 +28,11 @@ import { signedRaw, signingDigest, transactionHash, transferCall, word, type Swe
 
 /** The site of Safe for a network: how its links name the network, and where it keeps the signatures. */
 export interface SafeSite { prefix: string; look: SafeLookup }
-const SITES: Record<string, { prefix: string; service: string }> = { base: { prefix: 'base', service: 'base' }, 'base-sepolia': { prefix: 'basesep', service: 'basesep' } };
+// Read on 25.12.2026: the prefixes in the table of Safe's own kit (safe-core-sdk, protocol-kit, eip-3770), the services by their answers. Polygon has
+// another name in each. The other test networks have no service of Safe: nobody can sign on its site there.
+const SITES: Record<string, { prefix: string; service: string }> = Object.fromEntries([['base', 'base'], ['base-sepolia', 'basesep'], ['ethereum', 'eth'],
+  ['ethereum-sepolia', 'sep'], ['optimism', 'oeth'], ['bnb', 'bnb'], ['polygon', 'matic', 'pol'], ['arbitrum', 'arb1'], ['avalanche', 'avax']]
+  .map(([id, prefix, service = prefix]) => [id, { prefix, service }]));
 /** The game server waits 17 seconds for the whole answer, and one look asks two services. */
 const LOOK_MS = 5_000;
 export const safeSite = (network: ChainNetwork): SafeSite | null => {
@@ -42,8 +46,6 @@ const ROWS = 25;
 const LOOK_AGAIN_MS = 4_000;
 /** The money shown is read again after this time; what a request or a sending is checked by is always read anew. */
 const SHOWN_MS = 15_000;
-/** Gas of one transfer from the Safe at most: about 90 thousand with one signature. */
-const MAX_GAS = 300_000n;
 const SEND_AGAIN_MS = 30_000, FINAL_CHECK_MS = 60_000;
 /** A transfer that is not in a block this long after it was sent is looked for less often, and then the owner hears of it. */
 const SLOW_MS = 120_000, STUCK_MS = 600_000;
@@ -55,7 +57,12 @@ const OPEN = "('signing','sending','mined')";
 const max = (a: bigint, b: bigint) => a > b ? a : b;
 const min = (a: bigint, b: bigint) => a < b ? a : b;
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
-const usdc = (units: bigint) => payoutUsd(units, 'down') + ' USDC';
+/** The coin of a casino wallet: the one the payout module pays. */
+const coin = (network: ChainNetwork) => payoutTokens(network)[0];
+/** The coin of a request. The settings may name another one by now, or no longer have the network. */
+const symbolOf = (row: DatabaseRow, network: ChainNetwork | undefined) => network?.tokens.find(t => t.contract === row.token)?.symbol
+  ?? Object.values(MAINNET_TOKENS).find(t => t.contract === row.token)?.symbol ?? 'USDC';
+const written = (units: bigint, symbol: string) => payoutUsd(units, 'down') + ' ' + symbol;
 const SILENT = 'Сеть сейчас не отвечает. Ничего не отправлено, повтори через минуту.';
 
 type Money = { safe: bigint; reserve: bigint; held: bigint };
@@ -105,7 +112,7 @@ export class ChainCasino {
     const [units, held, limits] = await Promise.all([this.payouts.walletUnits(network, treasury),
       this.wallet.casinoHeld().catch(() => { throw new Error('the wallets of the casino do not answer'); }),
       Promise.all(ROLES.map(role => rpc[role].call(safe!.module, MODULE_SELECTORS.limits)))]);
-    return { safe: units, held, reserve: limits.map(answer => readSafeLimits(answer).reserve).reduce(max) };
+    return { safe: units, held, reserve: limits.map(answer => readSafeLimits(answer, coin(network).decimals).reserve).reduce(max) };
   }
 
   /** The fee of the network for the key that sends: its coin and what one sending may take at the highest price of the settings. */
@@ -113,7 +120,7 @@ export class ChainCasino {
     if (!this.signer) return null;
     const address = checksumAddress(this.signer.address);
     try {
-      const fields = this.fields(network, 0n, transferCall(this.signer.address, 1n), '0x' + '11'.repeat(65), network.payout!.maxFeeWei, MAX_GAS / 2n);
+      const fields = this.fields(network, 0n, transferCall(this.signer.address, 1n), '0x' + '11'.repeat(65), network.payout!.maxFeeWei, payoutGasCap(network) / 2n);
       const [wei, data] = await Promise.all([this.payouts.rpc(network).primary.balance(this.signer.address), this.payouts.l1Fee(network, fields)]);
       return { address, wei: String(wei), needWei: String(fields.gasLimit * fields.maxFee + data * 2n) };
     } catch (error) {
@@ -125,19 +132,21 @@ export class ChainCasino {
     // The most the settings allow: the network takes only the price of its block, and the transfer is never stuck for a price that rose.
     const maxFee = network.payout!.maxFeeWei;
     return { type: 2, chainId: BigInt(network.chainId), nonce, tip: min(tip, maxFee), maxFee, gasLimit, to: network.payout!.treasury,
-      data: safeExecCall(network.tokens[0].contract, call, signatures) };
+      data: safeExecCall(coin(network).contract, call, signatures) };
   }
 
   private view(row: DatabaseRow): ChainCasinoWithdrawal {
     const network = this.chain.config.networks.find(n => n.id === row.network), address = checksumAddress(String(row.address));
-    const signing = row.state === 'signing', units = String(row.units);
-    return { id: String(row.id), network: String(row.network), networkName: network?.name ?? String(row.network), units, address, reason: String(row.reason),
+    const units = String(row.units), symbol = symbolOf(row, network);
+    // Without the token in the settings its decimals are not known, and the request cannot be sent any more (send): no file to sign.
+    const token = row.state === 'signing' ? network?.tokens.find(t => t.contract === row.token) : undefined;
+    return { id: String(row.id), network: String(row.network), networkName: network?.name ?? String(row.network), token: symbol, units, address, reason: String(row.reason),
       actorId: String(row.actor_id), state: row.state as ChainCasinoWithdrawal['state'], safeNonce: Number(row.safe_nonce), safeHash: String(row.safe_hash),
       txHash: row.tx_hash as string | null, note: row.note as ChainCasinoWithdrawal['note'],
       ...(row.state === 'sending' && this.now() - Number(row.sent_at) >= STUCK_MS ? { late: true } : {}), createdAt: Number(row.created_at),
       sentAt: row.sent_at === null ? null : Number(row.sent_at), endedAt: row.ended_at === null ? null : Number(row.ended_at),
-      ...(signing ? { file: transactionFile({ chainId: Number(row.chain_id), safe: checksumAddress(String(row.safe)), to: checksumAddress(String(row.token)),
-        data: transferCall(String(row.address), BigInt(units)), name: 'Вывод денег казино', description: `${usdc(BigInt(units))} на ${address}`,
+      ...(token ? { file: transactionFile({ chainId: Number(row.chain_id), safe: checksumAddress(String(row.safe)), to: checksumAddress(String(row.token)),
+        data: transferCall(String(row.address), tokenUnits(BigInt(units), token.decimals)), name: 'Вывод денег казино', description: `${written(BigInt(units), symbol)} на ${address}`,
         createdAt: Number(row.created_at) }) } : {}) };
   }
   private async row(id: string) { return this.db.prepare('SELECT * FROM chain_casino_withdrawals WHERE id=?').get(id); }
@@ -148,8 +157,8 @@ export class ChainCasino {
     const networks = await Promise.all(this.networks.map(async (network): Promise<ChainCasinoNetwork> => {
       const site = this.site(network), safe = checksumAddress(network.payout!.treasury);
       const open = await this.db.prepare(`SELECT * FROM chain_casino_withdrawals WHERE network=? AND state IN ${OPEN}`).get(network.id);
-      return { id: network.id, name: network.name, ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), token: network.tokens[0].symbol,
-        tokenAddress: checksumAddress(network.tokens[0].contract), safe,
+      return { id: network.id, name: network.name, ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), token: coin(network).symbol,
+        tokenAddress: checksumAddress(coin(network).contract), native: NATIVE_SYMBOL[network.id], safe,
         safeLink: site && `${site.prefix}:${safe}`, ...await this.reading(network, wonUnits), open: open ? this.view(open) : null };
     }));
     const recent = await this.db.prepare('SELECT * FROM chain_casino_withdrawals ORDER BY created_at DESC,id DESC LIMIT ' + ROWS).all();
@@ -187,11 +196,11 @@ export class ChainCasino {
     if (block === 'halted') fail(409, 'Сеть остановлена. Сначала разбери остановку: «Настройки», «Сети».');
     if (block) fail(409, 'Вывод денег казино в этой сети сейчас недоступен.');
   }
-  private refuseOver(units: bigint, own: bigint | null, money: Money, since: number) {
+  private refuseOver(network: ChainNetwork, units: bigint, own: bigint | null, money: Money, since: number) {
     if (this.now() - since > WON_MS) return fail(409, 'Сеть отвечала слишком долго, за это время игроки могли выиграть. Ничего не отправлено, повтори.');
     if (own === null) return fail(409, 'Выигрыши игроков в играх сейчас не проверить. Ничего не отправлено, повтори через минуту.');
     const free = casinoFree(money.safe, own, money.reserve);
-    if (units > free) fail(409, `Столько забрать нельзя: сейчас свободно ${usdc(free)}. Остальное в Safe нужно игрокам или остаётся там по лимиту Safe.`);
+    if (units > free) fail(409, `Столько забрать нельзя: сейчас свободно ${written(free, coin(network).symbol)}. Остальное в Safe нужно игрокам или остаётся там по лимиту Safe.`);
   }
 
   /** «Забрать»: { commandId, network, address, units, reason }. commandId makes it idempotent. Nothing is sent: the phone signs first. */
@@ -215,14 +224,14 @@ export class ChainCasino {
     if (address === this.signer!.address || await this.payouts.ownAddress(network, address, actorId)) {
       fail(400, 'Это адрес самой кассы или адрес пополнения игрока. Укажи адрес своего кошелька.');
     }
-    const token = network.tokens[0].contract, safe = network.payout!.treasury, call = transferCall(address, units);
+    const { contract: token, decimals, symbol } = coin(network), safe = network.payout!.treasury, call = transferCall(address, tokenUnits(units, decimals));
     await this.asked(async () => {
       const money = await this.money(network), nonce = await this.nonce(network, safe);
       const hash = safeTransactionHash(network.chainId, safe, token, call, nonce);
       const counted = await this.both(network, safe, transactionHashCall(token, call, nonce));
       if (counted !== hash) fail(409, 'Хеш операции не совпал с тем, что считает сам Safe. Ничего не создано, ничего не подписывай.');
       await this.wallet.casinoOwn(money.held, wonUnits, async own => {
-        this.refuseOver(units, own, money, since);
+        this.refuseOver(network, units, own, money, since);
         const { changes } = await this.db.prepare(`INSERT INTO chain_casino_withdrawals(id,actor_id,network,chain_id,safe,token,address,units,reason,state,safe_nonce,safe_hash,created_at)
           VALUES (?,?,?,?,?,?,?,?,?,'signing',?,?,?) ON CONFLICT DO NOTHING`).run(id, actorId, network.id, network.chainId, safe, token, address, String(units), reason,
           String(nonce), hash, this.now());
@@ -230,7 +239,7 @@ export class ChainCasino {
         const twin = changes ? undefined : await this.row(id);
         if (twin && same(twin)) { replayed = true; return; }
         if (!changes) fail(409, 'В этой сети уже есть незаконченный вывод денег казино. Закончи его или отмени.');
-        await this.chain.recordAlert({ network: network.id, code: 'casino-request', subject: id, params: { units: String(units), address: checksumAddress(address) } },
+        await this.chain.recordAlert({ network: network.id, code: 'casino-request', subject: id, params: { units: String(units), token: symbol, address: checksumAddress(address) } },
           `Chain gateway: the owner asked for ${units} units of the casino's own money on ${network.id} to ${address} (${id})`);
       });
     });
@@ -268,7 +277,7 @@ export class ChainCasino {
     const network = this.network(row.network), units = BigInt(row.units), hash = String(row.safe_hash);
     await this.refuseBlocked(network);
     // Another Safe or token in the settings than the phone was asked to sign for.
-    if (row.safe !== network.payout!.treasury || row.token !== network.tokens[0].contract || Number(row.chain_id) !== network.chainId) {
+    if (row.safe !== network.payout!.treasury || row.token !== coin(network).contract || Number(row.chain_id) !== network.chainId) {
       fail(409, 'Настройки сети изменились после заявки. Отмени её и создай новую.');
     }
     try { await this.asked(async () => {
@@ -276,7 +285,7 @@ export class ChainCasino {
       const found = await this.look(network, hash);
       if (nonce > number) return this.carried(network, row, found.executed);
       if (nonce < number) fail(409, 'Узел сети отстаёт. Ничего не отправлено, повтори через минуту.');
-      const safe = network.payout!.treasury, token = network.tokens[0].contract, call = transferCall(String(row.address), units);
+      const { contract: token, decimals } = coin(network), safe = network.payout!.treasury, call = transferCall(String(row.address), tokenUnits(units, decimals));
       const [list, needed] = await Promise.all([this.both(network, safe, SAFE_SELECTORS.getOwners), this.both(network, safe, SAFE_THRESHOLD)]);
       const owners = list === null ? null : readSafeOwners(list), threshold = needed && /^0x[0-9a-f]{64}$/.test(needed) ? BigInt(needed) : 0n;
       if (!owners?.length || threshold < 1n || threshold > BigInt(owners.length)) return fail(409, 'Владельцев Safe сейчас не прочитать. Ничего не отправлено, повтори через минуту.');
@@ -292,7 +301,7 @@ export class ChainCasino {
       const fields = await this.price(network, call, signatures, data);
       const raw = signedRaw(fields, sender.sign(signingDigest(fields))), sent = transactionHash(raw), money = await this.money(network);
       const saved = await this.wallet.casinoOwn(money.held, wonUnits, async own => {
-        this.refuseOver(units, own, money, at);
+        this.refuseOver(network, units, own, money, at);
         return (await this.db.prepare(`UPDATE chain_casino_withdrawals SET state='sending',tx_hash=?,tx_raw=?,tx_nonce=?,tx_from=?,note=NULL,sent_at=?,sent_by=? WHERE id=? AND state='signing'`)
           .run(sent, raw, String(fields.nonce), sender.address, this.now(), actorId, id)).changes > 0;
       });
@@ -341,17 +350,17 @@ export class ChainCasino {
   }
 
   private async price(network: ChainNetwork, call: string, signatures: string, data: string): Promise<SweepTxFields> {
-    const rpc = this.payouts.rpc(network), sender = this.signer!.address, settings = network.payout!;
+    const rpc = this.payouts.rpc(network), sender = this.signer!.address, settings = network.payout!, cap = payoutGasCap(network);
     const [estimate, fees, wei, ...nonces] = await Promise.all([rpc.primary.estimateGas(sender, settings.treasury, data), rpc.primary.fees('eip1559'), rpc.primary.balance(sender),
       ...ROLES.map(role => rpc[role].nonce(sender, 'latest')), rpc.primary.nonce(sender, 'pending')] as const);
     if (nonces.some(n => n !== nonces[0])) fail(409, 'Прошлая отправка с этого ключа ещё не в блоке. Повтори через минуту.');
     if (fees.nextBase === null) throw new ChainRpcError('Invalid fee history');
-    const tip = min(max(fees.tip ?? 0n, settings.minTipWei), settings.maxFeeWei), gasLimit = min(estimate * 13n / 10n + 5_000n, MAX_GAS);
-    if (estimate > MAX_GAS || fees.nextBase + tip > settings.maxFeeWei) fail(409, 'Комиссия сети сейчас выше предела из настроек. Ничего не отправлено, повтори позже.');
+    const tip = min(max(fees.tip ?? 0n, settings.minTipWei), settings.maxFeeWei), gasLimit = min(estimate * 13n / 10n + 5_000n, cap);
+    if (estimate > cap || fees.nextBase + tip > settings.maxFeeWei) fail(409, 'Комиссия сети сейчас выше предела из настроек. Ничего не отправлено, повтори позже.');
     const fields = this.fields(network, nonces[0], call, signatures, tip, gasLimit), need = gasLimit * fields.maxFee + await this.payouts.l1Fee(network, fields) * 2n;
     if (wei < need) {
-      const eth = (value: bigint) => (Number(value / 10n ** 12n) / 1e6).toFixed(6).replace('.', ',');
-      fail(409, `На ключе отправки ${checksumAddress(sender)} не хватает ETH на комиссию: есть ${eth(wei)}, нужно ${eth(need + 10n ** 12n)}. Пополни его и проверь ещё раз.`);
+      const amount = (value: bigint) => (Number(value / 10n ** 12n) / 1e6).toFixed(6).replace('.', ',');
+      fail(409, `На ключе отправки ${checksumAddress(sender)} не хватает ${NATIVE_SYMBOL[network.id]} на комиссию: есть ${amount(wei)}, нужно ${amount(need + 10n ** 12n)}. Пополни его и проверь ещё раз.`);
     }
     return fields;
   }
@@ -386,7 +395,7 @@ export class ChainCasino {
     await this.db.transaction(async () => {
       const { changes } = await this.db.prepare(`UPDATE chain_casino_withdrawals SET state='cancelled',ended_at=?,cancelled_by=?,note=coalesce(?,note) WHERE id=? AND state='signing'`)
         .run(this.now(), actorId, used ? 'used' : null, id);
-      if (changes) await this.chain.recordAlert({ network: String(row.network), code: 'casino-cancelled', subject: id, params: { units: String(row.units), address: checksumAddress(String(row.address)) } },
+      if (changes) await this.chain.recordAlert({ network: String(row.network), code: 'casino-cancelled', subject: id, params: { units: String(row.units), token: symbolOf(row, network), address: checksumAddress(String(row.address)) } },
         `Chain gateway: casino money ${id} on ${row.network}: ${row.units} units to ${row.address} cancelled by ${actorId}`);
     });
     const ended = (await this.row(id))!;
@@ -415,7 +424,7 @@ export class ChainCasino {
     if (waited >= SLOW_MS) next.at = this.now() + SEND_AGAIN_MS;
     if (waited < STUCK_MS || next.told) return;
     await this.db.transaction(() => this.chain.recordAlert({ network: network.id, code: 'casino-slow', subject: id,
-      params: { units: String(row.units), address: checksumAddress(String(row.address)), tx: String(row.tx_hash) } },
+      params: { units: String(row.units), token: symbolOf(row, network), native: NATIVE_SYMBOL[network.id], address: checksumAddress(String(row.address)), tx: String(row.tx_hash) } },
       `Chain gateway: casino money ${id} on ${network.id}: ${row.tx_hash} is not in a block after ${Math.round(waited / 60_000)} minutes`));
     next.told = true;
   }
@@ -459,7 +468,7 @@ export class ChainCasino {
     await this.db.transaction(async () => {
       const { changes } = await this.db.prepare(`UPDATE chain_casino_withdrawals SET state='done',mined_at=coalesce(mined_at,?),ended_at=? ${where}`)
         .run(this.now(), this.now(), id, tx);
-      if (changes) await this.chain.recordAlert({ network: network.id, code: 'casino-paid', subject: id, params: { units: String(row.units), address: checksumAddress(String(row.address)), tx } },
+      if (changes) await this.chain.recordAlert({ network: network.id, code: 'casino-paid', subject: id, params: { units: String(row.units), token: symbolOf(row, network), address: checksumAddress(String(row.address)), tx } },
         `Chain gateway: casino money ${id} on ${network.id}: ${row.units} units reached ${row.address} in ${tx}`);
     });
     this.next.delete(id); this.shown.delete(network.id);

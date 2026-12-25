@@ -32,7 +32,7 @@ test('payment service refuses an arbitrary token labelled USDC before starting t
       PAYMENTS_GAME_EVENTS_URL: 'https://invalid.example/',
     };
     writeFileSync(file, JSON.stringify({ mistTrackDailyRequests: 5000, networks: [{ ...BASE, tokens: [MOCK] }] }));
-    assert.throws(() => createPaymentRuntime(env), /^Error: Only native USDC on Base is approved for the payment service$/);
+    assert.throws(() => createPaymentRuntime(env), /^Error: Only the approved coin of a production network is allowed in the payment service: native USDC on Base, and USDT on /);
     writeFileSync(file, JSON.stringify({ mistTrackDailyRequests: 5000, networks: [BASE] }));
     assert.throws(() => createPaymentRuntime(env), /Invalid game payment-event URL/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -63,7 +63,7 @@ test('the deployed service takes test coins only by its own switch, alone and fo
 
 const parse = (networks: unknown[], mode?: string) =>
   paymentGatewayConfig({ ...ENV, NODE_ENV: mode }, () => JSON.stringify({ mistTrackDailyRequests: 5000, networks }));
-const refused = /^Error: Only native USDC on Base is approved for the payment service$/;
+const refused = /^Error: Only the approved coin of a production network is allowed in the payment service: native USDC on Base, and USDT on /;
 
 test('the only mainnet option is native six-decimal Circle USDC on Base, regardless of address case', () => {
   const lower = USDC.contract.toLowerCase();

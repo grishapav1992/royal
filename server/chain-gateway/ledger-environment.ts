@@ -1,5 +1,5 @@
 import type { PostgresDatabase } from '../database';
-import { BASE_USDC, isTestNetwork, TEST_CHAIN_IDS, type ChainGatewayConfig } from './config';
+import { isTestNetwork, MAINNET_TOKENS, TEST_CHAIN_IDS, type ChainGatewayConfig } from './config';
 
 export const ENVIRONMENT_MIGRATION = {
   id: 'chain-gateway-environment-v6',
@@ -40,8 +40,10 @@ export async function bindLedgerEnvironment(db: PostgresDatabase, config: ChainG
       const chainId = row.chain_id === null ? undefined : Number(row.chain_id);
       if (environment === 'test') {
         if (!isTestNetwork(String(row.network), chainId)) throw conflict();
-      } else if (row.network !== 'base' || (chainId !== undefined && chainId !== 8453)
-        || (row.contract !== null && row.contract !== BASE_USDC)) throw conflict();
+      } else {
+        const coin = Object.hasOwn(MAINNET_TOKENS, String(row.network)) ? MAINNET_TOKENS[String(row.network)] : undefined;
+        if (!coin || (chainId !== undefined && chainId !== coin.chainId) || (row.contract !== null && row.contract !== coin.contract)) throw conflict();
+      }
     }
     await db.prepare('INSERT INTO chain_ledger_environment(singleton,environment) VALUES (true,?)').run(environment);
   }, { lockKey: 'chain-ledger-environment' });

@@ -85,7 +85,7 @@ export const order = (id = '1', amount = 10n, player = 'a', recipient = DESTINAT
 /**
  * The local Safe 1.5.0 with the payout module v3. `owners` Safe owners (keys of the tests; the first is the device) with threshold
  * `threshold`; the module's payer is `payer` (an address) or a key of its own. `owner` instead names one outside owner (the device page of
- * the demo), and the module is then left for that owner to enable. `token` picks the test token; `usdt` instead the real USDT of a network, on
+ * the demo), and the module is then left for that owner to enable. `token` picks the test token (on Base it stands at the address of USDC); `usdt` instead the real USDT of a network, on
  * a chain with its number. `legacy` deploys version 2 of the module.
  */
 const TOKENS = { stable: 'TestStableToken', false: 'TestFalseToken', reentrant: 'TestReentrantToken', silent: 'TestNoReturnToken', fee: 'TestFeeToken',
@@ -120,7 +120,14 @@ export async function safeFixture(options: { payer?: string; limits?: Limits; ow
     // Test coins come the way Circle makes them: the contract's own master minter names a minter.
     const minter = '0x' + (await node.simulate(DEPLOYER, real.usdc, selector('masterMinter()'))).value.slice(-40);
     await node.mine([{ to: real.usdc, from: minter, data: selector('configureMinter(address,uint256)') + pad(DEPLOYER) + pad(10n ** 15n) }]);
-  } else node.usdc = await node.deploy(COMPILED[TOKENS[token]].bytecode);
+  } else {
+    node.usdc = await node.deploy(COMPILED[TOKENS[token]].bytecode);
+    // The settings of Base take only the address of its USDC: the test token stands there.
+    if (node.chainId === 8453) {
+      await node.preinstall(BASE_USDC_STATE.usdc, await node.code(node.usdc));
+      node.usdc = BASE_USDC_STATE.usdc;
+    }
+  }
   const limits = options.limits ?? TEST_LIMITS, delay = options.delay ?? DELAY;
   const module = await node.deploy((options.legacy ? LEGACY_MODULE : COMPILED.RoyalSafePayoutModule).bytecode + [safe, node.usdc, payer, delay, ...limits].map(pad).join(''));
   node.factory = await node.deploy(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + pad(safe) + pad(gas.address));
@@ -165,8 +172,20 @@ export async function safeFixture(options: { payer?: string; limits?: Limits; ow
     throw new Error('No balance slot found');
   };
   const mint = (units: bigint, to = safe) => real ? giveUsdt(units, to) : node.mine([{ to: node.usdc, data: selector('mint(address,uint256)') + pad(to) + pad(units) }]);
+  /** Puts `address` on the blacklist of the real USDT, written where the contract itself reads it from. */
+  const block = async (address: string, view: string) => {
+    const blocked = async () => (await node.simulate(DEPLOYER, node.usdc, selector(view) + pad(address))).value === '0x' + pad(1n);
+    for (let slot = 0n; slot < 300n; slot++) {
+      const at = keccak_256(toBytes(pad(address) + pad(slot))), was = await node.evm.stateManager.getStorage(A(node.usdc), at);
+      if (was.some(byte => byte !== 0)) continue;
+      await node.evm.stateManager.putStorage(A(node.usdc), at, toBytes(pad(1n)));
+      if (await blocked()) return;
+      await node.evm.stateManager.putStorage(A(node.usdc), at, was);
+    }
+    throw new Error('No blacklist slot found');
+  };
   const payData = (o: Order, deadline = BigInt(time() + 900)) => safePayCall(o.id, o.player, o.recipient, o.amount, deadline);
-  return { node, safe, module, owner, owners, keys, payer, device, payerKey, stranger, spare, spareSecret, gas, view, raw, time, advance, mint, enabled, payData,
+  return { node, safe, module, owner, owners, keys, payer, device, payerKey, stranger, spare, spareSecret, gas, view, raw, time, advance, mint, block, enabled, payData,
     /** A Safe transaction calling `to`, signed by the first `threshold` owners; true when it went through. */
     exec: (to: string, data: string) => execBy(keys.slice(0, threshold), to, data),
     execBy,

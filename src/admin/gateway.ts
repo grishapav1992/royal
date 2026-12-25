@@ -64,7 +64,7 @@ const PAYOUT_STATE:Record<ChainPayoutState,readonly[string,string]>={checking:['
 const PAYOUT_END:Record<string,string>={player:'отменён игроком',owner:'отклонён владельцем','owner-mark':'отмечен выплаченным владельцем','owner-cancel':'зависший отменён владельцем',
   deposit:'отменён: пополнение пропало из сети и списано','check-blacklist':'адрес в чёрном списке эмитента','check-sanctions':'адрес в санкционном списке','check-address':'адрес нельзя использовать для вывода',
   reverted:'перевод откатился в сети, деньги вернулись игроку'};
-const CHECK_TEXT:Record<ChainPayoutCheck,string>={clean:'чисто',listed:'адрес в списке',skipped:'пропущена (тестовая сеть)',failed:'не ответила, повторяется'};
+const CHECK_TEXT:Record<ChainPayoutCheck,string>={clean:'чисто',listed:'адрес в списке',skipped:'пропущена (тестовая сеть)',absent:'у монеты его нет',failed:'не ответила, повторяется'};
 /** A payout transaction signed this long ago and not in a block may be cancelled by the owner (PAYOUT_STUCK_ALERT_MS of the payment service). */
 const stuckPayout=(p:ChainPayoutNetworkStatus,now:number)=>{const f=p.queue.inflight;return!!f&&f.seenBlock===null&&f.signedAt!==null&&now-f.signedAt>=CHAIN_SWEEP_STUCK_MS;};
 /** One limit of the last 24 hours against its configured value, as a meter like the request budget of the card. */

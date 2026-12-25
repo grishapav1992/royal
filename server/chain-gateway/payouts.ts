@@ -14,7 +14,7 @@ import {
   type ChainPayoutsSnapshot,
 } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
-import { chainGatewayAvailable, isMainnetPayout, isTestNetwork, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
+import { chainGatewayAvailable, isMainnetPayout, isOpStack, isTestNetwork, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -24,8 +24,8 @@ import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainBlock, type Chai
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type RemoteSignerKind, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
 import {
-  addressAnswer, boolAnswer, MODULE_SELECTORS, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, safeCheckCause, safePayCall,
-  safeOwnersWithCode, safePayDeadline, safePayExpiry, safeQuoteCall, safeViewQuoteCall, type SafeCapacity, type SafeCheckReader, type SafeLimits,
+  addressAnswer, boolAnswer, ledgerDown, MODULE_SELECTORS, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, safeCheckCause, safePayCall,
+  safeOwnersWithCode, safePayDeadline, safePayExpiry, safeQuoteCall, safeViewQuoteCall, type SafeCapacity, type SafeCheckReader, type SafeLimits, tokenUnits,
 } from './safe';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
@@ -275,8 +275,6 @@ export const payoutUsd = (units: bigint, round: 'up' | 'down') => {
 };
 /** A request the player dropped with «Не отправлять заявку»: it is never carried out. */
 const VOIDED = 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.';
-/** Coin units of a ledger amount: 1:1, scaled by the token decimals (6 or 18). */
-export const payoutRaw = (units: bigint, decimals: number) => decimals >= 6 ? units * 10n ** BigInt(decimals - 6) : units / 10n ** BigInt(6 - decimals);
 const coin = (raw: bigint, decimals: number) => {
   const whole = raw / 10n ** BigInt(decimals), fraction = (raw % 10n ** BigInt(decimals)).toString().padStart(decimals, '0').replace(/0+$/, '');
   return whole.toString() + (fraction ? '.' + fraction : '');
@@ -289,8 +287,8 @@ const word256 = (value: string) => {
 const exactTransfer = (log: ChainLog, token: string, from: string, to: string, raw: bigint) => !log.removed && log.address === token
   && log.topics.length === 3 && log.topics[0] === TRANSFER_TOPIC && log.topics[1] === addressTopic(from) && log.topics[2] === addressTopic(to)
   && /^0x[0-9a-f]{64}$/.test(log.data) && BigInt(log.data) === raw;
-/** Networks that add the L1 data fee of the OP Stack to every transaction: Base, and a local chain set up like it. */
-const opStack = (network: ChainNetwork) => network.id === 'base' || network.id === 'base-sepolia' || network.sweep?.l1Fee === 'op-stack';
+/** Networks that add the L1 data fee of the OP Stack to every transaction: Base, Optimism, and a local chain set up like them. */
+const opStack = (network: ChainNetwork) => isOpStack(network.id) || network.sweep?.l1Fee === 'op-stack';
 /**
  * Whether payout `p` (an SQL alias of chain_payouts) may leave without money of deposits that are not final (owner decision of 17.12.2026):
  * the player's available balance, with the reserves of this payout and of the player's earlier ones taken, covers P (PROVISIONAL_UNITS_SQL).
@@ -501,7 +499,7 @@ export class ChainPayouts {
     try {
       const [a, b] = await Promise.all(ROLES.map(role => rpc[role].call(safe.module, data)));
       if (a !== b) return fail(503, safeUnavailable);
-      return { ...readSafeQuote(a), inFlight, since, completed: Number(before?.completed) };
+      return { ...readSafeQuote(a, payoutTokens(network)[0].decimals), inFlight, since, completed: Number(before?.completed) };
     } catch { return fail(503, safeUnavailable); }
   }
 
@@ -713,7 +711,7 @@ export class ChainPayouts {
     if (units < limits.minUnits) fail(400, `Минимальная сумма вывода ${payoutUsd(limits.minUnits, 'up')} USD.`);
     if (units > limits.maxUnits) fail(400, `Максимальная сумма одного вывода ${payoutUsd(limits.maxUnits, 'down')} USD.`);
     if (fundUnits < 0n || fundUnits % UNITS_PER_CENT || fundUnits >= units + UNITS_PER_CENT) fail(400, 'Некорректная заявка на вывод.');
-    const raw = payoutRaw(units, token!.decimals);
+    const raw = tokenUnits(units, token!.decimals);
     const key = JSON.stringify([accountId, 'chain-payout', network.id, token!.symbol, address, String(units)]);
     const createdBlock = await this.startBlock(network);
     const quote = await this.safeSnapshot(network, accountId);
@@ -1628,7 +1626,7 @@ export class ChainPayouts {
   private async safeMismatch(network: ChainNetwork, sender: string, full: boolean): Promise<ChainPayoutSafeCause | null> {
     const settings = network.payout!;
     // The same reads in the same order as the test network setup's final check (scripts/crypto-gateway/safe-setup.ts).
-    return safeCheckCause(this.safeReader(network), { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract,
+    return safeCheckCause(this.safeReader(network), { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0],
       delay: settings.safe!.delay, sender, casinoDay: settings.casinoDailyUnits, test: TEST_CHAIN_IDS.has(network.chainId) }, full);
   }
 
@@ -1655,7 +1653,8 @@ export class ChainPayouts {
     const module = network.payout!.safe!.module, rpc = this.rpc(network).primary, st = this.state(network).safe;
     try {
       const payer = addressAnswer(await rpc.call(module, MODULE_SELECTORS.payer)), paused = boolAnswer(await rpc.call(module, MODULE_SELECTORS.paused));
-      const limits = readSafeLimits(await rpc.call(module, MODULE_SELECTORS.limits)), left = readSafeQuote(await rpc.call(module, safeViewQuoteCall()));
+      const { decimals } = payoutTokens(network)[0];
+      const limits = readSafeLimits(await rpc.call(module, MODULE_SELECTORS.limits), decimals), left = readSafeQuote(await rpc.call(module, safeViewQuoteCall()), decimals);
       st.view = { payer, paused, limits, left, at: this.now() };
       if (st.status === 'ok' && (payer !== this.sending(network) || paused !== false)) st.nextAt = 0;
     } catch (error) {
@@ -1671,7 +1670,7 @@ export class ChainPayouts {
     if (!settings?.safe) return null;
     const st = this.state(network).safe, v = st.view;
     return {
-      safe: settings.treasury, module: settings.safe.module, sender: this.sending(network),
+      token: payoutTokens(network)[0].symbol, safe: settings.treasury, module: settings.safe.module, sender: this.sending(network),
       check: { status: st.status, cause: st.cause, at: st.at, nextAt: st.nextAt || null },
       view: v ? { payer: v.payer, paused: v.paused, at: v.at,
         limits: v.limits ? { minimum: String(v.limits.minimum), maximum: String(v.limits.maximum), playerDay: String(v.limits.playerDay),
@@ -1968,9 +1967,10 @@ export class ChainPayouts {
     return result === 'skipped' && test ? 'skipped' : 'failed';
   }
 
-  /** Check 1: the issuer's blacklist on both providers; both must answer the same, otherwise it is asked again later. */
+  /** Check 1: the issuer's blacklist on both providers; both must answer the same, otherwise it is asked again later. A coin without a list has nothing to ask. */
   private async blacklist(network: ChainNetwork, token: ChainToken, address: string): Promise<ChainPayoutCheck> {
     if (token.blacklist === 'none') return TEST_CHAIN_IDS.has(network.chainId) ? 'skipped' : 'failed';
+    if (token.blacklist === 'absent') return 'absent';
     if (!token.blacklist) return 'failed';
     const rpc = this.rpc(network), data = blacklistCall(token.blacklist, address);
     const answers = await Promise.all(ROLES.map(role => rpc[role].call(token.contract, data).then(result => {
@@ -2162,7 +2162,7 @@ export class ChainPayouts {
   }
 
   /** Ledger units of a raw token amount, rounded down. */
-  private units(raw: bigint, decimals: number) { return decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals); }
+  private units(raw: bigint, decimals: number) { return ledgerDown(raw, decimals); }
 
   /** The L1 data fee of an OP Stack network for a transaction like `fields`: the oracle's upper bound for its size plus 8 bytes. */
   async l1Fee(network: ChainNetwork, fields: SweepTxFields) {
@@ -2249,7 +2249,8 @@ export class ChainPayouts {
       if (!await this.safeLive(network)) return;
       let q: SafeSnapshot | null;
       try { q = await this.safeSnapshot(network, String(row.account_id)); } catch { this.wait(network, 'safe', PAYOUT_RETRY_MS); return; }
-      if (!q || !q.slots || raw < q.minimum || raw > min(q.maximum, q.playerLeft, q.casinoLeft, q.surplus)) {
+      const units = BigInt(String(row.amount_units));
+      if (!q || !q.slots || units < q.minimum || units > min(q.maximum, q.playerLeft, q.casinoLeft, q.surplus)) {
         this.wait(network, 'limit', PAYOUT_FUNDS_WAIT_MS);
         return;
       }
@@ -2475,7 +2476,7 @@ export class ChainPayouts {
       true, id + ':' + params.cause);
   }
 
-  /** Whether this signer may sign on the network at all: on a production chain id only a remote one, only on Base, only in Safe mode. */
+  /** Whether this signer may sign on the network at all: on a production network only a remote one, only in Safe mode. */
   private maySign(network: ChainNetwork) {
     return TEST_CHAIN_IDS.has(network.chainId) || (isMainnetPayout(network) && !!network.payout?.safe && !!this.remoteSigner);
   }
@@ -2672,7 +2673,7 @@ export class ChainPayouts {
   }
 
   /**
-   * A network a remote signer signs on: EIP-1559, a test chain id or Base with its Safe. The production switch does not matter: the probe
+   * A network a remote signer signs on: EIP-1559, a test chain id or a production network with its Safe. The production switch does not matter: the probe
    * can never be mined, and the owner sees the signer in order before opening payouts.
    */
   private signable(n: ChainNetwork) {

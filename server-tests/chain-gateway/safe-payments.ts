@@ -7,7 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import { chainGatewayConfig, type ChainGatewayConfig } from '../../server/chain-gateway/config';
+import { chainGatewayConfig, isOpStack, MAINNET_TOKENS, type ChainGatewayConfig } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
@@ -21,7 +21,7 @@ import { SanctionsScreen, type OfficialSanctions } from '../../server/chain-gate
 import { signingDigest } from '../../server/chain-gateway/transaction';
 import { startLocalPayer } from '../../scripts/crypto-gateway/safe-payer';
 import type { Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { safeFixture, DELAY, DESTINATION, TEST_LIMITS, USD, type Order } from './safe-fixture';
+import { safeFixture, DELAY, DESTINATION, TEST_LIMITS, USD, type Order, type UsdtNetwork } from './safe-fixture';
 
 /** Addresses of a local Safe network, for the settings file. */
 export type SafeNetworkAddresses = { chainId: number; factory: string; usdc: string; safe: string; module: string };
@@ -50,14 +50,18 @@ export function safeSettingsFile(a: SafeNetworkAddresses, limits: Limits = TEST_
 export function safeGatewayConfig(file: object, env: NodeJS.ProcessEnv = {}): ChainGatewayConfig {
   return chainGatewayConfig({ CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'safe-settings.json', CHAIN_GATEWAY_MIN_DEPOSIT_UNITS: String(USD),
     CHAIN_GATEWAY_RPC_LOCAL_PRIMARY: 'http://primary.invalid', CHAIN_GATEWAY_RPC_LOCAL_SECONDARY: 'http://secondary.invalid',
-    CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://primary.invalid', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://secondary.invalid', ...env },
+    ...Object.fromEntries(Object.keys(MAINNET_TOKENS).flatMap(id => ['primary', 'secondary'].map(role => [`CHAIN_GATEWAY_RPC_${id}_${role}`.toUpperCase(), `https://${role}.invalid`]))), ...env },
   path => { if (path !== 'safe-settings.json') throw Error('No such settings file'); return JSON.stringify(file); });
 }
 
-/** The settings of `safeSettingsFile` as they are written for Base itself: MistTrack for deposits and payouts, an L1 data fee. */
-export const onBase = (network: Record<string, unknown>) => {
-  Object.assign(network, { id: 'base', name: 'Base', depositRisk: { mode: 'misttrack', holdScore: 71 }, payout: { ...network.payout as object, risk: 'misttrack' } });
+/** The settings of `safeSettingsFile` as they are written for a production network: MistTrack for deposits and payouts, and its one coin. */
+export const onMainnet = (id: string, name = id) => (network: Record<string, unknown>) => {
+  Object.assign(network, { id, name, depositRisk: { mode: 'misttrack', holdScore: 71 }, payout: { ...network.payout as object, risk: 'misttrack' } });
+  if (id === 'base') return;
+  const { symbol, contract, decimals, blacklist } = MAINNET_TOKENS[id];
+  network.tokens = [{ symbol, contract, decimals, blacklist }];
 };
+export const onBase = onMainnet('base', 'Base');
 
 /** Turnkey with the payer's key: signs until a test makes it refuse or fall silent; every probe is kept. */
 export function turnkeyOf(f: { payer: string; worker: { signer: PayoutSigner } }) {
@@ -73,14 +77,18 @@ export function turnkeyOf(f: { payer: string; worker: { signer: PayoutSigner } }
  * `withdrawals`: playerDailyWithdrawals of the settings, the module's own count by default. `settings` changes the network of the settings
  * file before it is read (a test of another delay, for example). `base`: the chain is Base itself (chain id 8453) with its settings, the
  * official lists `official` and the payouts opened or not by the switch of the environment; Turnkey signs. `usdc`: the token is the real
- * USDC contract of Base, its code and settings copied from the chain. `legacy`: the Safe has version 2 of the module.
+ * USDC contract of Base, its code and settings copied from the chain. `usdt`: the same on another production network, with its real USDT; its
+ * payouts are open. `legacy`: the Safe has version 2 of the module.
  */
 export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS, options: { withdrawals?: number;
   settings?: (network: Record<string, unknown>) => void; base?: { open: boolean; official?: OfficialSanctions; usdc?: boolean };
-  legacy?: boolean } = {}) {
+  usdt?: UsdtNetwork; legacy?: boolean } = {}) {
   if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1' || process.env.PGDATABASE !== 'royal_test') {
     throw Error('Requires the temporary local database runner');
   }
+  const real = !!options.base || !!options.usdt, coin = options.usdt && MAINNET_TOKENS[options.usdt];
+  // The module counts in the units of its token, the settings in ledger units.
+  const scale = 10n ** BigInt((coin?.decimals ?? 6) - 6), moduleLimits = limits.map((value, i) => i < 5 ? value * scale : value) as Limits;
   const worker = await startLocalPayer();
   const db = new PostgresDatabase(':memory:');
   const close = async () => {
@@ -88,10 +96,10 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     try { await db.dropSchema(); } finally { await db.close(); }
   };
   try {
-    const f = await safeFixture({ payer: worker.address, owner, limits, ...(options.base ? { chainId: 8453 } : {}), ...(options.base?.usdc ? { token: 'base' } : {}),
+    const f = await safeFixture({ payer: worker.address, owner, limits: moduleLimits, ...(options.base ? { chainId: 8453 } : {}), usdt: options.usdt, ...(options.base?.usdc ? { token: 'base' } : {}),
       legacy: options.legacy });
     const { node, safe, module } = f;
-    if (options.base) node.l1Fee = 10_000_000_000n;
+    if (options.base || isOpStack(options.usdt ?? '')) node.l1Fee = 10_000_000_000n;
     const player = randomUUID(), actor = randomUUID();
     await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
     await db.prepare('INSERT INTO accounts VALUES (?)').run(player);
@@ -101,9 +109,9 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     const wallet = new CryptoStore(db, outbox.ready, clock,
       change => outbox.record(change), true);
     const addresses = { chainId: node.chainId, factory: node.factory, usdc: node.usdc, safe, module };
-    const file = safeSettingsFile(addresses, limits, network => { if (options.base) onBase(network); options.settings?.(network); }, options.withdrawals);
-    const config = safeGatewayConfig(options.base ? { ...file, mistTrackDailyRequests: 100 } : file,
-      options.base ? { CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: String(options.base.open) } : {});
+    const file = safeSettingsFile(addresses, limits, network => { if (options.base) onBase(network); if (options.usdt) onMainnet(options.usdt)(network); options.settings?.(network); }, options.withdrawals);
+    const config = safeGatewayConfig(real ? { ...file, mistTrackDailyRequests: 100 } : file,
+      real ? { CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: String(options.base?.open ?? true) } : {});
     const [network] = config.networks;
     if (!network.payout?.safe) throw Error('Safe mode not configured: ' + network.payoutError);
     const store = new ChainDepositStore(wallet, config, () => { throw Error('No external scanner'); }, clock, () => {});
@@ -111,16 +119,17 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     const alerts: ChainAlertInput[] = [], report = store.report.bind(store);
     store.report = (alert, message, gated) => { alerts.push(alert); report(alert, message, gated); };
     await store.ready;
-    await f.mint(2000n * USD);
-    await wallet.creditChainDeposit(player, randomUUID(), 'local:0x' + '1'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
+    await f.mint(2000n * USD * scale);
+    await wallet.creditChainDeposit(player, randomUUID(), 'local:0x' + '1'.repeat(64) + ':0', String(100n * USD), { currency: network.tokens[0].symbol.toLowerCase() }, async () => {});
     const lose = { replies: 0 };
     const client = (url: string) => new JsonRpcSweepClient(url, node.fetcher(() => 0n, () => lose.replies > 0 && lose.replies-- > 0));
     const logs: string[] = [];
     const turnkey = turnkeyOf({ payer: f.payer, worker });
-    let signer: PayoutSigner = options.base ? turnkey.signer : worker.signer;
+    let signer: PayoutSigner = real ? turnkey.signer : worker.signer;
     const list = new SanctionsList(undefined, clock);
-    const sanctions = options.base?.official ? new SanctionsScreen(list, options.base.official) : list;
-    const risk = options.base ? { async score() { return { score: 5, level: 'Low' }; } } : null;
+    const official = options.base?.official ?? (options.usdt ? { check: () => false, usable: () => true, status: () => [] } as unknown as OfficialSanctions : undefined);
+    const sanctions = official ? new SanctionsScreen(list, official) : list;
+    const risk = real ? { async score() { return { score: 5, level: 'Low' }; } } : null;
     /** A new payment service process (a restart) with the payout key `next`, by default the current one, and a reserve signer, by default none. */
     const make = (next: PayoutSigner = signer, standby: TransactionPayoutSigner | null = null) => {
       signer = next;
@@ -132,10 +141,10 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
       ...f, close, clock, worker, turnkey, wallet, store, player, network, config, addresses, logs, alerts, make, lose, payouts: make(), db,
       get signer() { return signer; },
       async request(units = 10n * USD) {
-        const { id } = await api.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
+        const { id } = await api.payouts.create(player, { id: randomUUID(), network: network.id, token: network.tokens[0].symbol,
           address: DESTINATION, amountUnits: String(units) });
         await api.payouts.step();
-        const order: Order = { id, player, recipient: DESTINATION, amount: units };
+        const order: Order = { id, player, recipient: DESTINATION, amount: units * scale };
         return { id, order, command: {
           payoutId: id, playerId: player, commandId: randomUUID(), reason: 'Локальная проверка владельцем',
         } };

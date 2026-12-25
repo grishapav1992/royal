@@ -171,11 +171,12 @@ export function buildSweepTransaction(network: ChainNetwork, token: string, salt
   return fields;
 }
 
-/** Issuer blacklists read before a payout (check 1): Tether's isBlackListed, Circle's isBlacklisted (USDC, EURC). */
+/** Issuer blacklists read before a payout (check 1): Tether's isBlackListed on Ethereum and isBlocked elsewhere, Circle's isBlacklisted (USDC, EURC). */
 export const USDT_BLACKLIST_SELECTOR = hash('isBlackListed(address)').slice(0, 10);
 export const CIRCLE_BLACKLIST_SELECTOR = hash('isBlacklisted(address)').slice(0, 10);
-export const blacklistCall = (kind: 'usdt' | 'circle', address: string) =>
-  (kind === 'usdt' ? USDT_BLACKLIST_SELECTOR : CIRCLE_BLACKLIST_SELECTOR) + word(address);
+export const BLOCKED_SELECTOR = hash('isBlocked(address)').slice(0, 10);
+const BLACKLIST_SELECTORS = { usdt: USDT_BLACKLIST_SELECTOR, circle: CIRCLE_BLACKLIST_SELECTOR, blocked: BLOCKED_SELECTOR };
+export const blacklistCall = (kind: keyof typeof BLACKLIST_SELECTORS, address: string) => BLACKLIST_SELECTORS[kind] + word(address);
 /** Gas ceiling of one payout: an ERC-20 transfer costs well under 100 000 gas; a higher estimate is abnormal. */
 export const MAX_PAYOUT_GAS = 300_000n;
 /**

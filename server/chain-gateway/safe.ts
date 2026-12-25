@@ -111,22 +111,38 @@ const words = (result: string, count: number) => {
   return result.slice(2).match(/.{64}/g)!.map(w => BigInt('0x' + w));
 };
 
-/** The answer of quote(): nine words, checked to be consistent; anything else throws. */
-export function readSafeQuote(result: string): SafeCapacity {
+// The module counts in the units of its token, the ledger in six decimals of USD: the same number for a coin of six decimals, 10^12 times
+// apart for the USDT of BNB Chain. What a payout may take is rounded down and what it must reach or leave is rounded up, so a rounded
+// number never promises more than the module allows.
+export const ledgerDown = (raw: bigint, decimals: number) => decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals);
+const ledgerUp = (raw: bigint, decimals: number) => decimals > 6 ? ledgerDown(raw + 10n ** BigInt(decimals - 6) - 1n, decimals) : ledgerDown(raw, decimals);
+/** A ledger amount in the units of a token of so many decimals: 1:1, scaled (6 or 18). */
+export const tokenUnits = (units: bigint, decimals: number) => decimals >= 6 ? units * 10n ** BigInt(decimals - 6) : units / 10n ** BigInt(6 - decimals);
+
+/** The answer of quote() for a token of `decimals`, in ledger units: nine words, checked to be consistent; anything else throws. */
+export function readSafeQuote(result: string, decimals: number): SafeCapacity {
   const [minimum, maximum, playerDay, casinoDay, playerLeft, casinoLeft, surplus, slots, included] = words(result, 9);
   if (!minimum || maximum > playerDay || playerDay > casinoDay || playerLeft > playerDay || casinoLeft > casinoDay
     || slots > 65535n || included > 1n) throw new Error('Invalid Safe limits');
-  return { minimum, maximum, playerDay, casinoDay, playerLeft, casinoLeft, surplus, slots, included: included === 1n };
+  const down = (raw: bigint) => ledgerDown(raw, decimals);
+  return { minimum: ledgerUp(minimum, decimals), maximum: down(maximum), playerDay: down(playerDay), casinoDay: down(casinoDay), playerLeft: down(playerLeft),
+    casinoLeft: down(casinoLeft), surplus: down(surplus), slots, included: included === 1n };
 }
 
-/** The answer of limits() (or pending()): the nine values, each within its type; anything else throws. */
-export function readSafeLimits(result: string): SafeLimits {
+/** The answer of limits() (or pending()) in the token's own units: the nine values, each within its type; anything else throws. */
+export function readRawSafeLimits(result: string): SafeLimits {
   const [minimum, maximum, playerDay, casinoDay, reserve, withdrawals, singleBps, playerBps, casinoBps] = words(result, 9);
   if ([minimum, maximum, playerDay, casinoDay, reserve].some(v => v >= 1n << 128n) || [withdrawals, singleBps, playerBps, casinoBps].some(v => v > 65535n)) {
     throw new Error('Invalid Safe limits');
   }
   return { minimum, maximum, playerDay, casinoDay, reserve, withdrawals: Number(withdrawals), singleBps: Number(singleBps), playerBps: Number(playerBps),
     casinoBps: Number(casinoBps) };
+}
+/** The same for a token of `decimals`, in ledger units. */
+export function readSafeLimits(result: string, decimals: number): SafeLimits {
+  const raw = readRawSafeLimits(result);
+  return { ...raw, minimum: ledgerUp(raw.minimum, decimals), maximum: ledgerDown(raw.maximum, decimals), playerDay: ledgerDown(raw.playerDay, decimals),
+    casinoDay: ledgerDown(raw.casinoDay, decimals), reserve: ledgerUp(raw.reserve, decimals) };
 }
 
 /** An address answer (one word with twelve zero bytes first), or null. */
@@ -180,10 +196,11 @@ export function moduleMatches(code: string, safe: string, token: string, delay: 
  */
 export interface SafeCheckReader { code(address: string): Promise<string>; call(to: string, data: string): Promise<string> }
 /**
- * What the check compares: the module and its delay of the settings, the Safe (payout.treasury), the payout token, the payout key and the
- * casino's day of the settings (payout.casinoDailyUnits). test: the network is a test chain id.
+ * What the check compares: the module and its delay of the settings, the Safe (payout.treasury), the payout token with its decimals, the
+ * payout key and the casino's day of the settings (payout.casinoDailyUnits, ledger units). test: the network is a test chain id.
  */
-export interface SafeCheckTarget { module: string; safe: string; token: string | undefined; delay: number | bigint; sender: string; casinoDay: bigint; test: boolean }
+export interface SafeCheckTarget { module: string; safe: string; token: { contract: string; decimals: number } | undefined; delay: number | bigint; sender: string;
+  casinoDay: bigint; test: boolean }
 
 /**
  * What does not fit, as payouts.ts (checkSafe) and the test network setup (scripts/crypto-gateway/safe-setup.ts) read it. `full` also reads
@@ -203,7 +220,7 @@ export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTar
     const delay = uint64Answer(await read.call(module, MODULE_SELECTORS.delay));
     if (at === null || coin === null || delay === null) return 'code';
     if (at !== safe) return 'safe';
-    if (coin !== token) return 'token';
+    if (coin !== token?.contract) return 'token';
     if (!moduleMatches(code, safe, coin, delay, target.test)) return 'code';
     // The owner's delay of limit changes and resumes, as deployed (payout.safe.delay).
     if (delay !== BigInt(target.delay)) return 'delay';
@@ -221,8 +238,9 @@ export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTar
   let limits: SafeLimits;
   // Read with a provider's error thrown as an outage; an answer that is no limits is another contract.
   const answer = await read.call(module, MODULE_SELECTORS.limits);
-  try { limits = readSafeLimits(answer); } catch { return 'code'; }
-  if (limits.casinoDay > target.casinoDay) return 'limits';
+  try { limits = readRawSafeLimits(answer); } catch { return 'code'; }
+  // In the token's own units: a day of the module above the settings by less than a ledger unit is above them too.
+  if (!token || limits.casinoDay > tokenUnits(target.casinoDay, token.decimals)) return 'limits';
   const paused = boolAnswer(await read.call(module, MODULE_SELECTORS.paused));
   if (paused === null) return 'code';
   return paused ? 'paused' : null;

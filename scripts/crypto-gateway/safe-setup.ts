@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, turnkeySettings, type ChainTurnkeySettings } from '../../server/chain-gateway/config';
 import {
-  addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, type SafeLimits,
+  addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readRawSafeLimits, safeCheckCause, type SafeLimits,
 } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { transferCall, word } from '../../server/chain-gateway/transaction';
@@ -297,7 +297,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   // The limits of the module, new or reused: the settings written below repeat them, so a module with other limits is not taken.
   const limits = await view(module, MODULE_SELECTORS.limits);
   let fits = false;
-  try { fits = sameLimits(readSafeLimits(limits), SAFE_TEST_LIMITS); } catch { /* not the limits of a module: no fit */ }
+  try { fits = sameLimits(readRawSafeLimits(limits), SAFE_TEST_LIMITS); } catch { /* not the limits of a module: no fit */ }
   if (!fits) {
     throw new Error(`Лимиты модуля вывода ${label(module)} не совпадают с тестовыми лимитами (docs/crypto-gateway.md, «Лимиты тестового Safe»). `
       + 'Настройки Safe не записаны.');
@@ -409,7 +409,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   if (journal?.retry) throw new Error('В журнале подготовки Safe осталась непроверенная транзакция: ' + journal.retry.hash);
   // Read again while it fails: the last transaction may not be visible yet at a provider that answers the old state alike with the other.
   const cause = await settled(() => safeCheckCause({ code, call: (to, data) => view(to, data) },
-    { module, safe, token: usdc, delay: SAFE_DELAY, sender: w.payer, casinoDay: SAFE_TEST_LIMITS.casinoDay, test: true }, true), value => value === null);
+    { module, safe, token: { contract: usdc, decimals: 6 }, delay: SAFE_DELAY, sender: w.payer, casinoDay: SAFE_TEST_LIMITS.casinoDay, test: true }, true), value => value === null);
   if (cause) {
     throw new Error(`Проверка Safe, как её делает шлюз, не прошла (${cause}): ${CHAIN_PAYOUT_SAFE_TEXT[cause].title} Если провайдер только отстаёт, `
       + 'повтори подготовку позже. Настройки Safe не записаны.');

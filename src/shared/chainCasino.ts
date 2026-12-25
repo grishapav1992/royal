@@ -1,11 +1,14 @@
 // «Деньги казино» of the cabinet: the owner takes the casino's own money out of the Safe. Shared by the payment service, the game server and
-// the cabinet. Amounts are ledger units (1e-6 USD), one unit of USDC.
+// the cabinet. Amounts are ledger units (1e-6 USD): the same number of coins of the network's token.
 
 export type ChainCasinoState = 'signing' | 'sending' | 'mined' | 'done' | 'cancelled';
 /** Why no money can be taken in a network now. */
 export type ChainCasinoBlock = 'site' | 'key' | 'closed' | 'halted' | 'silent' | 'games';
 export type ChainCasinoWithdrawal = {
-  id: string; network: string; networkName: string; units: string; address: string; reason: string; actorId: string; actorName?: string; state: ChainCasinoState;
+  id: string; network: string; networkName: string;
+  /** The symbol of the coin; absent from an older payment service, which had USDC only. */
+  token?: string;
+  units: string; address: string; reason: string; actorId: string; actorName?: string; state: ChainCasinoState;
   /** The Safe transaction the phone signs: its number in the Safe and its hash. */
   safeNonce: number; safeHash: string;
   txHash: string | null;
@@ -22,7 +25,10 @@ export type ChainCasinoWithdrawal = {
   file?: unknown;
 };
 export type ChainCasinoNetwork = {
-  id: string; name: string; test?: boolean; token: string; tokenAddress: string; safe: string;
+  id: string; name: string; test?: boolean; token: string; tokenAddress: string;
+  /** The coin that pays the network fee; absent from an older payment service (ETH). */
+  native?: string;
+  safe: string;
   /** The part of the links of app.safe.global that names this network and Safe. */
   safeLink: string | null;
   block: ChainCasinoBlock | null;

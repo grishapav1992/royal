@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { checksumAddress, forwarderImplementation, normalizeAddress } from '../../server/chain-gateway/address';
 import { paymentGatewayConfig, ZERO_ADDRESS, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import { keccak256 } from '../../server/chain-gateway/keccak';
-import { boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, SAFE_SELECTORS, type SafeLimits } from '../../server/chain-gateway/safe';
+import { boolAnswer, MODULE_SELECTORS, moduleMatches, readRawSafeLimits, safeCheckCause, SAFE_SELECTORS, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { insideCheckout } from '../../server/payout-signer/key-file';
@@ -316,7 +316,7 @@ export const sameLimits = (a: SafeLimits, b: SafeLimits) => Object.entries(a).ev
 /** The limits the module enforces now: the phone may have changed them since it was deployed. */
 async function checkModule(read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
   let now: SafeLimits | null = null;
-  try { now = readSafeLimits(await read.view(plan.at.module, MODULE_SELECTORS.limits)); } catch (error) { if (!(error instanceof Error && error.message === 'Invalid Safe limits')) throw error; }
+  try { now = readRawSafeLimits(await read.view(plan.at.module, MODULE_SELECTORS.limits)); } catch (error) { if (!(error instanceof Error && error.message === 'Invalid Safe limits')) throw error; }
   if (!now || !sameLimits(now, s.limits)) throw new Error(`Лимиты модуля ${label(plan.at.module)} в сети уже не те, что в файле настроек: их меняли после развёртывания. Настройки не записаны.`);
   if (await read.view(plan.at.module, selector('applyAfter()')) !== '0x' + word(0n)) throw new Error(`В модуле ${label(plan.at.module)} ждут своего часа другие лимиты, подписанные телефоном. Отмени их или дождись их и поправь файл. Настройки не записаны.`);
   if (boolAnswer(await read.view(plan.at.module, MODULE_SELECTORS.paused)) !== false) throw new Error(`Модуль ${label(plan.at.module)} стоит на паузе. Настройки не записаны.`);
@@ -377,7 +377,7 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   await checkOwners(final, s);
   if (!await checkSafeRights(final, s, plan)) return waiting(log);
   await checkModule(final, s, plan);
-  const cause = await safeCheckCause({ code: final.code, call: (to, data) => final.view(to, data) }, { module: plan.at.module, safe: plan.at.safe, token: plan.usdc,
+  const cause = await safeCheckCause({ code: final.code, call: (to, data) => final.view(to, data) }, { module: plan.at.module, safe: plan.at.safe, token: { contract: plan.usdc, decimals: 6 },
     delay: s.delay, sender: s.payer, casinoDay: s.limits.casinoDay, test: s.network === REHEARSAL }, true);
   if (cause) throw new Error(`Проверка платёжного сервиса не прошла: ${CHAIN_PAYOUT_SAFE_TEXT[cause]}. Настройки не записаны.`);
   writeSettings(s, plan, o.directory, log);

@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { ZERO_ADDRESS } from '../../server/chain-gateway/config';
-import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
+import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readRawSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import {
@@ -81,7 +81,7 @@ async function moduleState(read: PairReader, module: string): Promise<ModuleStat
   const paused = boolAnswer(await view(MODULE_SELECTORS.paused)), resume = boolAnswer(await view(selector('resumePending()')));
   const payer = addressAnswer(await view(MODULE_SELECTORS.payer)), applyAfter = uint64Answer(await view(selector('applyAfter()')));
   if (paused === null || resume === null || payer === null || applyAfter === null) throw new Error(`Модуль ${label(module)} не читается. Ничего не сделано. ${AGAIN}`);
-  return { limits: readSafeLimits(limits), pending: readSafeLimits(pending), paused, resume, payer, applyAfter };
+  return { limits: readRawSafeLimits(limits), pending: readRawSafeLimits(pending), paused, resume, payer, applyAfter };
 }
 /** The time of the chain: the earlier of the newest blocks of both providers. */
 async function chainTime(rpc: ProviderPair) {

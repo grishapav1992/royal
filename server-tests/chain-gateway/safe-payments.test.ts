@@ -135,14 +135,15 @@ test('the settings accept Safe mode only on an allowed chain id, with EIP-1559, 
     ...['60', 0, -1, 1.5, 2_592_001, null, 1e21, true].map(delay => [payout({ safe: { module: a.module, delay } }),
       'Invalid payout.safe for local: delay must be whole seconds from 1 to 2592000'] as const),
     [(n: Record<string, unknown>) => { n.tokens = [...n.tokens as object[], { symbol: 'USDT', contract: '0x' + 'd'.repeat(40), decimals: 6, blacklist: 'usdt' }]; },
-      'Invalid payout.safe for local: the payout tokens must be exactly one USDC with 6 decimals'],
-    [(n: Record<string, unknown>) => { n.tokens = [{ symbol: 'USDC', contract: a.usdc, decimals: 18, blacklist: 'circle' }]; },
-      'Invalid payout.safe for local: the payout tokens must be exactly one USDC with 6 decimals'],
+      'Invalid payout.safe for local: the module pays one coin: exactly one token of the network may have a blacklist'],
   ] as const) {
     const parsed = parse(edit);
     assert.deepEqual([parsed.payout, parsed.payoutError], [undefined, error]);
   }
   assert.deepEqual(parse(payout({ safe: { module: a.module, delay: 2_592_000 } })).payout?.safe, { module: a.module, delay: 2_592_000 });
+  // A test network may pay another coin, the USDT of an issuer in 18 decimals too.
+  const usdt = parse(n => { n.tokens = [{ symbol: 'USDT', contract: a.usdc, decimals: 18, blacklist: 'blocked' }]; });
+  assert.deepEqual([usdt.payoutError, usdt.payout?.safe?.module], [undefined, a.module]);
   // The module is never the gas payer of sweeps either (it would share that account's nonces).
   const gasPaid = safeGatewayConfig({ ...safeSettingsFile(a), gasPayer: a.module }).networks[0];
   assert.deepEqual([gasPaid.payout, gasPaid.payoutError], [undefined, 'Invalid payout.safe for local: module is another address of the network']);

@@ -1195,7 +1195,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await expect(open).toHaveCount(0);await expect(history).toHaveCount(2);
   await expect(page.locator('body')).not.toContainText('\u2014');
   await openTab(page,'audit');
-  await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText('100,50 USDC на '+wallet);
+  await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText(new RegExp('100,50 \\$ в сети [a-z-]+ на '+wallet));
   expect(errors).toEqual([]);
 });
 test('owner finds every part of the cabinet in six sections, at the widths of a computer, a tablet and a phone, with the period and the search on top',async({page},testInfo)=>{

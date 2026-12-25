@@ -1,5 +1,5 @@
 import { checksumAddress, normalizeAddress } from '../chain-gateway/address';
-import { isMainnetPayout, TEST_CHAIN_IDS, ZERO_ADDRESS } from '../chain-gateway/config';
+import { MAINNET_TOKENS, networkOfChain, ZERO_ADDRESS } from '../chain-gateway/config';
 import { rlpDecode, type RlpDecoded } from '../chain-gateway/rlp';
 import { MODULE_SELECTORS, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PAY_WINDOW_SECONDS, SAFE_PROBE_CALL } from '../chain-gateway/safe';
 import { CANCEL_GAS, payoutGasCap, unsignedTransaction, type SweepTxFields } from '../chain-gateway/transaction';
@@ -22,12 +22,12 @@ export interface SigningNetwork { chainId: number; modules: readonly string[]; m
 /** How far the deadline of a pay call may lie ahead of this server's clock beyond the gateway's own window: room for clocks that differ. */
 const CLOCK_ROOM_SECONDS = 600n;
 const WORD = 64;
-/** The gas one payout may use: the module of Arbitrum's test network needs its higher ceiling, every other chain the ordinary one. */
-const payoutGas = (chainId: number) => payoutGasCap({ id: chainId === 421614 ? 'arbitrum-sepolia' : '' });
+/** The gas one payout may use: Arbitrum needs its higher ceiling, every other chain the ordinary one. */
+const payoutGas = (chainId: number) => payoutGasCap({ id: networkOfChain(chainId) ?? '' });
 
 /**
  * The settings file of the signing server: { "networks": [{ "chainId": 84532, "modules": ["0x..."], "maxFeeGwei": "1", "dailyFees": "0.005",
- * "dailyTransactions": 100 }] }, nothing else. Test chain ids and Base (8453), where players are paid from the Safe module only. maxFeeGwei is at
+ * "dailyTransactions": 100 }] }, nothing else. Test chain ids and the production networks of the gateway (MAINNET_TOKENS), where players are paid from the Safe module only. maxFeeGwei is at
  * least payout.maxFeeGwei of the gateway settings, or dear transfers are refused. dailyFees is in the coin of the network and covers one
  * payout at the highest price at least.
  */
@@ -41,8 +41,8 @@ export function signingNetworks(raw: unknown): Map<number, SigningNetwork> {
     if (!n || typeof n !== 'object' || Array.isArray(n) || Object.keys(n).sort().join(',') !== 'chainId,dailyFees,dailyTransactions,maxFeeGwei,modules') {
       throw new Error('Invalid signing network: expected exactly chainId, modules, maxFeeGwei, dailyFees and dailyTransactions');
     }
-    if (typeof n.chainId !== 'number' || !(TEST_CHAIN_IDS.has(n.chainId) || isMainnetPayout({ id: 'base', chainId: n.chainId }))) {
-      throw new Error('Invalid signing network chainId: base (8453) and test chain ids only');
+    if (typeof n.chainId !== 'number' || networkOfChain(n.chainId) === undefined) {
+      throw new Error('Invalid signing network chainId: ' + Object.entries(MAINNET_TOKENS).map(([id, coin]) => `${id} (${coin.chainId})`).join(', ') + ' and test chain ids only');
     }
     if (networks.has(n.chainId)) throw new Error('Duplicate signing network ' + n.chainId);
     if (!Array.isArray(n.modules) || !n.modules.length) throw new Error('Invalid signing network modules');

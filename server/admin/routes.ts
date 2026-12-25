@@ -297,7 +297,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       ||typeof v.units!=='string'||!/^[1-9]\d{0,14}$/.test(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Укажи сумму и адрес кошелька: 0x и 40 символов. Комментарий до 500 символов.');
     const actorId=res.locals.account.id;await confirm(res);
-    const said=`Вывод денег казино: ${chainUsd(v.units)} USDC на ${v.address}`;
+    const said=`Вывод денег казино: ${chainUsd(v.units)} $ в сети ${v.network} на ${v.address}`;
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-casino-request',reason:trimmed?`${said}. ${trimmed}`:said,network:v.network,address:v.address,units:v.units};
     return store.financeAdmin.command(op,()=>casinoMoney('chain-casino-request',actorId,{commandId:v.id,network:v.network,address:v.address,units:v.units,reason:trimmed}));
   }));

@@ -157,7 +157,7 @@ test('a fresh local chain gets a Safe the gateway accepts, and a second run send
   assert.notEqual(d.factory, readDeployment('local', f.directory)!.factory, 'the Safe has a deposit factory of its own');
   assert.equal(await f.node.tokenBalance(d.usdc, d.safe), 2000n * USD);
   assert.equal(await f.node.tokenBalance(d.usdc, f.wallets.treasury), 0n, 'no test coin is minted to the casino wallet in Safe mode');
-  const limits = readSafeLimits((await f.rpc.primary.call<string>('eth_call', [{ to: d.module, data: MODULE_SELECTORS.limits }, 'latest'])).toLowerCase());
+  const limits = readSafeLimits((await f.rpc.primary.call<string>('eth_call', [{ to: d.module, data: MODULE_SELECTORS.limits }, 'latest'])).toLowerCase(), 6);
   assert.deepEqual(limits, SAFE_TEST_LIMITS);
 
   // The written settings: Safe mode with the test values, owner-only files, the ordinary settings untouched.

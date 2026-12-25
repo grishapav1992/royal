@@ -16,7 +16,7 @@ import { ARTIFACTS } from './evm-node';
 
 // Payouts on Base itself (chain id 8453). The chain, the money and every key are local: nothing here reaches a real network.
 
-const A = { chainId: 8453, factory: '0x' + 'f'.repeat(40), usdc: '0x' + 'c'.repeat(40), safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40) };
+const A = { chainId: 8453, factory: '0x' + 'f'.repeat(40), usdc: BASE_USDC, safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40) };
 /** The metadata of the build deployed on Base Sepolia. */
 const TEST_BUILD_METADATA = 'a26469706673582212202eed70aaa41230256d3723486ca72fdffe2cfbbc4b092d05025f6c79ee0025e564736f6c63430008270033';
 const EMPTY_STATUS = { enabled: true, generatedAt: 0, day: '', resetAt: 0, networks: [], reviews: [], reviewTotal: 0, alerts: [], unsavedAlerts: 0 };
@@ -32,7 +32,7 @@ function officialLists() {
     usable: () => lists.usable, status: () => [] } as unknown as OfficialSanctions };
 }
 
-test('the settings of Base: a payout block only with the Safe, MistTrack and the issuer blacklist; every other production chain is refused', () => {
+test('the settings of Base: a payout block only with the Safe, MistTrack and the issuer blacklist; a name with another chain id is refused', () => {
   const [accepted] = settings().networks;
   assert.deepEqual([accepted.payoutError, accepted.payout?.safe, accepted.payout?.risk], [undefined, { module: A.module, delay: Number(DELAY) }, 'misttrack']);
   for (const [edit, error] of [
@@ -46,11 +46,15 @@ test('the settings of Base: a payout block only with the Safe, MistTrack and the
     assert.deepEqual([network.payout, network.payoutError], [undefined, error]);
   }
   assert.throws(() => settings(n => { n.tokens = [{ symbol: 'USDC', contract: A.usdc, decimals: 6, blacklist: 'none' }]; }), /blacklist none for USDC on base/);
-  for (const [id, chainId] of [['base', 1], ['base', 84531], ['ethereum', 1], ['ethereum', 8453], ['arbitrum', 42161], ['polygon', 137]] as const) {
+  for (const [id, chainId] of [['base', 1], ['base', 84531], ['ethereum', 8453], ['arbitrum', 1], ['polygon', 1]] as const) {
     const urls = { [`CHAIN_GATEWAY_RPC_${id.toUpperCase()}_PRIMARY`]: 'https://one.invalid', [`CHAIN_GATEWAY_RPC_${id.toUpperCase()}_SECONDARY`]: 'https://two.invalid' };
     assert.throws(() => settings(n => { n.id = id; }, { ...urls, CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: 'true' }, chainId),
       new RegExp(`Payouts on ${id} \\(chain id ${chainId}\\) are not approved`), id + chainId);
   }
+  // A production network of the table with another coin than its own: the block is off, nobody is paid.
+  const other = settings(n => { n.id = 'ethereum'; }, { CHAIN_GATEWAY_RPC_ETHEREUM_PRIMARY: 'https://one.invalid', CHAIN_GATEWAY_RPC_ETHEREUM_SECONDARY: 'https://two.invalid' }, 1).networks[0];
+  assert.equal(other.payout, undefined);
+  assert.match(other.payoutError!, /^Invalid payout\.safe for ethereum: the coin must be the USDT 0xdac17f958d2ee523a2206206994597c13d831ec7 with 6 decimals and blacklist usdt$/);
 });
 
 test('the switch of Base is closed unless it says true, and the games need it open; a test network never asks for it', () => {

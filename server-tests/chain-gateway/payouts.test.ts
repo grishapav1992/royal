@@ -23,10 +23,11 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
+import { tokenUnits } from '../../server/chain-gateway/safe';
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
@@ -356,7 +357,7 @@ test('an 18-decimal token pays the ledger amount 1:1 in coin units, and the same
   assert.deepEqual(again, first);
   assert.deepEqual(await f.balance(player), { available: 300_000_000n - 12_345_678n, reserved: 12_345_678n });
   assert.equal((await f.row(id)).raw_amount, '12345678000000000000');
-  assert.equal(payoutRaw(12_345_678n, 18), 12_345_678n * 10n ** 12n);
+  assert.equal(tokenUnits(12_345_678n, 18), 12_345_678n * 10n ** 12n);
   await rejects(f.request(player, 1_000_000n, { id, token: 'USDT' }), 409, /другого вывода/);
   await rejects(f.request(player, 12_345_678n, { id, token: 'USDC' }), 409);
   await paid(f, id);

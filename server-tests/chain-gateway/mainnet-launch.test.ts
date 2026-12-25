@@ -84,7 +84,7 @@ test('a settings file that would cost money is refused before the chain is asked
   // What the payment service itself refuses on Base.
   refused(payout({ risk: 'testnet-skip' }), /не принял платёжный сервис: Invalid payout\.risk/, keys);
   refused(payout({ autoApproveUnits: '1000000' }), /autoApproveUnits must be "0"/, keys);
-  refused(f => { f.gateway.networks[0].tokens[0].contract = '0x' + 'c'.repeat(40); }, /Only native USDC on Base/, keys);
+  refused(f => { f.gateway.networks[0].tokens[0].contract = '0x' + 'c'.repeat(40); }, /Only the approved coin of a production network/, keys);
   refused(f => { delete f.gateway.turnkey; delete f.gateway.signingServer; delete f.gateway.payoutSigner; }, /нужен turnkey или signingServer/, keys);
   // The four places the script fills, and the network.
   refused(f => { f.gateway.networks[0].factory = '0x' + 'f'.repeat(40); f.gateway.networks[0].payout.safe = {}; }, /убери factory, payout\.safe/, keys);

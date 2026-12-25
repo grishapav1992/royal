@@ -61,7 +61,7 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   assert.equal(await address('payer'), f.payer);
   assert.equal(await f.view(MODULE_SELECTORS.delay), DELAY);
   assert.equal(await f.view(MODULE_SELECTORS.paused), 0n);
-  const limits = readSafeLimits(await f.raw(MODULE_SELECTORS.limits));
+  const limits = readSafeLimits(await f.raw(MODULE_SELECTORS.limits), 6);
   assert.deepEqual([limits.minimum, limits.maximum, limits.playerDay, limits.casinoDay, limits.reserve, BigInt(limits.withdrawals), BigInt(limits.singleBps),
     BigInt(limits.playerBps), BigInt(limits.casinoBps)], TEST_LIMITS);
   const code = await f.node.code(f.module);
@@ -71,18 +71,18 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   assert.equal(moduleMatches(code, f.safe, f.node.usdc, DELAY + 1n, false), false);
   assert.equal(moduleMatches(await f.node.code(f.node.factory), f.safe, f.node.usdc, DELAY, false), false);
   // quote(): the payout in flight is reported as included once it is used; a pause leaves no surplus.
-  const before = readSafeQuote(await f.raw(safeQuoteCall('a', '1')));
+  const before = readSafeQuote(await f.raw(safeQuoteCall('a', '1')), 6);
   assert.equal(before.included, false);
   assert.equal(before.surplus, 1000n * USD);
   assert.equal(before.maximum, 100n * USD);
   assert.ok(await f.pay(order('1')));
-  const after = readSafeQuote(await f.raw(safeQuoteCall('a', '1')));
+  const after = readSafeQuote(await f.raw(safeQuoteCall('a', '1')), 6);
   assert.equal(after.included, true);
   // The player's day is a share of the live balance: 10% of 1990 USDC, less the 10 USDC just paid.
   assert.equal(after.playerLeft, 189n * USD);
   assert.equal(after.slots, 0n);
   assert.ok(await f.exec(f.module, PAUSE));
-  assert.equal(readSafeQuote(await f.raw(safeQuoteCall('b'))).surplus, 0n);
+  assert.equal(readSafeQuote(await f.raw(safeQuoteCall('b')), 6).surplus, 0n);
   assert.equal((await f.node.simulate(f.payer, f.module, MODULE_SELECTORS.quote + pad(0n) + pad(0n))).ok, false, 'player zero');
 });
 
@@ -149,7 +149,7 @@ test('limits, cancellation and a new payer are the Safe\'s alone: the owner key 
   await f.advance(1);
   assert.equal(await f.call(f.payerKey, APPLY), false);
   assert.ok(await f.exec(f.module, APPLY));
-  assert.equal(readSafeLimits(await f.raw(MODULE_SELECTORS.limits)).maximum, 2n * USD);
+  assert.equal(readSafeLimits(await f.raw(MODULE_SELECTORS.limits), 6).maximum, 2n * USD);
   assert.equal(await f.view(selector('epoch()')), 1n);
 });
 
@@ -208,7 +208,7 @@ test('a pause by the payer (or by whoever holds its key) never erases the change
   // After the delay the Safe applies it: the lower limits hold and the module stays paused, as the Safe scheduled no resume.
   await f.advance(Number(DELAY));
   assert.ok(await f.exec(f.module, APPLY), 'the scheduled change survived the pause of the payer');
-  assert.equal(readSafeLimits(await f.raw(MODULE_SELECTORS.limits)).maximum, NEXT[1]);
+  assert.equal(readSafeLimits(await f.raw(MODULE_SELECTORS.limits), 6).maximum, NEXT[1]);
   assert.equal(await f.view(MODULE_SELECTORS.paused), 1n);
   assert.equal(await f.pay(order()), false);
 });
@@ -327,7 +327,7 @@ test('a coin of 18 decimals (USDT on BNB Chain): the same limits in its own unit
   assert.deepEqual([await f.spent(), await f.node.tokenBalance(f.node.usdc, f.safe)], [100n * wide, 1900n * wide]);
   assert.equal(await pay('2', 90n * wide + 1n), false, 'the day of the player');
   assert.ok(await pay('2', 90n * wide));
-  const q = readSafeQuote(await f.raw(safeQuoteCall('a')));
+  const q = readSafeQuote(await f.raw(safeQuoteCall('a')), 6);
   assert.deepEqual([q.minimum, q.surplus, q.slots], [wide, 810n * wide, 0n]);
   // The largest ceilings a policy can name still add up in the history.
   const most = (1n << 128n) - 1n, big = await safeFixture({ limits: [1n, most, most, most, 1n, 3n, 10_000n, 10_000n, 10_000n] });

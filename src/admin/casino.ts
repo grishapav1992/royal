@@ -13,8 +13,10 @@ type Deps = {
   environment: (test: boolean) => void;
 };
 
-const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'base-sepolia': 'https://sepolia.basescan.org/tx/' };
-const eth = (wei: string) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: 6 }) + ' ETH';
+const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'base-sepolia': 'https://sepolia.basescan.org/tx/', ethereum: 'https://etherscan.io/tx/',
+  'ethereum-sepolia': 'https://sepolia.etherscan.io/tx/', optimism: 'https://optimistic.etherscan.io/tx/', bnb: 'https://bscscan.com/tx/', polygon: 'https://polygonscan.com/tx/',
+  arbitrum: 'https://arbiscan.io/tx/', avalanche: 'https://snowtrace.io/tx/' };
+const fee = (n: ChainCasinoNetwork, wei: string) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: 6 }) + ' ' + (n.native ?? 'ETH');
 /** Сумма так, как её вписывают на сайте Safe: 100 или 12.5. */
 const typed = (units: string) => {
   const value = BigInt(units), fraction = (value % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
@@ -73,17 +75,17 @@ export function createCasinoTab(deps: Deps) {
     return `<section class="panel casino-free"><div class="section-head"><div><span class="muted">Можно забрать, ${h(n.name)}</span><strong class="big-sum">${known ? money(n.freeUnits!) + ' ' + h(n.token) : 'Пока не посчитать'}</strong></div>
         <button class="primary" data-casino-take="${h(n.id)}"${can ? '' : ' disabled'}>Забрать деньги</button></div>
       ${n.block ? `<div class="undated">${h(CHAIN_CASINO_BLOCK_TEXT[n.block] ?? 'Вывод сейчас недоступен.')}</div>` : ''}
-      ${low ? `<div class="undated casino-low">Не хватает монеты на комиссию: есть ${eth(n.sender!.wei!)}, нужно от ${eth(n.sender!.needWei!)}. ${sender}</div>` : ''}
+      ${low ? `<div class="undated casino-low">Не хватает монеты на комиссию: есть ${h(fee(n, n.sender!.wei!))}, нужно от ${h(fee(n, n.sender!.needWei!))}. ${sender}</div>` : ''}
       <dl class="sums">${known ? row('Все деньги казино', money(n.safeUnits!)) + (players > 0n ? row('Принадлежит игрокам', '−' + money(String(players)), 'Балансы, выводы в пути и пополнения, которые сеть ещё подтверждает') : '')
         + row('Всегда остаётся для выплат', '−' + money(n.reserveUnits!)) : ''}
-      ${n.sender && !low ? row('Монета на комиссию', n.sender.wei === null ? 'не ответила' : eth(n.sender.wei), sender || '') : ''}</dl></section>`;
+      ${n.sender && !low ? row('Монета на комиссию', n.sender.wei === null ? 'не ответила' : h(fee(n, n.sender.wei)), sender || '') : ''}</dl></section>`;
   }
 
   function request(n: ChainCasinoNetwork, w: ChainCasinoWithdrawal) {
     const head = `<div class="section-head"><div><h2>Вывод ${money(w.units)} ${h(n.token)}</h2></div><span class="badge ${w.state === 'signing' ? 'review' : 'pending'}">${h(CHAIN_CASINO_STATE_TEXT[w.state])}</span></div>`;
     const to = `<code class="full-address">${h(w.address)}</code>`, by = `Заявка от ${h(date(w.createdAt))} МСК, создал ${h(w.actorName ?? w.actorId)}.`;
     if (w.state !== 'signing') return `<section class="panel casino-open">${head}<p class="panel-copy">${w.state === 'sending'
-      ? w.late ? 'Перевод отправлен, но долго не попадает в блок. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ETH или узлы сети отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет.'
+      ? w.late ? `Перевод отправлен, но долго не попадает в блок. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ${h(n.native ?? 'ETH')} или узлы сети отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет.`
         : 'Подпись принята, перевод отправлен в сеть. Обычно он попадает в блок за несколько секунд.'
       : 'Деньги уже на твоём адресе. Сеть подтверждает перевод окончательно, это занимает до получаса. Делать ничего не нужно.'}</p>
       <p class="panel-copy">Адрес: ${to}<br>Транзакция: ${transaction(w)}<br>${by}</p></section>`;
@@ -103,9 +105,9 @@ export function createCasinoTab(deps: Deps) {
           <small>MetaMask может показать вместо твоего адреса контракт ${h(n.token)}: <code class="full-address">${h(n.tokenAddress)}</code>. Так и должно быть.</small></li>
         <li>Вернись сюда и нажми «Проверить подпись и отправить». «Execute» в очереди Safe не нажимай и потом: перевод отправит сервер.</li>
       </ol>
-      <details class="casino-file"><summary>Подпись не находится?</summary><p>Создай операцию из готового файла: в Safe открой «Apps», затем «Transaction Builder», и перетащи файл туда. Подпиши так же, кнопкой «Sign».</p>
+      ${w.file ? `<details class="casino-file"><summary>Подпись не находится?</summary><p>Создай операцию из готового файла: в Safe открой «Apps», затем «Transaction Builder», и перетащи файл туда. Подпиши так же, кнопкой «Sign».</p>
         <button type="button" class="secondary" data-casino-file>Скачать файл</button>
-        <p>Хеш операции, он же виден в Safe: <code class="full-address">${h(w.safeHash)}</code></p></details>
+        <p>Хеш операции, он же виден в Safe: <code class="full-address">${h(w.safeHash)}</code></p></details>` : ''}
       <div class="section-actions casino-actions"><button class="primary" data-casino-send>Проверить подпись и отправить</button><button class="secondary" data-casino-cancel>Отменить</button></div>
       <p class="form-error" role="alert"></p></section>`;
   }
@@ -116,7 +118,7 @@ export function createCasinoTab(deps: Deps) {
     content.innerHTML = (networks.map(n => (n.open ? request(n, n.open) : '') + free(n)).join('')
       || '<section class="panel"><div class="table-empty">Собственный шлюз с Safe выключен, забирать пока нечего.</div></section>')
       + `<section class="panel casino-history"><div class="section-head"><h2>Что уже забрано</h2>${total > recent.length ? `<span class="muted">Последние ${recent.length} из ${total}</span>` : ''}</div>
-      ${recent.length ? recent.map(w => `<details class="taken"><summary><span><strong>${money(w.units)} ${h(networks.find(n => n.id === w.network)?.token ?? 'USDC')}</strong><small>${h(date(w.createdAt))}, ${h(w.networkName)}</small></span><b>${h(CHAIN_CASINO_STATE_TEXT[w.state] ?? w.state)}</b></summary>
+      ${recent.length ? recent.map(w => `<details class="taken"><summary><span><strong>${money(w.units)} ${h(w.token ?? networks.find(n => n.id === w.network)?.token ?? 'USDC')}</strong><small>${h(date(w.createdAt))}, ${h(w.networkName)}</small></span><b>${h(CHAIN_CASINO_STATE_TEXT[w.state] ?? w.state)}</b></summary>
         <dl class="payout-facts"><div><dt>Куда</dt><dd><code class="full-address">${h(w.address)}</code></dd></div><div><dt>Транзакция</dt><dd>${transaction(w) || 'нет'}</dd></div><div><dt>Кто</dt><dd>${h(w.actorName ?? w.actorId)}</dd></div>
         ${w.reason ? `<div><dt>Комментарий</dt><dd>${h(w.reason)}</dd></div>` : ''}${w.state === 'cancelled' && w.note === 'used' ? `<div><dt>Проверь</dt><dd>Операция ${w.safeNonce} в Safe прошла, сверь с историей Safe</dd></div>` : ''}</dl></details>`).join('')
         : '<div class="table-empty">Пока ничего не забирали.</div>'}</section>`;
@@ -150,9 +152,10 @@ export function createCasinoTab(deps: Deps) {
       }
       catch (e) { error.textContent = (e as Error).message; send.disabled = false; send.textContent = 'Проверить подпись и отправить'; }
     };
-    panel.querySelector<HTMLButtonElement>('[data-casino-file]')!.onclick = () => {
+    const file = panel.querySelector<HTMLButtonElement>('[data-casino-file]');
+    if (file) file.onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(w.file, null, 2)], { type: 'application/json' })), link = document.createElement('a');
-      link.href = url; link.download = `safe-${typed(w.units)}-usdc-${w.safeNonce}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      link.href = url; link.download = `safe-${typed(w.units)}-${(w.token ?? 'USDC').toLowerCase()}-${w.safeNonce}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     panel.querySelector<HTMLButtonElement>('[data-casino-cancel]')!.onclick = () => {
       const el = modal(`<h2>Отменить вывод?</h2><p>Сервер ничего не отправит.</p>
