@@ -57,7 +57,7 @@ export const CHAIN_CASINO_NOTE_TEXT: Record<NonNullable<ChainCasinoWithdrawal['n
   used: 'Операция с этим номером в Safe уже выполнена, возможно, это и есть твой перевод. Нажми «Проверить подпись и отправить»: кабинет найдёт его, а второй раз не отправит. '
     + 'Не создавай новую заявку, пока не посмотришь историю Safe.',
 };
-/** What the owner may take: what the Safe holds and nobody else owns, less what the payout module always leaves there. */
+/** What the owner may take: what the Safe holds above the withdrawals of its network and nobody else owns, less what the payout module always leaves there. */
 export const casinoFree = (safe: bigint, own: bigint, reserve: bigint) => {
   const free = (safe < own ? safe : own) - reserve;
   return free > 0n ? free : 0n;

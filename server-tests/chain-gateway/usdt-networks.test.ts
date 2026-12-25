@@ -4,6 +4,7 @@ import { isMainnetPayout, isMainnetToken, isOpStack, MAINNET_TOKENS, MISTTRACK_C
 import { readRawSafeLimits, readSafeLimits, readSafeQuote, tokenUnits } from '../../server/chain-gateway/safe';
 import { blacklistCall, payoutGasCap } from '../../server/chain-gateway/transaction';
 import { RECHECK_MS } from '../../server/chain-gateway/payouts';
+import { abnormalGas } from '../../server/chain-gateway/sweeps';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { chainAlertText, chainSafeLines } from '../../src/shared/chainGatewayAdmin';
 import { pad } from '../../scripts/crypto-gateway/safe-abi';
@@ -148,6 +149,10 @@ test('a module that lets out more than the settings by less than a ledger unit i
   t.after(f.close);
   await f.payouts.step();
   assert.equal((await f.card()).safe?.check.cause, 'limits');
+});
+
+test('only on Arbitrum may the gas of a sweep hold the price of its data on Ethereum', () => {
+  for (const id of ['base', ...NETWORKS]) assert.equal(abnormalGas({ id }, 2), id === 'arbitrum' ? 5_130_000n : 430_000n, id);
 });
 
 test('the messages about the casino money name the coin and the fee coin of their network', () => {

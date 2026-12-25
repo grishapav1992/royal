@@ -139,6 +139,21 @@ test('more than the casino owns is refused, when asked and again before sending'
   assert.equal(casinoFree(5n, 2n, 3n), 0n);
 });
 
+test('the withdrawals of a network stay in its own Safe: money of another network does not pay them', async t => {
+  const f = await stand(t), free = async () => (await f.free()).freeUnits;
+  // Another network holds 5 000 more: the casino owns far more than this Safe has.
+  f.wallet.reserve = Object.assign(Object.create(f.wallet.reserve!), { wallets: async () => 5000n * USD + await f.payouts.walletUnits(f.network, f.safe) });
+  assert.equal(await free(), String(1000n * USD));
+  const { id } = await f.request(80n * USD);
+  assert.equal(await free(), String(920n * USD));
+  await assert.rejects(f.ask(920n * USD + 10_000n), refused(409, /сейчас свободно 920,00 USDC/));
+  const asked = await f.ask(920n * USD);
+  assert.equal(asked.state, 'signing');
+  // The money of a withdrawal that ended without a transfer is free again.
+  await f.payouts.cancel(f.player, id);
+  assert.equal(await free(), String(1000n * USD));
+});
+
 test('a signature of a stranger, of another transfer or with a changed amount sends nothing', async t => {
   const f = await stand(t), asked = await f.ask();
   f.sign(asked.safeHash, f.stranger);

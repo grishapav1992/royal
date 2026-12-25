@@ -1,18 +1,19 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchSettings, TEST_ACCOUNTS } from '../../scripts/crypto-gateway/mainnet-launch';
+import { launchSettings, rawLimits, TEST_ACCOUNTS } from '../../scripts/crypto-gateway/mainnet-launch';
 import { limitChanges, operate, OPERATION_GAS, operationArguments, when, type OperationName } from '../../scripts/crypto-gateway/safe-operation';
 import { batchChecksum } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, CANCEL, pad, PAUSE, safeExecWith, scheduleCall, selector, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, safeTransactionHash, SAFE_VIEWS } from '../../scripts/crypto-gateway/safe-contracts';
+import { word } from '../../server/chain-gateway/transaction';
 import { RpcError, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { BASE_USDC } from '../../server/chain-gateway/config';
 import { MODULE_SELECTORS, readRawSafeLimits, safePayCall } from '../../server/chain-gateway/safe';
-import { DESTINATION, send, USD, type TestKey } from './safe-fixture';
+import { DESTINATION, LEGACY_MODULE, send, USD, type TestKey } from './safe-fixture';
 import { filled, fixture, keyOf, signHash, START, type File } from './launch-fixture';
 import { A, DEPLOYER, toBytes } from './evm-node';
 
@@ -162,7 +163,7 @@ test('limits: what changes is said number by number, a bigger common limit asks 
   const f = await launched(t);
   assert.equal(await f.op('limits', ['casinoDay=3000', 'playerPercent=22.5']), 'sign');
   assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 100n * USD, 1n, 2000n, 2250n, 2500n]), 1n));
-  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа уйдёт не больше 3 000 USDC.',
+  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 3 000 USDC.',
     'поставь на сервере в файле сетей payout.casinoDailyUnits "3000000000"']) assert.ok(f.said().includes(line), line + '\n' + f.said());
   assert.equal(f.lines.filter(l => l.includes(': было ')).length, 2);
   assert.equal(await f.op('limits', ['maximum=1500']), 'sign');
@@ -469,6 +470,26 @@ test('the rehearsal does the same on the test network with its own file, and its
   assert.match(f.said(), /Сеть Base Sepolia/);
   assert.ok(f.files().includes('rehearsal-safe-pause.json'));
   assert.equal(await f.op('payer', [checksumAddress(TEST_ACCOUNTS[4])]), 'sign');
+});
+
+test('a rehearsal Safe with the module of the previous version is still found by the same file, and nothing is deployed over it', async t => {
+  const f = await launched(t, { rehearsal: true }), { node, plan } = f, { safe } = plan.at, s = f.settings();
+  // The Safe of the owner's test network: version 2 with the numbers of the same file, and no code at the address of the newer build.
+  const code = LEGACY_MODULE.bytecode + [word(safe), word(s.network.token.contract), word(s.payer), word(BigInt(s.delay)), ...rawLimits(s.limits, s.network).map(v => word(v))].join('');
+  const legacy = await node.deploy(code), own = (data: string) => node.mine([{ to: safe, from: safe, data }]);
+  await own(selector('enableModule(address)') + pad(legacy));
+  await own(selector('disableModule(address,address)') + pad(legacy) + pad(plan.at.module));
+  await node.evm.stateManager.putCode(A(plan.at.module), new Uint8Array());
+  await node.mine(); node.finalize();
+  const sent = f.sent();
+  rmSync(join(f.directory, 'rehearsal-networks.json'));
+  assert.equal(await f.run(plan.code), 'done');
+  assert.equal(f.sent(), sent);
+  assert.equal(JSON.parse(readFileSync(join(f.directory, 'rehearsal-networks.json'), 'utf8')).networks[0].payout.safe.module, checksumAddress(legacy));
+  assert.equal(await f.op('status'), 'status');
+  assert.ok(f.said().includes(checksumAddress(legacy)), f.said());
+  await f.does('pause');
+  assert.equal(BigInt(await f.view(selector('paused()'), legacy)), 1n);
 });
 
 test('the limits as typed: names of the settings file, one number each, nothing else', () => {

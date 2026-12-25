@@ -363,6 +363,8 @@ export class ChainPayouts {
   /** Safe networks whose pause by the payout key this process is signing and sending now (safePause). */
   private pausing = new Set<string>();
   private stopped = false;
+  /** How long the form waits for the limits of one network (inTime). */
+  answerMs = 8_000;
   private readonly db: PostgresDatabase;
 
   constructor(private store: ChainDepositStore, private wallet: CryptoStore, readonly config: ChainGatewayConfig,
@@ -429,7 +431,7 @@ export class ChainPayouts {
     // built in code gets here without it). In Safe mode it holds too: the module counts its own, and the smaller of the two applies.
     if (!this.directLimit) return { block: 'withdrawals' };
     if (!this.signer || this.signerBroken) return { block: 'signer' };
-    // On a production chain id only Base, only the Safe payout module with the owner's limits, and only a key no file of this server holds.
+    // On a production chain id only the Safe payout module with the owner's limits, and only a key no file of this server holds.
     // The settings refuse the rest already; a network object or a signer built elsewhere is refused here again.
     if (!this.maySign(network)) return { block: 'kms' };
     // The own signing server signs calls of a Safe payout module only (server/payout-signer/policy.ts).
@@ -576,13 +578,23 @@ export class ChainPayouts {
 
   /**
    * The limits and the room of one network for the player now. full: the casino's side of it pays the largest withdrawal of the settings, so a
-   * player whose money came in by it needs no other network. A wallet with less leaves the choice to the player.
+   * player whose money came in by it needs no other network. A wallet with less, or a payout key short of the coin for the fees, leaves the
+   * choice to the player.
    */
   private async reading(network: ChainNetwork, accountId: string, now: number) {
-    const [limits, used, casino, q] = await Promise.all([this.store.limits.payout(network), this.used(network, now, accountId), this.used(network, now),
-      this.safeSnapshot(network, accountId)]);
+    const [limits, used, casino, q, gas] = await Promise.all([this.store.limits.payout(network), this.used(network, now, accountId), this.used(network, now),
+      this.inTime(this.safeSnapshot(network, accountId)),
+      this.db.prepare('SELECT gas_wei FROM chain_payout_networks WHERE network=? AND treasury=? AND gas_wei IS NOT NULL').get(network.id, network.payout!.treasury)]);
     const room = q ? await this.safeRoom(network, accountId, q, limits) : null, left = network.payout!.casinoDailyUnits - casino;
-    return { limits, used, casino, q, room, full: min(left, room ? min(room.casino, room.maximum) : left) >= limits.maxUnits };
+    return { limits, used, casino, q, room, full: min(left, room ? min(room.casino, room.maximum) : left) >= limits.maxUnits
+      && (!gas || BigInt(String(gas.gas_wei)) >= network.payout!.lowGasWei) };
+  }
+
+  /** A provider that hangs counts as silent, or it would hold back the networks that answered: the game server waits 17 seconds for all. */
+  private async inTime<T>(answer: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new CryptoError(503, safeUnavailable)), this.answerMs); });
+    try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
   }
 
   /** Refuses a request for a network the money did not come in by while one it came in by pays in full. The form shows the same (player). */
@@ -605,14 +617,15 @@ export class ChainPayouts {
     const enabled = chainGatewayAvailable(this.config, accountId), stops = enabled ? await this.stops() : new Map(), now = this.now();
     const directSlots = enabled && this.config.networks.some(n => n.payout) ? await this.directSlots(accountId, now, true) : 0;
     const open = enabled ? this.config.networks.filter(n => this.accepts(n, stops)) : [], home = await this.homes(accountId, open);
-    // One network whose providers are silent does not close the others; all of them silent is no answer at all.
+    // One network whose providers are silent does not close the others, and the player still sees the payouts under way. All of them silent
+    // is no answer at all.
     const read = await Promise.all(open.map(network => this.reading(network, accountId, now).catch(error => {
       if (error instanceof CryptoError && error.status === 503) return null;
       throw error;
     })));
     // The same rule as refuseElsewhere: the money goes out by a network it came in by while one of them pays in full or is only silent.
     const homeOnly = open.some((n, i) => home.has(n.id) && (!read[i] || read[i]!.full)), offered = (n: ChainNetwork) => !homeOnly || home.has(n.id);
-    if (open.length && !open.some((n, i) => read[i] && offered(n))) fail(503, safeUnavailable);
+    if (open.length && !read.some(Boolean)) fail(503, safeUnavailable);
     const networks: ChainPayoutsSnapshot['networks'] = [];
     for (const [i, network] of open.entries()) {
       if (!read[i]) continue;

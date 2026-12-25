@@ -10,7 +10,7 @@ import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, factoryBuild, forwarderMatches, l1FeeCall, signedRaw,
+  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, factoryBuild, forwarderMatches, l1FeeCall, payoutGasCap, signedRaw,
   signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, unsignedTransaction, word,
 } from './transaction';
 
@@ -46,6 +46,9 @@ const BUDGET_WAIT_MS = 15 * MINUTE;
 export const GAS_TX = 30_000n, GAS_NEW = 100_000n, GAS_KNOWN = 50_000n;
 /** An estimate above GAS_TX + addresses × this is abnormal: nothing is signed. */
 export const GAS_ANOMALY_PER_ADDRESS = 200_000n;
+/** Arbitrum counts the data a transaction brings to Ethereum in its own gas, and that part follows the prices there: as much more as a payout may take. */
+export const abnormalGas = (network: Pick<ChainNetwork, 'id'>, addresses: number) =>
+  GAS_TX + payoutGasCap(network) - MAX_PAYOUT_GAS + BigInt(addresses) * GAS_ANOMALY_PER_ADDRESS;
 /** Gas estimates one decision may spend looking for frozen addresses. */
 export const BISECT_LIMIT = 32;
 export const RECHECK_MS = DAY, RECHECK_PER_STEP = 5;
@@ -617,7 +620,7 @@ export class ChainSweeper {
    */
   private anomaly(network: ChainNetwork, token: ChainToken, estimate: bigint, addresses: number): Fault {
     if (this.onceToday(network, 'sweep-estimate', token.contract)) {
-      this.alert(network, 'sweep-estimate', { gas: String(estimate), limit: String(GAS_TX + BigInt(addresses) * GAS_ANOMALY_PER_ADDRESS), token: token.symbol },
+      this.alert(network, 'sweep-estimate', { gas: String(estimate), limit: String(abnormalGas(network, addresses)), token: token.symbol },
         `Chain gateway sweep on ${network.id}: the gas estimate for ${addresses} addresses is above the expected limit; nothing is signed`, false, token.symbol);
     }
     return { kind: 'estimate' };
@@ -658,7 +661,7 @@ export class ChainSweeper {
       if (!rest) return;
       ({ items, estimate } = rest);
     }
-    const abnormal = (value: bigint, count: number) => value > GAS_TX + BigInt(count) * GAS_ANOMALY_PER_ADDRESS;
+    const abnormal = (value: bigint, count: number) => value > abnormalGas(network, count);
     if (abnormal(estimate, items.length)) return this.anomaly(network, token, estimate, items.length);
     let gasLimit = ceilDiv(estimate * 6n, 5n);
     // Half the addresses while the gas limit is above MAX_TX_GAS, or the gas limit at the highest price is above the providers' fee cap.

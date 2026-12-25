@@ -7,7 +7,7 @@ import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLim
 import type { GasSigner } from '../../server/chain-gateway/signer';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import {
-  decimalUnits, launchPlan, launchProviders, launchSettings, limitLines, limitsFault, money, percent, rawLimits, release, sameLimits, sameOwners, TEST_ACCOUNTS,
+  decimalUnits, launchPlan, standingPlan, launchProviders, launchSettings, limitLines, limitsFault, money, percent, rawLimits, release, sameLimits, sameOwners, TEST_ACCOUNTS,
   type LaunchPlan, type LaunchSettings,
 } from './mainnet-launch';
 import type { LaunchNetwork } from './launch-networks';
@@ -133,7 +133,7 @@ function schedule(known: Known, name: 'resume' | 'limits', changes: Partial<Safe
     title: resume ? 'Снятие паузы' : 'Новые лимиты', purpose: resume ? 'снятия паузы' : 'новых лимитов', data: scheduleCall(rawLimits(next, s.network), resume),
     check: `действие schedule (данные начинаются с ${MODULE_SELECTORS.schedule})`,
     lines: [resume ? '  Модуль снова начнёт платить.' : '  Меняются лимиты модуля.', ...diff, ...(resume && !diff.length ? ['  Лимиты остаются прежними.'] : []),
-      ...(diff.length ? [`  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(next.casinoDay, s.network)}.`] : []),
+      ...(diff.length ? [`  Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше ${money(next.casinoDay, s.network)}.`] : []),
       `  Подействует не сразу: через ${hours(s)} после отправки и второй подписи (команда apply).`,
       ...(resume ? [`  Сначала пойми, почему модуль стоит на паузе. Если ключ выводов ${label(state.payer)} мог утечь, сначала смени его командой payer.`] : []),
       ...(!resume && state.paused ? ['  Модуль останется на паузе. Снять её тем же изменением: команда resume с теми же числами.'] : []),
@@ -161,7 +161,8 @@ async function payer({ s, plan, state, owners, read }: Known, text: string): Pro
     lines: [`  Было: ${label(state.payer)}`, `  Станет: ${label(next)}, ${known ?? 'в файле настроек его нет: сверь каждый знак там, где создан ключ'}`,
       '  Действует сразу: прежний ключ больше не платит и не ставит паузу.', `  ${s.network.coin} на новом ключе: ${formatEth(has)}${has ? '' : `. Без ${s.network.coin} он не отправит ни одного вывода`}`,
       '  Сначала дождись, пока в карточке сети не останется отправленного вывода, если ключ не украден.'],
-    next: after => ['На сервере поставь новый ключ в файл сетей (turnkey.signWith или payoutSigner) и перезапусти платёжный сервис: до этого выводы стоят.',
+    next: after => ['Если прежний ключ платил и в других сетях, смени его в каждой этой же командой с её файлом настроек: до этого он там ещё платит.',
+      'На сервере поставь новый ключ в файл сетей (turnkey.signWith или payoutSigner) и перезапусти платёжный сервис: до этого выводы стоят.',
       'Для ключа Turnkey заранее нужна политика с его адресом, для запасного сервера его адрес в signingServer.',
       ...(after.paused ? ['Модуль остаётся на паузе. Снять её: команда resume.'] : [])],
     done: now => now.payer === next,
@@ -176,7 +177,7 @@ async function prepare(name: Exclude<OperationName, 'status'>, args: string[], k
   if (name === 'pause') {
     return state.paused ? { nothing: 'Модуль уже на паузе.' + (waiting && state.resume ? ' Снятие паузы запланировано, убрать его: команда cancel.' : waiting ? STILL_SCHEDULED : '') } : {
       title: 'Пауза', purpose: 'паузы', data: PAUSE, check: `действие pause (данные ${MODULE_SELECTORS.pause})`,
-      lines: ['  Модуль перестанет платить сразу. Деньги остаются в Safe, заявки игроков ждут.', `  Снять паузу потом: команда resume, через ${hours(s)} команда apply.`,
+      lines: ['  Модуль перестанет платить сразу. Деньги остаются в Safe, заявки игроков ждут.', '  Другие сети пауза не трогает: у каждой своя, с её файлом настроек.', `  Снять паузу потом: команда resume, через ${hours(s)} команда apply.`,
         ...(waiting ? ['  Запланированное изменение лимитов пауза отменит.'] : [])],
       // Paused by the payout key a moment earlier, the module refuses the pause of the Safe and keeps what is scheduled.
       next: after => ['Модуль на паузе. Снять её: команда resume.' + (after.applyAfter ? STILL_SCHEDULED : '')], done: after => after.paused,
@@ -203,8 +204,9 @@ export type OperationStage = 'status' | 'nothing' | 'sign' | 'ready' | 'done';
 
 /** One run: says what the module holds, prepares the operation, and sends it once the phone has signed it. */
 export async function operate(s: LaunchSettings, name: OperationName, args: string[], o: OperateOptions): Promise<OperationStage> {
-  const log = o.log ?? console.log, plan = launchPlan(s), { rpc } = o, { safe, module } = plan.at, read = pairReader(rpc, AGAIN);
+  const log = o.log ?? console.log, { rpc } = o, read = pairReader(rpc, AGAIN);
   await checkChainId(rpc, s.network);
+  const plan = await standingPlan(read, s, launchPlan(s)), { safe, module } = plan.at;
   if (await read.code(safe) !== release.proxy.code || !moduleMatches(await read.code(module), safe, s.network.token.contract, BigInt(s.delay), s.network.test)) {
     throw new Error(`В сети ${s.network.title} нет Safe ${label(safe)} с модулем ${label(module)}. Адреса следуют из файла настроек: нужен тот же файл и та же версия кода, с которыми запускали развёртывание. Ничего не сделано.`);
   }

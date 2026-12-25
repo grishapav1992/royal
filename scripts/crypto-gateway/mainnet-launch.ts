@@ -249,9 +249,23 @@ export function launchPlan(s: LaunchSettings) {
   const at: LaunchAddresses = { safe, module: steps[1].address, factory: steps[2].address };
   // What the owner saw in the look: the network, the three addresses (which carry every number of the contracts) and the cashier's settings.
   const code = Buffer.from(keccak256(new TextEncoder().encode(JSON.stringify([s.network.chainId, s.deployer, at, s.gateway])))).toString('hex').slice(0, 8);
-  return { steps, at, code, enable: selector('enableModule(address)') + word(at.module) };
+  return { steps, at, code, enable: enableCall(at.module) };
 }
+const enableCall = (module: string) => selector('enableModule(address)') + word(module);
 export type LaunchPlan = ReturnType<typeof launchPlan>;
+/**
+ * The plan for what stands in the network. The address of the module follows from its build, so after a new version of the contract the
+ * same settings name another one. In a rehearsal the module already enabled in the Safe is kept while the payment service accepts it there
+ * (moduleMatches). A production network has only the module of this build.
+ */
+export async function standingPlan(read: PairReader, s: LaunchSettings, plan: LaunchPlan): Promise<LaunchPlan> {
+  if (!s.network.test || await read.code(plan.at.safe) !== release.proxy.code || await read.code(plan.at.module) !== '0x') return plan;
+  for (const module of (await safeRights(read, plan.at.safe)).modules ?? []) {
+    if (!moduleMatches(await read.code(module), plan.at.safe, s.network.token.contract, BigInt(s.delay), true)) continue;
+    return { ...plan, at: { ...plan.at, module }, steps: plan.steps.map(step => step.name === 'module' ? { ...step, address: module } : step), enable: enableCall(module) };
+  }
+  return plan;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // The chain
@@ -334,11 +348,12 @@ export type LaunchStage = 'deploy' | 'enable' | 'final-block' | 'done';
 
 /** One run: looks at the chain, deploys what is missing when asked to, and says what the owner does next. */
 export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<LaunchStage> {
-  const log = o.log ?? console.log, plan = launchPlan(s), { rpc } = o, read = pairReader(rpc, AGAIN);
-  if (o.send && o.send.code !== plan.code) {
+  const log = o.log ?? console.log, planned = launchPlan(s), { rpc } = o, read = pairReader(rpc, AGAIN);
+  if (o.send && o.send.code !== planned.code) {
     throw new UsageError(`Код ${o.send.code} не от этого файла настроек. Запусти без --send, прочитай числа и возьми код оттуда. Ничего не отправлено.`);
   }
   await checkChain(rpc, read, s);
+  const plan = await standingPlan(read, s, planned);
   const states = new Map<StepName, 'missing' | 'ready'>();
   for (const step of plan.steps) {
     const state = await stepState(read, s, plan, step);
@@ -405,7 +420,7 @@ export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
     `  Запасной ключ выводов: ${s.reserve ? label(s.reserve) : 'не указан'}`, `  Оплата сбора: ${label(s.gasPayer)}`,
     `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть', ...limitLines(s.limits, n),
     `  Новые лимиты и снятие паузы действуют через ${hours} ч после подписи с телефона`,
-    `  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(s.limits.casinoDay, n)}`, '', 'Касса, начальные числа',
+    `  Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше ${money(s.limits.casinoDay, n)}`, '', 'Касса, начальные числа',
     `  Один вывод: от ${money(payout.minUnits, n)} до ${money(payout.maxUnits, n)}, игроку за 24 часа до ${money(payout.playerDailyUnits, n)}, выводов: ${config.playerDailyWithdrawals}`,
     `  Все игроки за 24 часа: до ${money(payout.casinoDailyUnits, n)}`];
 }

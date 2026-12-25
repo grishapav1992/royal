@@ -107,12 +107,22 @@ export class ChainCasino {
   }
 
   /** What the Safe holds, what the payout module always leaves there, and what lies in all the casino wallets together. */
-  private async money(network: ChainNetwork): Promise<Money> {
+  private async money(network: ChainNetwork, all = this.wallet.casinoHeld()): Promise<Money> {
     const { treasury, safe } = network.payout!, rpc = this.payouts.rpc(network);
     const [units, held, limits] = await Promise.all([this.payouts.walletUnits(network, treasury),
-      this.wallet.casinoHeld().catch(() => { throw new Error('the wallets of the casino do not answer'); }),
+      all.catch(() => { throw new Error('the wallets of the casino do not answer'); }),
       Promise.all(ROLES.map(role => rpc[role].call(safe!.module, MODULE_SELECTORS.limits)))]);
     return { safe: units, held, reserve: limits.map(answer => readSafeLimits(answer, coin(network).decimals).reserve).reduce(max) };
+  }
+
+  /**
+   * Withdrawals accepted on the network and not yet final. Money of another network does not pay them: they are kept from what can be taken
+   * here. One already in a block counts too, like in casinoOwn(): what is free is smaller for the minutes until it is final.
+   */
+  private async promised(network: ChainNetwork) {
+    const row = (await this.db.prepare(`SELECT coalesce(sum(amount_units),0)::text AS units FROM chain_payouts
+      WHERE network=? AND state NOT IN ('paid','rejected','cancelled','failed')`).get(network.id))!;
+    return BigInt(String(row.units));
   }
 
   /** The fee of the network for the key that sends: its coin and what one sending may take at the highest price of the settings. */
@@ -154,22 +164,25 @@ export class ChainCasino {
   /** The tab «Деньги казино»: what can be taken in each network, the request that is open there and the latest ones. */
   async report(wonUnits: bigint | undefined): Promise<ChainCasinoView> {
     await this.chain.ready;
+    // The wallets of all the networks are asked once for the whole tab, and only when a network of it is read anew.
+    let held: Promise<bigint> | undefined;
+    const all = () => held ??= this.wallet.casinoHeld();
     const networks = await Promise.all(this.networks.map(async (network): Promise<ChainCasinoNetwork> => {
       const site = this.site(network), safe = checksumAddress(network.payout!.treasury);
       const open = await this.db.prepare(`SELECT * FROM chain_casino_withdrawals WHERE network=? AND state IN ${OPEN}`).get(network.id);
       return { id: network.id, name: network.name, ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), token: coin(network).symbol,
         tokenAddress: checksumAddress(coin(network).contract), native: NATIVE_SYMBOL[network.id], safe,
-        safeLink: site && `${site.prefix}:${safe}`, ...await this.reading(network, wonUnits), open: open ? this.view(open) : null };
+        safeLink: site && `${site.prefix}:${safe}`, ...await this.reading(network, wonUnits, all), open: open ? this.view(open) : null };
     }));
     const recent = await this.db.prepare('SELECT * FROM chain_casino_withdrawals ORDER BY created_at DESC,id DESC LIMIT ' + ROWS).all();
     const total = (await this.db.prepare('SELECT count(*) AS n FROM chain_casino_withdrawals').get())!;
     return { networks, recent: recent.map(row => ({ ...this.view(row), file: undefined })), total: Number(total.n), generatedAt: this.now() };
   }
-  private async reading(network: ChainNetwork, won: bigint | undefined) {
+  private async reading(network: ChainNetwork, won: bigint | undefined, all: () => Promise<bigint>) {
     // The winnings change with every round: they are counted in anew, while the networks are read once in SHOWN_MS whoever keeps the tab open.
     let last = this.shown.get(network.id);
     if (!last || this.now() - last.at >= SHOWN_MS) {
-      last = { at: this.now(), value: Promise.all([this.money(network).catch(error => {
+      last = { at: this.now(), value: Promise.all([this.money(network, all()).catch(error => {
         this.log(`Chain gateway: the casino's own money on ${network.id} is not known now: ${error instanceof Error ? error.message : 'unknown'}`);
         return null;
       }), this.sender(network)]).then(([money, sender]) => ({ money, sender })) };
@@ -177,8 +190,8 @@ export class ChainCasino {
     }
     const [block, { money, sender }] = await Promise.all([this.block(network), last.value]);
     if (!money) return { block: block ?? 'silent' as const, freeUnits: null, safeUnits: null, reserveUnits: null, sender };
-    const own = await this.wallet.casinoOwn(money.held, won, async units => units);
-    return { block: block ?? (own === null ? 'games' as const : null), freeUnits: own === null ? null : String(casinoFree(money.safe, own, money.reserve)),
+    const { own, promised } = await this.wallet.casinoOwn(money.held, won, async units => ({ own: units, promised: await this.promised(network) }));
+    return { block: block ?? (own === null ? 'games' as const : null), freeUnits: own === null ? null : String(casinoFree(money.safe - promised, own, money.reserve)),
       safeUnits: String(money.safe), reserveUnits: String(money.reserve), sender };
   }
 
@@ -196,10 +209,10 @@ export class ChainCasino {
     if (block === 'halted') fail(409, 'Сеть остановлена. Сначала разбери остановку: «Настройки», «Сети».');
     if (block) fail(409, 'Вывод денег казино в этой сети сейчас недоступен.');
   }
-  private refuseOver(network: ChainNetwork, units: bigint, own: bigint | null, money: Money, since: number) {
+  private async refuseOver(network: ChainNetwork, units: bigint, own: bigint | null, money: Money, since: number) {
     if (this.now() - since > WON_MS) return fail(409, 'Сеть отвечала слишком долго, за это время игроки могли выиграть. Ничего не отправлено, повтори.');
     if (own === null) return fail(409, 'Выигрыши игроков в играх сейчас не проверить. Ничего не отправлено, повтори через минуту.');
-    const free = casinoFree(money.safe, own, money.reserve);
+    const free = casinoFree(money.safe - await this.promised(network), own, money.reserve);
     if (units > free) fail(409, `Столько забрать нельзя: сейчас свободно ${written(free, coin(network).symbol)}. Остальное в Safe нужно игрокам или остаётся там по лимиту Safe.`);
   }
 
@@ -231,7 +244,7 @@ export class ChainCasino {
       const counted = await this.both(network, safe, transactionHashCall(token, call, nonce));
       if (counted !== hash) fail(409, 'Хеш операции не совпал с тем, что считает сам Safe. Ничего не создано, ничего не подписывай.');
       await this.wallet.casinoOwn(money.held, wonUnits, async own => {
-        this.refuseOver(network, units, own, money, since);
+        await this.refuseOver(network, units, own, money, since);
         const { changes } = await this.db.prepare(`INSERT INTO chain_casino_withdrawals(id,actor_id,network,chain_id,safe,token,address,units,reason,state,safe_nonce,safe_hash,created_at)
           VALUES (?,?,?,?,?,?,?,?,?,'signing',?,?,?) ON CONFLICT DO NOTHING`).run(id, actorId, network.id, network.chainId, safe, token, address, String(units), reason,
           String(nonce), hash, this.now());
@@ -301,7 +314,7 @@ export class ChainCasino {
       const fields = await this.price(network, call, signatures, data);
       const raw = signedRaw(fields, sender.sign(signingDigest(fields))), sent = transactionHash(raw), money = await this.money(network);
       const saved = await this.wallet.casinoOwn(money.held, wonUnits, async own => {
-        this.refuseOver(network, units, own, money, at);
+        await this.refuseOver(network, units, own, money, at);
         return (await this.db.prepare(`UPDATE chain_casino_withdrawals SET state='sending',tx_hash=?,tx_raw=?,tx_nonce=?,tx_from=?,note=NULL,sent_at=?,sent_by=? WHERE id=? AND state='signing'`)
           .run(sent, raw, String(fields.nonce), sender.address, this.now(), actorId, id)).changes > 0;
       });

@@ -3662,15 +3662,19 @@ test('the turnkey block is read from the gateway file and refused when malformed
 
 /** The fixture with a second network of its own chain beside Base Sepolia; silent: the networks whose providers do not answer. */
 async function twoNetworks() {
-  const f = await fixture(), silent = new Set<string>(), other = new FakeRpc(Object.assign(new FakeChain(), { chainId: 80002 }));
+  const f = await fixture(), silent = new Set<string>(), hanging = new Set<string>(), other = new FakeRpc(Object.assign(new FakeChain(), { chainId: 80002 }));
   const second: ChainNetwork = { ...f.network, id: 'polygon-amoy', name: 'Polygon Amoy', chainId: 80002 };
   f.config.networks.push(second);
   f.payouts = new ChainPayouts(f.store, f.wallet, f.config, network => network.id === second.id ? { primary: other, secondary: other } : { primary: f.primary, secondary: f.secondary }, SIGNER,
     { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
   // A Safe quote is the only thing the form asks the chain for: a direct network is made silent where that is read.
   const inner = f.payouts as unknown as { safeSnapshot(network: ChainNetwork): Promise<null> };
-  inner.safeSnapshot = async network => { if (silent.has(network.id)) throw new CryptoError(503, 'silent'); return null; };
-  return { ...f, second, silent,
+  inner.safeSnapshot = async network => {
+    if (hanging.has(network.id)) return new Promise(() => {});
+    if (silent.has(network.id)) throw new CryptoError(503, 'silent');
+    return null;
+  };
+  return { ...f, second, silent, hanging,
     offer: async (player: string) => (await f.payouts.player(player)).networks.map(n => n.offered === false ? '-' + n.id : n.id),
     ask: (player: string, network: string, units = 10_000_000n) => f.payouts.create(player, { id: randomUUID(), network, token: 'USDC', address: PLAYER_WALLET, amountUnits: String(units) }) };
 }
@@ -3699,6 +3703,15 @@ test('money goes out by the network it came in by while its casino wallet pays i
   // The network of the deposit cannot pay the largest withdrawal today: it stays the first choice, and the others open.
   f.second.payout = { ...f.second.payout!, casinoDailyUnits: 400_000_000n };
   assert.deepEqual(await f.offer(player), ['polygon-amoy', 'base-sepolia']);
+  f.second.payout = { ...f.second.payout!, casinoDailyUnits: PAYOUT.casinoDailyUnits };
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  // Without the coin for the fees nothing goes out there either.
+  const gas = (wei: bigint) => f.db.prepare(`INSERT INTO chain_payout_networks(network,treasury,gas_wei,updated_at) VALUES ('polygon-amoy',?,?,0)
+    ON CONFLICT(network) DO UPDATE SET gas_wei=excluded.gas_wei`).run(f.second.payout!.treasury, String(wei));
+  await gas(f.second.payout!.lowGasWei - 1n);
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', 'base-sepolia']);
+  await gas(f.second.payout!.lowGasWei);
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
   // With nothing left there the form opens on a network that pays.
   f.second.payout = { ...f.second.payout!, casinoDailyUnits: 10_000_000n };
   assert.deepEqual(await f.offer(player), ['base-sepolia', 'polygon-amoy']);
@@ -3708,15 +3721,23 @@ test('money goes out by the network it came in by while its casino wallet pays i
 test('a network whose providers are silent closes no other one, and is not replaced by another for the money that came by it', async () => {
   const f = await twoNetworks(), player = await f.player(), credited = await f.player();
   await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  const asked = await f.ask(player, 'polygon-amoy');
   f.silent.add('base-sepolia');
   assert.deepEqual([await f.offer(player), await f.offer(credited)], [['polygon-amoy'], ['polygon-amoy']]);
   f.silent.clear(); f.silent.add('polygon-amoy');
   assert.deepEqual(await f.offer(credited), ['base-sepolia']);
-  // It answers again in a minute, so the player is asked to wait, not sent elsewhere.
-  await rejects(f.payouts.player(player), 503);
+  // It answers again in a minute, so the player is asked to wait, not sent elsewhere, and still sees the withdrawals under way.
+  assert.deepEqual(await f.offer(player), ['-base-sepolia']);
+  const under = await f.payouts.player(player);
+  assert.deepEqual([under.enabled, under.payouts.map(p => p.id)], [true, [asked.id]]);
   await rejects(f.ask(player, 'base-sepolia'), 409, /Polygon Amoy/);
   f.silent.add('base-sepolia');
   await rejects(f.payouts.player(credited), 503);
+  // A provider that hangs is silent after a while and does not hold back the answer about the others.
+  f.silent.clear(); f.payouts.answerMs = 50; f.hanging.add('polygon-amoy');
+  assert.deepEqual([await f.offer(credited), await f.offer(player)], [['base-sepolia'], ['-base-sepolia']]);
+  f.hanging.clear();
+  await f.payouts.cancel(player, asked.id);
   // The owner closed the network: the money may go out by another one.
   f.silent.clear(); f.second.payout = { ...f.second.payout!, enabled: false };
   assert.deepEqual(await f.offer(player), ['base-sepolia']);

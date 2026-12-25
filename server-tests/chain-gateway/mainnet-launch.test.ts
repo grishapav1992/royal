@@ -101,7 +101,7 @@ test('from the look to the settings: nothing is sent without the code, three con
   const f = await fixture(t), { at } = f.plan;
   assert.equal(await f.run(), 'deploy');
   assert.deepEqual([f.node.sent.length, f.signers.loaded, f.files()], [0, 0, []], 'a look sends nothing, opens no key and writes nothing');
-  for (const line of ['Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe', 'Если ключ выводов украдут, за 24 часа уйдёт не больше 2 000 USDC',
+  for (const line of ['Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 2 000 USDC',
     `Модуль вывода: ${checksumAddress(at.module)}, ещё нет`, 'Код этого файла: ' + f.plan.code]) assert.ok(f.said().includes(line), line + '\n' + f.said());
 
   assert.equal(await f.run(f.plan.code), 'enable');
