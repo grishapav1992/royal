@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
 const option = name => { const i = args.indexOf(name), v = i < 0 ? undefined : args[i + 1]; if (i >= 0 && (!v || v.startsWith('--'))) { console.error(name + ' needs a folder'); process.exit(2); } return v; };
@@ -20,6 +21,9 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 const fileHash = file => sha(readFileSync(resolve(root, file)).toString('utf8').replace(/\r\n/g, '\n'));
 const readJson = file => JSON.parse(readFileSync(resolve(root, file), 'utf8'));
 const registry = readJson('scripts/game-math/rtp-policy.json');
+// Registrations of other games in shared files (npm run register:game) keep a proof valid, exactly as in the gate.
+const { verifiedRegistrations, registeredInputs } = await import(pathToFileURL(resolve(root, 'scripts/game-math/game-registrations.mjs')));
+const accepted = await verifiedRegistrations(root);
 
 // Reference proofs read by stake policies (rtp-stakes.mjs `refs`).
 const refsText = readFileSync(resolve(root, 'scripts/game-math/rtp-stakes.mjs'), 'utf8').match(/const refs=\{([\s\S]*?)\};/);
@@ -43,7 +47,7 @@ function inspect(item) {
   const proof = readJson(p.proof), recorded = proof.sourceHashes ?? {}, changed = [];
   for (const file of files) {
     let now; try { now = fileHash(file); } catch { reasons.push('нет исходника ' + file); continue; }
-    if (recorded[file] !== now) changed.push(file);
+    if (recorded[file] !== registeredInputs(item.id, { sourceHashes: { [file]: now } }, proof, accepted).sourceHashes[file]) changed.push(file);
   }
   for (const file of Object.keys(recorded)) if (!files.includes(file)) changed.push(file + ' (убран из sources)');
   if (changed.length) reasons.push('изменились исходники: ' + changed.length);

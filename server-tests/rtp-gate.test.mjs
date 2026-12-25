@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { resolve, join, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
-import { rtpInputs, validateRtpProof, checkGameRtp, sourceDigest, changedLegacyProfiles } from '../scripts/game-math/rtp-gate.mjs';
+import { provenInputs, rtpInputs, validateRtpProof, checkGameRtp, sourceDigest, changedLegacyProfiles } from '../scripts/game-math/rtp-gate.mjs';
 const root = process.cwd();
 test('virtual PvP qualification covers the complete stake range and rejects missing cases and altered returns',async()=>{
  for(const id of ['hockey','pool','chess','durak','transfer-durak','crazy-eights','tsu-e-fa']){
-  const inputs=await rtpInputs(root,id,id==='tsu-e-fa'?2:undefined),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));
+  const inputs=await rtpInputs(root,id,id==='tsu-e-fa'?2:undefined),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));Object.assign(inputs,await provenInputs(root,id,inputs,proof));
   assert(validateRtpProof(id,inputs,proof));assert.equal(proof.serverReplayChecks,(id==='tsu-e-fa'?4991:5000)*8*3);
   for(const mutate of [p=>p.results.pop(),p=>p.results[0].cases--,p=>p.results[0].feeUnits='0',p=>p.results[2].sha256=p.results[0].sha256,p=>p.serverReplayChecks--]){
    const changed=structuredClone(proof);mutate(changed);assert.throws(()=>validateRtpProof(id,inputs,changed));
@@ -26,7 +26,7 @@ test('source fingerprints survive Windows and Linux checkouts and detect mathema
 
 test('Tsu-e-fa qualifies the agreed 3/5/7 targets and retains accepted rules 1',async()=>{
   for(const rules of [1,2]){
-    const inputs=await rtpInputs(root,'tsu-e-fa',rules),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));
+    const inputs=await rtpInputs(root,'tsu-e-fa',rules),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));Object.assign(inputs,await provenInputs(root,'tsu-e-fa',inputs,proof));
     assert(validateRtpProof('tsu-e-fa',inputs,proof));
     assert.equal(proof.rulesCoverage.cases,rules===1?72:1494);
     if(rules===2){const altered=structuredClone(proof);altered.rulesCoverage.targets=[2,5,7];assert.throws(()=>validateRtpProof('tsu-e-fa',inputs,altered));}
@@ -34,7 +34,7 @@ test('Tsu-e-fa qualifies the agreed 3/5/7 targets and retains accepted rules 1',
 });
 test('Tsu-e-fa rules 3 and 4 qualify their pinned targets, common stakes and delayed private reveal',async()=>{
  for(const rules of [3,4]){const target=rules===3?3:2;
- const inputs=await rtpInputs(root,'tsu-e-fa',rules),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));
+ const inputs=await rtpInputs(root,'tsu-e-fa',rules),proof=JSON.parse(await readFile(resolve(root,inputs.policy.proof),'utf8'));Object.assign(inputs,await provenInputs(root,'tsu-e-fa',inputs,proof));
  assert(validateRtpProof('tsu-e-fa',inputs,proof));assert.equal(proof.serverReplayChecks,108);assert.deepEqual(proof.rulesCoverage,{targets:[target],scores:target*target,pairsPerScore:9,orders:2,cases:target*target*18,privacyChecks:target*target*36});
  for(const edit of [p=>p.results.pop(),p=>p.rulesCoverage.cases--,p=>p.walletEvidence.replayAndRestartCases--,p=>p.results[0].creditsCents=[20,0],p=>p.precisionLaw.stopping='']){const altered=structuredClone(proof);edit(altered);assert.throws(()=>validateRtpProof('tsu-e-fa',inputs,altered));}
  }

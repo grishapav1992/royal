@@ -11,7 +11,7 @@ import { cardEngine } from '../server/games/cardEngine';
 import { CRASH_RTP_PERCENT, CRASH_TICKETS, crashPointFromTicket, rollCrashPoint } from '../server/games/rush/crash';
 import { LastExitCashoutDelay } from '../server/lastExitCashoutDelay';
 import { crashModel, validateCrashProof } from '../scripts/game-math/rtp-crash.mjs';
-import { stakeInputs } from '../scripts/game-math/rtp-gate.mjs';
+import { provenInputs, stakeInputs } from '../scripts/game-math/rtp-gate.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -24,6 +24,7 @@ test('every accepted exit returns at most 96 percent and at least the one cent f
 
 test('the gate rejects a changed law, loosened bounds and foreign evidence', async () => {
   const inputs = await stakeInputs(root, 'github-crash'), proof = JSON.parse(await readFile(new URL('../' + inputs.policy.proof, import.meta.url), 'utf8'));
+  Object.assign(inputs, await provenInputs(root, 'github-crash', inputs, proof));
   assert(validateCrashProof('github-crash', inputs, proof));
   const bad = (edit: (value: any) => void) => { const copy = structuredClone(proof); edit(copy); assert.throws(() => validateCrashProof('github-crash', inputs, copy)); };
   bad(p => { p.evidence.model.maximum.rtp = .99; }); bad(p => { p.results[0].rtpBounds = [.98, .99]; }); bad(p => { p.walletEvidence.clientVerified = false; }); bad(p => { p.replay.coverage.pop(); });

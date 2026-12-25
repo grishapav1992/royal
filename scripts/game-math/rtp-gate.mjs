@@ -18,6 +18,7 @@ import { caribbeanQualificationEvidence, CARIBBEAN_QUALIFICATION_METHOD, CARIBBE
 import { JACKIE_METHOD, jackieEvidence } from './rtp-jackie.mjs';
 import {stakeAdmissionRuntime, validateStakeAdmission} from './game-stakes-admission.mjs';
 import {prepareManualStakeChecks} from './manual-stakes.mjs';
+import {registeredInputs, verifiedRegistrations} from './game-registrations.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 // Git checkouts use CRLF on Windows and LF in Linux CI. Hash canonical text.
@@ -45,6 +46,8 @@ export async function stakeInputs(root,gameId){
  const sourceHashes=Object.fromEntries(await Promise.all([...policy.sources,policy.qualificationSource].map(async file=>[file,sourceDigest(await readFile(resolve(root,file)))])));
  return {policy,sourceHashes,policySha256:digest(JSON.stringify(policy))};
 }
+/** The inputs a stored proof is compared with: registrations of other games in shared files do not make it stale. */
+export const provenInputs=async(root,gameId,inputs,proof)=>registeredInputs(gameId,inputs,proof,await verifiedRegistrations(root));
 /** The crash law has its own exact model; every other shared policy keeps the common one. */
 export const validateSharedStakeProof=(gameId,inputs,proof)=>inputs.policy.kind===CRASH_KIND?validateCrashProof(gameId,inputs,proof):validateStakeProof(gameId,inputs,proof);
 export function validateRtpProof(gameId, inputs, proof) {
@@ -307,6 +310,7 @@ async function checkGameRtpWith(root, catalog, selected, options, full) {
   const [registryBytes,baselineBytes]=await Promise.all([readFile(resolve(root,registryFile)),readFile(resolve(root,baselineFile))]);
   const registry=JSON.parse(registryBytes),baseline=JSON.parse(baselineBytes);
   const fixedFiles=new Map([[registryFile,digest(registryBytes)],[baselineFile,digest(baselineBytes)]]),sourceHashes=new Map(),jobs=[];
+  const accepted=await verifiedRegistrations(root);
   const enqueue=async(phase,gameId,inputs,missing)=>{
     const bytes=await readFile(resolve(root,inputs.policy.proof)).catch(()=>{throw Error(missing);}),proof=JSON.parse(bytes);
     const previous=fixedFiles.get(inputs.policy.proof),hash=digest(bytes);
@@ -316,6 +320,7 @@ async function checkGameRtpWith(root, catalog, selected, options, full) {
       if(sourceHashes.has(file))assert.equal(hash,sourceHashes.get(file),'RTP source changed during verification: '+file);
       sourceHashes.set(file,hash);
     }
+    inputs=registeredInputs(gameId,inputs,proof,accepted);
     // Fail stale manual-range proofs before scheduling their exhaustive replays.
     if(inputs.policy.manualStakeRange){
       assert.equal(proof.schemaVersion,1);assert.equal(proof.gameId,gameId);

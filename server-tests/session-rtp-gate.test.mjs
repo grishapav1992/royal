@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { rtpInputs,validateRtpProof } from '../scripts/game-math/rtp-gate.mjs';
+import { provenInputs,rtpInputs,validateRtpProof } from '../scripts/game-math/rtp-gate.mjs';
 import { hiloQualificationEvidence } from '../scripts/game-math/rtp-hilo.mjs';
 import { keysMetadataEvidence } from '../scripts/game-math/rtp-keys.mjs';
 
 for(const gameId of ['github-hilo','variant-keys'])test(gameId+' proof covers every wallet stake and stopping choice and rejects altered evidence',async()=>{
-  const inputs=await rtpInputs(process.cwd(),gameId),proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));
+  const inputs=await rtpInputs(process.cwd(),gameId),proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));Object.assign(inputs,await provenInputs(process.cwd(),gameId,inputs,proof));
   assert(validateRtpProof(gameId,inputs,proof));assert.equal(proof.results.length,gameId==='github-hilo'?192:288);
   for(const mutate of [
     p=>p.results.pop(),p=>p.results[0].rtp=1,p=>p.results[0].rtpBounds[1]=1,

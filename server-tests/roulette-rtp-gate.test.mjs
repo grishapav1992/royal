@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {rtpInputs,validateRtpProof} from '../scripts/game-math/rtp-gate.mjs';
+import {provenInputs,rtpInputs,validateRtpProof} from '../scripts/game-math/rtp-gate.mjs';
 
 test('roulette qualification binds every stake and number to exact server settlement',async()=>{
- const inputs=await rtpInputs(process.cwd(),'royal-roulette'),proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));
+ const inputs=await rtpInputs(process.cwd(),'royal-roulette'),proof=JSON.parse(await readFile(inputs.policy.proof,'utf8'));Object.assign(inputs,await provenInputs(process.cwd(),'royal-roulette',inputs,proof));
  assert(validateRtpProof('royal-roulette',inputs,proof));
  assert.equal(proof.results.length,41*4);
  assert.equal(proof.serverReplayChecks,41*4*(37+74+128));
