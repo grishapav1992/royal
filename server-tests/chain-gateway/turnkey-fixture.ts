@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { createPublicKey, generateKeyPairSync, verify, type KeyObject } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, verify, type KeyObject } from 'node:crypto';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { RLP } from '@ethereumjs/rlp';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak256 } from '../../server/chain-gateway/keccak';
+import { readTronAddress } from '../../server/chain-gateway/tron';
 
 // A local stand-in for the Turnkey API: checks the stamp of every request (P-256 over the exact body with the configured public key) and
 // the shape of every body, signs with a secp256k1 key of its own (an independent RLP library builds the signed transaction) and answers
@@ -88,6 +89,14 @@ export class FakeTurnkey {
     return '02' + Buffer.from(RLP.encode(all as never)).toString('hex');
   }
 
+  /** The same for the raw data of a TRON transaction: packed with its signature as a node takes it, or (`bare`) the 65 bytes of the signature alone. */
+  signTron(rawHex: string, bare = false, key = this.walletKey, v = 0) {
+    const raw = Buffer.from(rawHex, 'hex'), length = (n: number) => n < 128 ? Buffer.of(n) : Buffer.of(n & 127 | 128, n >> 7);
+    const [parity, ...rs] = secp256k1.sign(createHash('sha256').update(raw).digest(), key, { prehash: false, format: 'recovered' });
+    const signature = Buffer.from([...rs, parity + v]);
+    return (bare ? signature : Buffer.concat([Buffer.of(0x0a), length(raw.length), raw, Buffer.of(0x12), length(65), signature])).toString('hex');
+  }
+
   private async handle(request: IncomingMessage, response: ServerResponse) {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -127,11 +136,13 @@ export class FakeTurnkey {
       this.shape(path, body, ['organizationId', 'parameters', 'timestampMs', 'type']);
       const p = body.parameters as Record<string, unknown>;
       this.shape(path + ' parameters', p, ['signWith', 'type', 'unsignedTransaction']);
-      if (body.type !== SIGN_TYPE || p?.type !== 'TRANSACTION_TYPE_ETHEREUM' || typeof p?.unsignedTransaction !== 'string'
+      const tron = p?.type === 'TRANSACTION_TYPE_TRON', stale = typeof body.timestampMs !== 'string' || !/^[1-9][0-9]{12}$/.test(body.timestampMs) || Math.abs(Number(body.timestampMs) - Date.now()) > 60_000;
+      if (tron) {
+        if (body.type !== SIGN_TYPE || stale || !/^0a([0-9a-f]{2})+$/.test(String(p.unsignedTransaction)) || readTronAddress(String(p.signWith)) === null) this.faults.push(path + ': parameters');
+      } else if (body.type !== SIGN_TYPE || p?.type !== 'TRANSACTION_TYPE_ETHEREUM' || typeof p?.unsignedTransaction !== 'string'
         || !/^02([0-9a-f]{2})+$/.test(p.unsignedTransaction) || typeof p.signWith !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(p.signWith)
-        || p.signWith === p.signWith.toLowerCase() || typeof body.timestampMs !== 'string' || !/^[1-9][0-9]{12}$/.test(body.timestampMs)
-        || Math.abs(Number(body.timestampMs) - Date.now()) > 60_000) this.faults.push(path + ': parameters');
-      answer = this.answers.sign?.(call) ?? { status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', this.sign(String(p?.unsignedTransaction))) };
+        || p.signWith === p.signWith.toLowerCase() || stale) this.faults.push(path + ': parameters');
+      answer = this.answers.sign?.(call) ?? { status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', tron ? this.signTron(String(p.unsignedTransaction)) : this.sign(String(p?.unsignedTransaction))) };
     } else if (path === '/public/v1/query/get_activity') {
       this.shape(path, body, ['activityId', 'organizationId']);
       answer = this.answers.poll?.(call) ?? { status: 404, body: { message: 'no such activity' } };

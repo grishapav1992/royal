@@ -3,12 +3,13 @@
 //   CHAIN_GATEWAY_CONFIG_FILE=<network settings> PAYOUT_SIGNER_SECRET_FILE=<shared secret file> node --import tsx scripts/crypto-gateway/payout-signer-check.ts
 // Reads the settings and the secret with the same code as the payment service and makes its daily check on every chain id with a payout
 // network in Safe mode: the address of the key on the server, its price ceiling, and probe signatures of pay, pause and a transfer to itself
-// that can never be mined (nonce 2^63-1, zero fees), which its allowance of 24 hours does not count. Nothing is sent to any chain, and the
+// that can never be mined (nonce 2^63-1, zero fees; on TRON calls of the vault that ended long ago), which its allowance of 24 hours does not count. Nothing is sent to any chain, and the
 // payer of the module is not read: only the payment service's card shows it. Prints facts that are not secret: the signing address, chain
 // ids, modules, what is used of the allowance, ok or a fixed code.
 import { readFileSync } from 'node:fs';
 import { checksumAddress } from '../../server/chain-gateway/address';
-import { chainGatewayConfig, type ChainGatewayConfig } from '../../server/chain-gateway/config';
+import { showAddress } from '../../server/chain-gateway/family';
+import { chainGatewayConfig, networkOfChain, type ChainGatewayConfig } from '../../server/chain-gateway/config';
 import { SignerFault, SignerUnavailable } from '../../server/chain-gateway/signer';
 import { loadSigningServerSigner } from '../../server/chain-gateway/signing-server';
 
@@ -46,7 +47,7 @@ try {
   const signer = loadSigningServerSigner(secretPath!, settings!, { ceilings: new Map(networks.map(n => [n.chainId, n.payout!.maxFeeWei])) });
   for (const chainId of new Set(networks.map(n => n.chainId))) {
     const modules = [...new Set(networks.filter(n => n.chainId === chainId).map(n => n.payout!.safe!.module))];
-    console.log(`Chain id ${chainId}, modules ${modules.map(checksumAddress).join(', ')}`);
+    console.log(`Chain id ${chainId}, modules ${modules.map(module => showAddress(networkOfChain(chainId) ?? '', module)).join(', ')}`);
     await signer.probe(chainId, modules);
     const use = signer.dailyUse!(chainId)!;
     console.log(`Signed in 24 hours: ${use.transactions} of ${use.maxTransactions} transactions, at most ${use.feeWei} of ${use.maxFeeWei} wei of fees`);

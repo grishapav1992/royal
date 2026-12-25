@@ -21,6 +21,8 @@ export const TRON_NILE_CHAIN_ID = 3448148188;
  * tron-rpc.ts turns what a node says into them, transaction.ts turns them back into sun.
  */
 export const SUN = 10n ** 12n;
+/** How long a transaction may wait for a block: what is signed is replaced or given back only after its end. */
+export const TRON_TX_MS = 10n * 60_000n;
 export const isTronChain = (chainId: number | bigint) => Number(chainId) === TRON_CHAIN_ID || Number(chainId) === TRON_NILE_CHAIN_ID;
 
 // ---------------------------------------------------------------- addresses
@@ -143,13 +145,13 @@ export function readTronRaw(raw: Uint8Array): TronCall | null {
   try { return hex(tronRawData(call)) === hex(raw) ? call : null; } catch { return null; }
 }
 
-/** The call and the raw data of a signed transaction written by tronSigned, or null. */
-export function readTronSigned(signed: string): { call: TronCall; raw: Uint8Array } | null {
+/** The call, the raw data and the 65 bytes of the signature of a signed transaction written by tronSigned, or null. */
+export function readTronSigned(signed: string): { call: TronCall; raw: Uint8Array; signature: Uint8Array } | null {
   let parts: (bigint | Uint8Array)[] | null;
   try { parts = shaped(fieldsOf(fromHex(signed)), [1, 2]); } catch { return null; }
   if (!parts || !(parts[0] instanceof Uint8Array) || !(parts[1] instanceof Uint8Array) || parts[1].length !== 65) return null;
   const call = readTronRaw(parts[0]);
-  return call && { call, raw: parts[0] };
+  return call && { call, raw: parts[0], signature: parts[1] };
 }
 /** Whether signed bytes are a TRON transaction: they begin with a protobuf field, an EVM transaction with 0x02 or an RLP list. */
 export const isTronSigned = (signed: string) => signed.startsWith('0x0a');

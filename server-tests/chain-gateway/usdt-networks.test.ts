@@ -94,7 +94,7 @@ test('the limits of a coin of 18 decimals are read in dollars: what may leave is
 
 test('the reserve signing server serves the same networks and no others', () => {
   const entry = { modules: [A.module], maxFeeGwei: '1', dailyFees: '1', dailyTransactions: 10 };
-  const ids = Object.values(MAINNET_TOKENS).map(coin => coin.chainId);
+  const ids = SAFE_NETWORKS.map(id => MAINNET_TOKENS[id].chainId);
   assert.deepEqual([...signingNetworks({ networks: ids.map(chainId => ({ chainId, ...entry })) }).keys()], ids);
   for (const chainId of [5, 100, 42220]) assert.throws(() => signingNetworks({ networks: [{ chainId, ...entry }] }), /Invalid signing network chainId/);
   // A payout of Arbitrum may use its higher ceiling of gas, so its allowance of a day must cover it: 5 000 000 gas at 1 gwei.

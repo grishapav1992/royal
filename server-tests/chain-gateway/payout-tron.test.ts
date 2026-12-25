@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import { pad, selector } from './evm-node';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
@@ -12,10 +13,14 @@ import { SanctionsList } from '../../server/chain-gateway/payout-checks';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import type { ChainReader } from '../../server/chain-gateway/rpc';
 import type { PayoutSigner } from '../../server/chain-gateway/signer';
+import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
+import { createSigningApp } from '../../server/payout-signer/app';
+import { SigningLedger } from '../../server/payout-signer/ledger';
+import { signingNetworks } from '../../server/payout-signer/policy';
 import { ONLY_SENDER_SQL } from '../../server/chain-gateway/sender-schema';
 import { tronSkipCall } from '../../server/chain-gateway/transaction';
-import { SUN, readTronSigned, tronAddress, tronDigest, tronSigned } from '../../server/chain-gateway/tron';
-import { TRON_TX_MS, TronClient } from '../../server/chain-gateway/tron-rpc';
+import { SUN, TRON_TX_MS, readTronSigned, tronAddress, tronDigest, tronSigned } from '../../server/chain-gateway/tron';
+import { TronClient } from '../../server/chain-gateway/tron-rpc';
 import { GAS, PAYER, SENDER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, tronChain, wallet as walletOf, type VaultLimits } from './tron-fixture';
 
 // Payouts end to end on the local node of TRON: the vault as compiled, real signatures, the real client. The ledger and the rows are real.
@@ -370,4 +375,24 @@ test('the wallet offered for a withdrawal is one of the same kind of network', a
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia'), await only('tron')], [DESTINATION, OTHER, undefined]);
   await deposit('tron-nile', OTHER);
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia')], [undefined, OTHER]);
+});
+
+test('the own signing server signs the payouts of TRON end to end: the check, a payment, and the pause when the key is used elsewhere', async t => {
+  const f = await setup(), player = await f.player(), secret = randomBytes(32).toString('hex'), lines: string[] = [];
+  const networks = signingNetworks({ networks: [{ chainId: f.node.chainId, modules: [tronAddress(f.vault)], maxEnergySun: '210', dailyFees: '500', dailyTransactions: 20 }] });
+  const app = createSigningApp({ networks, signer: PAYER.signer, secret, ledger: new SigningLedger(PAYER.address, { read: () => null, write: () => {} }), now: () => f.now, log: line => lines.push(line) });
+  await new Promise<void>(done => app.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise<void>(done => { app.close(() => done()); app.closeAllConnections(); }));
+  f.payouts = f.make(createSigningServerSigner(secret, { url: 'http://127.0.0.1:' + (app.address() as AddressInfo).port, address: PAYER.address },
+    { now: () => f.now, ceilings: new Map([[f.node.chainId, f.network.payout!.maxFeeWei]]) }));
+  await f.tick();
+  assert.deepEqual(lines.map(line => line.split(' ')[3].replace(',', '')), ['probe', 'pause', 'cancel'], f.lines.join('\n'));
+  const { id } = await f.approved(player, 100n * USD);
+  await f.drive(4);
+  assert.deepEqual([(await f.row(id)).state, await f.paid(), await f.sequence()], ['paid', 100n, 1n], f.lines.join('\n'));
+  await f.outside(tronSkipCall(1n));
+  await f.block(); f.node.finalize();
+  await f.approved(player, 50n * USD);
+  await f.drive(4);
+  assert.deepEqual([await f.paused(), (await f.stop())?.pause_state], [true, 'paused'], f.lines.join('\n'));
 });

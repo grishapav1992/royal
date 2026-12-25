@@ -1,7 +1,7 @@
 import { ChainRpcError, postJson, rpcRequest, type RpcOptions, type RpcSource } from './rpc';
 import { JsonRpcSweepClient, PROBE_FROM, quantity256, type SweepFees, type SweepReceipt } from './sweep-rpc';
 import { TRON_PAY_REFUSED_TOPIC, TRON_SEQUENCE_SELECTOR, TRON_SWEEP_REFUSED_TOPIC } from './transaction';
-import { SUN, readTronSigned, type TronReference } from './tron';
+import { SUN, readTronSigned, TRON_TX_MS, type TronReference } from './tron';
 
 // A node of TRON answers most reads the way an EVM node does (its /jsonrpc), so the scanner works with it unchanged. What differs is here:
 // - a transaction is sent, and its fee and its account's energy are read, over the node's own HTTP interface (/wallet, /walletsolidity);
@@ -12,8 +12,6 @@ import { SUN, readTronSigned, type TronReference } from './tron';
 //   and the payouts it is what a reverted transaction is elsewhere: a used number and nothing done.
 // Read on 25.12.2026 from the network itself: shapes of the answers, error texts and limits.
 
-/** How long a signed transaction may wait for a block. Until its end nothing else is signed for the same number. */
-export const TRON_TX_MS = 10n * 60_000n;
 const HTTP = /^wallet(solidity)?\/[a-z]+$/;
 export const TRON_SEND = 'wallet/broadcasthex';
 

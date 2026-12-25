@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { ChainNetwork } from '../../server/chain-gateway/config';
 import { ProviderPlace, SPARE_HOLD_MS } from '../../server/chain-gateway/providers';
 import { ChainRpcError, TRANSFER_TOPIC, addressTopic } from '../../server/chain-gateway/rpc';
-import { SUN, TRON_NILE_CHAIN_ID, tronSigned, tronTransactionId, tronDigest, type TronCall } from '../../server/chain-gateway/tron';
-import { TRON_TX_MS, TronClient, tronRequest } from '../../server/chain-gateway/tron-rpc';
+import { SUN, TRON_NILE_CHAIN_ID, tronSigned, tronTransactionId, tronDigest, type TronCall, TRON_TX_MS } from '../../server/chain-gateway/tron';
+import { TronClient, tronRequest } from '../../server/chain-gateway/tron-rpc';
 import { TRON_SEQUENCE_SELECTOR, tronSkipCall } from '../../server/chain-gateway/transaction';
 import { GAS, PAYER, TRX, USD, mintCall, payCall, tronChain } from './tron-fixture';
 
