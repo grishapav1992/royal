@@ -6,13 +6,14 @@ import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
 import type { FinanceAdjustment,FinanceFilters,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
-import { onlyPlayed,withCashPlay } from '../cash/play';
+import { onlyPlayed,paidPlayers,withCashPlay } from '../cash/play';
 import { depositWriteOff,depositWriteOffPlan } from '../cash/writeoff';
 import { WRITE_OFF_MODES } from '../../src/shared/chainWriteOff';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
 import { FinanceCommandRejected } from './store';
+import { logFailure } from './failure';
 import { AdminConfirmation } from './confirmation';
 import { installAdminAccess } from './accessRoutes';
 
@@ -21,10 +22,13 @@ const source=(value:unknown):FinanceSource=>{
 };
 export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){
   const ids=adminIds(env);
-  const error=(err:unknown,res:express.Response)=>res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
+  const error=(err:unknown,res:express.Response)=>{
+    if(!(err instanceof CryptoError||err instanceof AuthError))logFailure('admin-request',err,String(res.req.route?.path??'admin'));
+    return res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
     .json({error:err instanceof CryptoError||err instanceof AuthError?err.message:'Финансовый сервис временно недоступен. Повтори то же действие позже.',
       ...(err instanceof AuthError&&err.code?{code:err.code}:{}),
       ...(err instanceof FinanceCommandRejected?{rejectedCommandId:err.commandId}:{})});
+  };
   const handle=(fn:(req:express.Request,res:express.Response)=>Promise<unknown>):RequestHandler=>async(req,res)=>{
     try{res.json(await fn(req,res));}catch(err){error(err,res);}
   };
@@ -67,7 +71,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
-    if(!req.body||Object.keys(req.body).some(k=>!['source','filters','playerQuery'].includes(k)))throw new CryptoError(400,'Некорректный отчёт.');
+    if(!req.body||Object.keys(req.body).some(k=>!['source','filters','playerQuery','everyone'].includes(k))||![undefined,true].includes(req.body.everyone))throw new CryptoError(400,'Некорректный отчёт.');
     const filters=financeFilters(req.body.filters??{});
     if(req.body.playerQuery){
       if(typeof req.body.playerQuery!=='string')throw new CryptoError(400,'Некорректный поиск.');
@@ -80,7 +84,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     if(cash&&which==='payments'){
       const play=await cash.play(filters);
       if(play){
-        const added=onlyPlayed(report,play).map(p=>p.id);report=withCashPlay(report,play);
+        const seen=await paidPlayers(report,req.body.everyone===true,page=>ask({...filters,page,size:100}));
+        const added=onlyPlayed(report,play,seen).rows.map(p=>p.id);report=withCashPlay(report,play,seen);
         if(added.length)report.wallets={...report.wallets,...(await ask({playerIds:added,page:1,size:25})).wallets};
       }
       report=await cash.report(report);
@@ -303,7 +308,12 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   }));
   for(const action of ['send','cancel'] as const)app.post('/api/admin/chain/casino/'+action,handle(async(req,res)=>{
     if(!req.body||typeof req.body!=='object'||Object.keys(req.body).join(',')!=='id'||!gameAccountId(req.body.id))throw new CryptoError(400,'Выбери вывод.');
-    return casinoMoney(action==='send'?'chain-casino-send':'chain-casino-cancel',res.locals.account.id,{id:req.body.id});
+    const actorId=res.locals.account.id,name=`chain-casino-${action}` as const,done=await casinoMoney(name,actorId,{id:req.body.id});
+    // «Проверить подпись» is pressed again and again, so the journal keeps what came of it, once: the money left or the request was cancelled.
+    const command=`${name}:${req.body.id}`;
+    if(done?.state===(action==='send'?'sending':'cancelled')&&!await store.financeAdmin.hasAcceptedCommand(command).catch(()=>false))
+      await store.financeAdmin.note(actorId,'chain',name,`${chainUsd(String(done.units))} USDC на ${done.address}`,command);
+    return done;
   }));
   app.use('/api/admin',(_req,res)=>res.status(404).json({error:'Метод кабинета не найден.'}));
   app.use('/api/admin',((err,_req,res,_next)=>{

@@ -175,8 +175,13 @@ test('a recovery code works once, lets a new key in, and removing a key closes t
   assert.equal((await own('access/enter', { key: mac.get(await question(own, 'enter')) })).status, 400);
   const fresh = (await own('access/codes', { grant: await manage(own, phone, 70) })).body.codes as string[];
   assert.equal(fresh.length, 10); assert.equal((await own('access/confirm', { code: recovery[1] })).status, 400); assert.equal((await own('access/confirm', { code: fresh[0] })).status, 200);
-  const journal = (await own('audit', { playerId: owner.account.id })).body.rows.filter((row: any) => row.state === 'completed').map((row: any) => row.action);
-  assert.deepEqual(new Set(journal), new Set(['access-key-add', 'access-key-remove', 'access-code', 'access-codes']));
+  const journal: any[] = [];
+  for (let page = 1; ; page++) { const { rows } = (await own('audit', { playerId: owner.account.id, page })).body; if (!rows.length) break; journal.push(...rows); }
+  const lines = journal.filter(row => row.source === 'access');
+  assert.deepEqual(new Set(lines.map(row => row.action)), new Set(['access-key-add', 'access-key-remove', 'access-code', 'access-codes', 'access-enter', 'access-confirm']));
+  assert.deepEqual(new Set(lines.map(row => row.state)), new Set(['completed']), 'one line for each step');
+  assert(lines.some(row => row.action === 'access-enter' && row.reason === 'Вход по ключу: Телефон'));
+  assert(journal.every(row => row.actor_name === owner.account.name), 'the journal names its author');
 });
 
 test('two pages that add the first key at once leave one key', async () => {
@@ -187,6 +192,17 @@ test('two pages that add the first key at once leave one key', async () => {
   assert.deepEqual(answers.map(answer => answer.status).sort(), [200, 403]);
   assert.equal(Number((await db.prepare('SELECT count(*)::int AS n FROM admin_access_keys WHERE account_id=?').get(second.account.id))!.n), 1);
   assert.equal((await accounts.financeAdmin.db.prepare('SELECT count(*)::int AS n FROM admin_access_keys WHERE account_id=?').get(player.account.id))!.n, 0);
+});
+
+test('the last key stays, also when it works on another site, and a refused key leaves a line in the log', async () => {
+  // «second» has one key only, and it belongs to another site: without it a letter would open the cabinet again.
+  const call = caller(second), [only] = await db.prepare("UPDATE admin_access_keys SET host='old.example' WHERE account_id=? RETURNING id").all(second.account.id);
+  await db.prepare('INSERT INTO admin_access_entries(session_id,entered_at,seen_at) VALUES(?,?,?) ON CONFLICT(session_id) DO UPDATE SET entered_at=excluded.entered_at,seen_at=excluded.seen_at').run(await session(second), now, now);
+  const grant = await access.grant(await session(second)), refused = await call('access/keys/remove', { id: only.id, grant });
+  assert.deepEqual([refused.status, refused.body.error], [409, 'Это последний ключ. Сначала добавь другой.']);
+  const lines: string[] = [], warn = console.warn; console.warn = (line: string) => { lines.push(line); };
+  try { assert.equal((await call('access/confirm', { code: 'AAAA' })).status, 400); } finally { console.warn = warn; }
+  assert.deepEqual(lines.map(line => JSON.parse(line)), [{ event: 'admin-access-refused', purpose: 'confirm', by: 'code' }]);
 });
 
 test('signing out of the club closes the cabinet, and a production server without the keys refuses it', async () => {

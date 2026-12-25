@@ -156,7 +156,14 @@ test('scheduled mailing: daily limit, time of letters, opt-out, pause and the ca
     assert.equal((await post('start', start)).status, 200);
     const { mailings } = await (await fetch(base + '/api/admin/promo/campaigns', { headers: admin })).json();
     assert.deepEqual(mailings[campaign.id], { state: 'active', dailyLimit: 5, waiting: 1, today: 0 });
+    // Whoever is added to a mailing that is going gets a letter without another step, so the upload asks for the confirmation too.
+    await db.prepare('UPDATE session_families SET admin_until=0').run();
+    const more = { campaignId: campaign.id, rows: [[email('later'), day0]] };
+    assert.equal((await post('recipients', more)).status, 403);
+    await accounts.confirmAdmin((await accounts.session(owner.token))!.hash);
+    assert.deepEqual(await (await post('recipients', more)).json(), { saved: 1, already: 0, late: 0 });
     assert.equal((await post('pause', { campaignId: campaign.id })).status, 200);
+    assert.deepEqual((await accounts.financeAdmin.history({ page: 1 })).rows.map(row => row.action), ['promo-mailing-pause', 'promo-recipients', 'promo-mailing-start', 'promo-recipients']);
   });
 });
 

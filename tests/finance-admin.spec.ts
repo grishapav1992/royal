@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test,expect,type Page } from '@playwright/test';
 const apiUrl='http://127.0.0.1:2594';
 test.beforeEach(async({page})=>{
@@ -52,7 +53,10 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Фильтры',exact:true}).click();
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');
   await expect(page.locator('tbody tr')).toHaveCount(12);
-  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Скачать',exact:true}).click();expect((await download).suggestedFilename()).toBe('royal-payments-operations.csv');
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Скачать',exact:true}).click();const file=await download;expect(file.suggestedFilename()).toBe('royal-payments-operations.csv');
+  // Amounts are numbers of a spreadsheet: an ordinary minus, no spaces, no apostrophe before them.
+  const cells=(await readFile((await file.path())!,'utf8')).split('\r\n').slice(1).flatMap(line=>line.split(';').slice(10,14));
+  expect(cells).toHaveLength(48);for(const cell of cells)expect(cell).toMatch(/^"-?\d+,\d{2,6}"$/);expect(cells.some(cell=>cell.startsWith('"-'))).toBe(true);
   await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
   await expect(page.getByRole('heading',{name:'Maria_Volkova'})).toBeVisible();
   const beforeText=await page.locator('.profile-balance strong').innerText();
@@ -64,12 +68,17 @@ test('owner follows money from summary to a player, adjusts once after a lost re
     const response=await route.fetch({url:apiUrl+'/api/admin/actions'});
     if(once){once=false;await route.abort('failed');}else await route.fulfill({response});
   });
+  const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')));
+  // The owner closes the question about the code before anything was sent: nothing is saved, and the amount may be corrected.
+  await unconfirmed(page,'actions');
+  await page.getByRole('button',{name:'Подтвердить действие',exact:true}).click();await dismiss(page);
+  await expect(page.locator('.form-error')).toHaveText('Действие не подтверждено. Подтверди его, чтобы выполнить.');
+  expect(await saved()).toEqual([]);expect(sent).toEqual([]);await expect(page.getByLabel('Направление')).toBeEnabled();
   await page.getByRole('button',{name:'Подтвердить действие',exact:true}).click();
   await expect(page.locator('.form-error')).toContainText('же номером');
   await expect(page.getByLabel('Сумма, USDT',{exact:true})).toHaveAttribute('readonly','');
   await expect(page.getByLabel('Причина',{exact:true})).toHaveAttribute('readonly','');
   await expect(page.getByLabel('Направление')).toBeDisabled();
-  const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')));
   const original=await saved();expect(original).toHaveLength(1);
   // Even a stale editable DOM must not replace the payload of a sent command.
   await page.getByLabel('Сумма, USDT',{exact:true}).evaluate((input:HTMLInputElement)=>input.value='999');
@@ -91,7 +100,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'payments',filters:{kind:'adjustment'}}});
   const report=await response.json();expect(report.totals.count).toBe(1);expect(report.totals.adjustments).toBe('2125000');
   await page.getByRole('button',{name:'Изменить баланс',exact:true}).click();
-  await page.getByLabel('Сумма, USDT',{exact:true}).fill('1000000');
+  await page.getByLabel('Сумма, USDT',{exact:true}).fill('1 000 000');
   await page.getByLabel('Причина',{exact:true}).fill('Проверка подтверждённого отказа резерва');
   await page.getByRole('button',{name:'Подтвердить действие',exact:true}).click();
   await expect(page.locator('#modal')).not.toBeVisible();expect(await saved()).toHaveLength(0);
@@ -114,6 +123,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('combobox',{name:'Соперник',exact:true}).selectOption('pvp');
   await expect(page.locator('.table-empty')).toContainText('Операций не найдено');
   await page.getByRole('button',{name:'Сбросить',exact:true}).click();await expect(page.locator('tbody tr').first()).toBeVisible();
+  await openHome(page);
   // An unanswered action of a removed payment method is dropped: nothing could ever finish it, and it would hold back every new one.
   for(const old of [{source:'payments',action:'refresh'},{source:'nile',action:'adjust'}]){
     await page.evaluate(([key,op])=>localStorage.setItem(key,op),['royal-finance-action:'+owner.id,JSON.stringify({id:crypto.randomUUID(),playerId:owner.id,...old})]);
@@ -189,11 +199,17 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await page.getByLabel('Что проверено').fill(reason);
   await unconfirmed(page,'chain/resume');
   await modal.getByRole('button',{name:'Возобновить сеть',exact:true}).click();await dismiss(page);
-  await expect(modal.locator('.form-error')).toContainText('Действие не подтверждено');
+  await expect(modal.locator('.form-error')).toHaveText('Действие не подтверждено. Подтверди его, чтобы выполнить.');
+  // Nothing was sent, so nothing is kept and the text may be corrected.
+  await expect(page.getByLabel('Что проверено')).not.toHaveAttribute('readonly','');expect(await saved()).toHaveLength(0);expect(sent).toHaveLength(0);
+  await modal.getByRole('button',{name:'Возобновить сеть',exact:true}).click();
+  await expect(modal.locator('.form-error')).toContainText('же номером');
   await expect(page.getByLabel('Что проверено')).toHaveAttribute('readonly','');
   const original=await saved();expect(original).toHaveLength(1);expect(original[0]).toMatchObject({action:'chain-resume',network:'base-sepolia',haltSeq:1,reason});
   await noEmDash();
-  await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
+  // Now an answer was lost: closing the question about the code keeps the command and its number.
+  await unconfirmed(page,'chain/resume');
+  await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();await dismiss(page);
   await expect(modal.locator('.form-error')).toContainText('же номером');
   expect(await saved()).toEqual(original);
   await page.locator('#modal > .close').click();
@@ -479,6 +495,10 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await page.screenshot({path:testInfo.outputPath('decisions-mobile.png'),fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
 
+  // What the row warns about is said again where the payout is approved; a payout that passed the checks says so.
+  await decision(2).getByRole('button',{name:'Одобрить',exact:true}).click();
+  await expect(modal.locator('.payout-checked')).toContainText('Высокий риск адреса: 82 из 100');await expect(modal.locator('.payout-checked .warning')).toContainText('С этого адреса пришло 11,00 из 311,00 USD');
+  await modal.locator('.close').click();
   // Approve: the payout joins the queue of its network.
   await decision(1).getByRole('button',{name:'Одобрить',exact:true}).click();
   await expect(modal.getByRole('heading',{name:'Одобрить вывод'})).toBeVisible();
@@ -905,7 +925,7 @@ test('owner sees the money players hold in the games: the figures of the first p
   await expect(figure('Из них у игроков')).toBeVisible();await expect(figure('Все деньги казино')).not.toContainText('подтверждает сеть');await expect(figure('Казино заработало')).toContainText('за сегодня');
   await openTab(page,'games');await expect(page.locator('.bank')).toBeVisible();await page.locator('.bank-more summary').click();
   await expect(content).toContainText('Казино сегодня, с 00:00 по Москве');await expect(content).not.toContainText('деньги кассы');await expect(page.locator('.bank-now')).toContainText('Не сработала');
-  on=true;await page.reload({waitUntil:'domcontentloaded'});
+  await openHome(page);on=true;await page.reload({waitUntil:'domcontentloaded'});
   // What the players hold is their balances with the games in them, and their withdrawals on the way.
   await expect(figure('Из них у игроков').locator('strong')).toHaveText('30,62');await expect(figure('Все деньги казино')).toContainText('ещё 9,00 подтверждает сеть');
   // A game server that cannot count these games by period gives an honest figure for all time only.
@@ -1229,6 +1249,25 @@ test('owner finds every part of the cabinet in six sections, at the widths of a 
   await page.locator('[data-more-menu]').click();await expect(page.locator('#more button')).toHaveText(['Игры','Промокоды','Настройки','Выйти']);
   await page.screenshot({path:testInfo.outputPath('more-390.png')});
   await expect(page.locator('body')).not.toContainText('\u2014');
+  expect(errors).toEqual([]);
+});
+test('a reload and the Back button keep the open part, and an account without access sees whose it is and how to change it',async({page},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const signIn=async(email:string)=>{await page.getByLabel('Почта',{exact:true}).fill(email);await page.getByRole('button',{name:'Получить код'}).click();};
+  const settled=async()=>{await expect(page.locator('#content .loading')).toHaveCount(0);await expect(page.locator('#content')).not.toHaveClass(/updating/);await page.waitForLoadState('networkidle');};
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});await signIn('owner@admin-fixture.test');await openHome(page);
+  await openTab(page,'deposits');expect(new URL(page.url()).hash).toBe('#deposits');await openTab(page,'audit');await settled();
+  await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#tabs [data-tab="audit"]')).toHaveAttribute('aria-current','true');await settled();
+  await page.goBack();await page.goBack();await expect(page.locator('#tabs [data-tab="deposits"]')).toHaveAttribute('aria-current','true');
+  await page.goForward();await expect(page.locator('.topbar h1')).toHaveText('Настройки');
+  // The stand has no stake limits: the results of the games stay, without a column of «нет» and without an error.
+  await openTab(page,'games');await expect(page.locator('.games-list tbody tr').first()).toBeVisible();
+  await expect(page.locator('.games-list thead')).not.toContainText('Предел');await expect(page.locator('#content')).not.toContainText('не загрузились');await settled();
+  await page.locator('.sidebar [data-logout]').click();await expect(page.getByLabel('Почта',{exact:true})).toBeVisible();expect(new URL(page.url()).hash).toBe('');
+  await signIn('player@admin-fixture.test');
+  await expect(page.getByRole('heading',{name:'Нет доступа'})).toBeVisible();await expect(page.locator('.login-card')).toContainText('player@admin-fixture.test');
+  await page.screenshot({path:testInfo.outputPath('refused.png')});
+  await page.getByRole('button',{name:'Войти с другой почтой'}).click();await signIn('owner@admin-fixture.test');await openHome(page);await settled();
   expect(errors).toEqual([]);
 });
 test('ordinary player cannot access financial APIs',async({request})=>{

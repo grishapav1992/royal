@@ -256,6 +256,41 @@ test('all native paid games and atelier purchases are read only from their Nile 
   }finally{await c.close();}
 });
 
+test('players who only played follow the players of the payment service page after page, each once',async()=>{
+  const {onlyPlayed,paidPlayers,withCashPlay}=await import('../server/cash/play');
+  const row=(id:string,rounds=0)=>({id,count:rounds,rounds,deposits:'0',withdrawals:'0',stakes:String(rounds),payouts:'0',ggr:String(rounds),adjustments:'0',fees:'0',purchases:'0'});
+  const paid=Array.from({length:30},(_,i)=>row('paid-'+i)),played=[row('paid-3',5),...Array.from({length:30},(_,i)=>row('played-'+String(i).padStart(2,'0'),2))];
+  const play={totals:row('',65),games:[],players:played};let asked=0;
+  const report=(page:number,size:number)=>({page,size,players:paid.slice((page-1)*size,page*size),playerCount:paid.length,games:[],gameCount:0,totals:row('')}) as any;
+  const read=async(page:number)=>{asked++;return report(page,100);};
+  const pages=[];for(const page of [1,2,3]){const first=report(page,25);pages.push(withCashPlay(first,play,await paidPlayers(first,true,read)));}
+  assert.deepEqual(pages.map(p=>[p.players.length,p.playerCount]),[[25,60],[25,60],[10,60]]);assert.equal(asked,3);
+  const ids=pages.flatMap(p=>p.players.map(r=>r.id));assert.equal(new Set(ids).size,60);
+  assert.equal(pages[0].players[3].rounds,5,'one who paid and played is one row');
+  // The first page of the cabinet needs no such list and asks for nothing more.
+  assert.equal(await paidPlayers(report(1,25),false,read),undefined);assert.deepEqual(onlyPlayed(report(1,25),play,undefined),{rows:[],count:0});assert.equal(asked,3);
+});
+
+test('the journal names its authors, the casino money leaves one line for each result, a whole address finds one player',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('anna@example.test'),longer=await store.login('joanna@example.test'),app=express();
+  installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app),withdrawal=randomUUID(),address='0x'+'ab'.repeat(20);let state='signing';
+  store.cryptoWallet.admin=async action=>{if(state==='broken')throw new TypeError('no socket');if(state==='signing'&&action==='chain-casino-send')throw new CryptoError(409,'Подписи пока нет.');return{id:withdrawal,state,units:'12500000',address};};
+  const call=async(path:string,body:unknown)=>{const response=await fetch(server.url+'/api/admin/'+path,{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},body:JSON.stringify(body)});
+    return{status:response.status,body:await response.json() as any};};
+  try{
+    assert.equal((await call('chain/casino/send',{id:withdrawal})).status,409);assert.equal((await call('audit',{page:1})).body.count,0,'looking for a signature is not an action');
+    state='sending';for(let i=0;i<2;i++)assert.equal((await call('chain/casino/send',{id:withdrawal})).body.state,'sending');
+    state='cancelled';assert.equal((await call('chain/casino/cancel',{id:withdrawal})).status,200);
+    const {rows}=(await call('audit',{page:1})).body;
+    assert.deepEqual(rows.filter((r:any)=>r.state==='completed').map((r:any)=>[r.action,r.reason,r.actor_name]),['chain-casino-cancel','chain-casino-send'].map(a=>[a,'12,50 USDC на '+address,owner.account.name]));
+    const found=(await call('search',{query:'ANNA@example.test'})).body.rows;assert.deepEqual(found.map((r:any)=>r.id),[owner.account.id,longer.account.id]);
+    state='broken';const lines:string[]=[],log=console.error;console.error=(line:string)=>{lines.push(line);};
+    try{assert.equal((await call('chain/casino/send',{id:withdrawal})).status,503);}finally{console.error=log;}
+    assert.deepEqual(JSON.parse(lines[0]),{event:'admin-request',at:'/api/admin/chain/casino/send',name:'TypeError',message:'no socket'});
+  }finally{await server.close();await store.close();}
+});
+
 test('admin API requires owner, current account header, same origin and a confirmation; controls and audit are durable',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('owner@example.test'),other=await store.login('other@example.test');

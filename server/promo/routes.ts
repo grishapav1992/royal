@@ -3,6 +3,7 @@ import { accounts, allowedOrigin, cookieToken, AuthError, type AccountStore } fr
 import { CryptoError } from '../crypto/config';
 import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 import { AdminConfirmation } from '../admin/confirmation';
+import { logFailure } from '../admin/failure';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
@@ -104,7 +105,10 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
   }) as ErrorRequestHandler);
   const admin = (fn: (actorId: string, req: express.Request) => Promise<unknown>): RequestHandler => async (req, res) => {
     try { res.json(await fn(res.locals.actorId, req)); }
-    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови список и проверь результат.', ...errorCode(error) }); }
+    catch (error) {
+      if (!errorText(error)) logFailure('admin-promo', error, String(req.route?.path ?? ''));
+      res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови список и проверь результат.', ...errorCode(error) });
+    }
   };
   const query = (req: express.Request, key: string) => typeof req.query[key] === 'string' && req.query[key] !== '' ? req.query[key] as string : undefined;
   app.get('/api/admin/promo/session', admin(async () => ({ mail: mailer.kind, invitations: !!inviteApi })));
@@ -120,21 +124,38 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     return { campaigns, invitations: Object.fromEntries(stats.map(row => [row.campaign_id, row])), mailings: await mailingStats(promo.db, Date.now()) };
   }));
   app.post('/api/admin/promo/campaigns', admin((actorId, req) => promo.createCampaign(actorId, req.body)));
-  app.post('/api/admin/promo/campaigns/:id/state', admin(async (_actorId, req) => promo.setCampaignState(req.params.id, req.body?.state)));
   /** Runs after the command itself is checked: the owner gets no letter for a form with a mistake. */
   const confirmed = (req: express.Request) => () => confirmation.require(req.res!.locals.session);
-  /** An upload only stores the list, and a pause only stops letters. Starting the mailing is what the owner confirms with a code from a letter. */
+  /** The journal of the cabinet: who changed what the players and the letters depend on. */
+  const note = (actorId: string, action: string, text: string) => store.financeAdmin.note(actorId, 'promo', action, text);
+  const codeOf = async (id: unknown) => String((await promo.db.prepare('SELECT code FROM promo_campaigns WHERE id=?').get(id).catch(() => undefined))?.code ?? id);
+  app.post('/api/admin/promo/campaigns/:id/state', admin(async (actorId, req) => {
+    const campaign = await promo.setCampaignState(req.params.id, req.body?.state, confirmed(req));
+    await note(actorId, 'promo-' + campaign.state, 'Промокод ' + campaign.code);
+    return campaign;
+  }));
+  /** A pause only stops letters. Starting the mailing and adding people to one already going is what the owner confirms. */
   const mailing = (keys: string[], fn: (actorId: string, body: Record<string, unknown>, req: express.Request) => Promise<unknown>) => admin(async (actorId, req) => {
     if (!inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     if (!req.body || Object.keys(req.body).sort().join(',') !== keys.join(',')) throw new PromoError(400, 'Некорректная рассылка.');
     await promo.ready;
     return fn(actorId, req.body, req);
   });
-  app.post('/api/admin/promo/mailing/recipients', mailing(['campaignId', 'rows'], (_actorId, body) => addRecipients(promo.db, body, Date.now())));
-  app.post('/api/admin/promo/mailing/start', mailing(['adultsOnly', 'campaignId', 'dailyLimit'], async (actorId, command, req) => {
-    return startMailing(promo.db, actorId, command, Date.now(), confirmed(req));
+  app.post('/api/admin/promo/mailing/recipients', mailing(['campaignId', 'rows'], async (actorId, body, req) => {
+    const result = await addRecipients(promo.db, body, Date.now(), confirmed(req));
+    await note(actorId, 'promo-recipients', `Промокод ${await codeOf(body.campaignId)}: сохранено адресов ${result.saved}`);
+    return result;
   }));
-  app.post('/api/admin/promo/mailing/pause', mailing(['campaignId'], (actorId, body) => pauseMailing(promo.db, actorId, body.campaignId, Date.now())));
+  app.post('/api/admin/promo/mailing/start', mailing(['adultsOnly', 'campaignId', 'dailyLimit'], async (actorId, command, req) => {
+    const result = await startMailing(promo.db, actorId, command, Date.now(), confirmed(req));
+    await note(actorId, 'promo-mailing-start', `Промокод ${await codeOf(command.campaignId)}: писем в день ${result.dailyLimit}`);
+    return result;
+  }));
+  app.post('/api/admin/promo/mailing/pause', mailing(['campaignId'], async (actorId, body) => {
+    const result = await pauseMailing(promo.db, actorId, body.campaignId, Date.now());
+    await note(actorId, 'promo-mailing-pause', 'Промокод ' + await codeOf(body.campaignId));
+    return result;
+  }));
   app.post(['/api/admin/promo/issue', '/api/admin/promo/invitations'], admin(async (actorId, req) => {
     const inviting = /\/invitations\/?$/i.test(req.path);
     if (inviting && !inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
