@@ -8,7 +8,7 @@ import { limitChanges, operate, OPERATION_GAS, operationArguments, when, type Op
 import { batchChecksum } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, CANCEL, pad, PAUSE, safeExecWith, scheduleCall, selector, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, safeTransactionHash, SAFE_VIEWS } from '../../scripts/crypto-gateway/safe-contracts';
-import { word } from '../../server/chain-gateway/transaction';
+import { sweepCalldata, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { RpcError, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { BASE_USDC } from '../../server/chain-gateway/config';
@@ -111,7 +111,7 @@ test('pause, resume and apply: the phone only signs, the one-time key sends, and
   const f = await launched(t), { module, safe } = f.plan.at, before = f.sent();
   assert.equal(await f.pays(), true);
   assert.equal(await f.op('status'), 'status');
-  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe/);
+  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Собирает пополнения: 0x\w+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe/);
   assert.doesNotMatch(f.said(), /ВНИМАНИЕ|Запланировано/);
   // Asked for: a file and the steps for the phone, nothing sent, even with the key at hand.
   assert.equal(await f.op('pause', [], f.keys.deployer), 'sign');
@@ -273,6 +273,39 @@ test('another payout key: the old one stops at once, the new one pays, and an ad
   await f.does('pause');
   await f.does('payer', [at(keys.reserve)]);
   assert.match(f.said(), /Модуль остаётся на паузе\. Снять её: команда resume/);
+});
+
+test('another key of the sweeps: the factory obeys it at once and the old one no more, and a pause does not wait for a silent factory', async t => {
+  const f = await launched(t), { keys, plan, node } = f, next = keyOf(), asked = f.service.asked.length;
+  const no = (address: string, error: RegExp) => assert.rejects(f.op('sweeper', [address]), error, address);
+  await no(next.address.toLowerCase(), /Адрес нового ключа оплаты сбора: нужен целиком, с большими и маленькими буквами/);
+  for (const [address, role] of [['0x' + '0'.repeat(40), 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.factory, 'фабрика адресов'], [keys.deployer.address, 'разовый ключ'],
+    [keys.payer.address, 'ключ выводов'], [keys.reserve.address, 'запасной ключ выводов'], [keys.phone.address, 'владелец Safe'], [TEST_ACCOUNTS[4], 'ключ из тестовой сети']]) {
+    await no(checksumAddress(address), new RegExp(`это ${role}: ключом оплаты сбора он быть не может`));
+  }
+  assert.equal(await f.op('sweeper', [at(keys.gas)]), 'nothing');
+  assert.equal(f.service.asked.length, asked, 'the services were not even asked');
+  const sweeps = async (key: TestKey) => { try { return (await node.simulate(key.address, plan.at.factory, sweepCalldata(['0x' + '1'.repeat(64)], BASE_USDC))).ok; } catch { return false; } };
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [true, false]);
+  assert.equal(await f.op('sweeper', [at(next)]), 'sign');
+  assert.match(f.said(), /ETH на новом ключе: 0\. Без ETH он ничего не соберёт/);
+  assert.match(f.said(), new RegExp(`сверь: получатель ${checksumAddress(plan.at.factory)}, действие setSweeper, адрес ${at(next)}`));
+  await f.does('sweeper', [at(next)]);
+  assert.match(f.said(), /Смени его и в остальных: этой же командой[^]*новый адрес в gasPayer и новый файл ключа/);
+  assert.equal(BigInt(await f.view(SWEEPER_SELECTOR, plan.at.factory)), BigInt(next.address));
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [false, true]);
+  assert.equal(await f.pays(), true, 'the payouts go on');
+  // The same settings file still finds the contracts, and the new key may not become the payout key.
+  assert.equal(await f.op('status'), 'status');
+  assert.match(f.said(), new RegExp(`Собирает пополнения: ${at(next)}, его сменили после развёртывания`));
+  await assert.rejects(f.op('payer', [at(next)]), /это ключ оплаты сбора: ключом выводов он быть не может/);
+  f.fault.answer = (_role, method, params) => method === 'eth_call' && (params[0] as { data?: string }).data === SWEEPER_SELECTOR ? '0x' : undefined;
+  await assert.rejects(f.op('sweeper', [at(keys.gas)]), /Фабрика адресов 0x.+ не читается\. Ничего не сделано/);
+  assert.equal(await f.op('pause'), 'sign');
+  assert.match(f.said(), /Собирает пополнения: фабрика адресов не читается/);
+  f.fault.answer = null;
+  await f.does('sweeper', [at(keys.gas)]);
+  assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [true, false], 'and back');
 });
 
 test('nothing is signed or sent when something does not fit: another file, key or network, no ETH, an operation the module would refuse', async t => {
@@ -522,7 +555,7 @@ test('the command: its arguments, and no settings file inside a checkout', () =>
   assert.deepEqual([ok.operation, ok.args, ok.rehearsal, ok.path.endsWith('/a.json'), ok.key!.endsWith('/k')], ['limits', ['casinoDay=1', 'maximum=1'], true, true, true]);
   assert.deepEqual([operationArguments(['a.json', 'resume']).args, operationArguments(['a.json', 'status']).key], [[], undefined]);
   for (const args of [[], ['a.json'], ['a.json', 'stop'], ['a.json', 'pause', 'now'], ['a.json', 'status', 'x'], ['a.json', 'apply', 'x'], ['a.json', 'cancel', 'x'], ['a.json', 'limits'], ['a.json', 'payer'],
-    ['a.json', 'payer', 'x', 'y'], ['a.json', 'pause', '--key'], ['a.json', 'pause', '--key', '--rehearsal'], ['a.json', 'pause', '--send', 'x'], ['a.json', 'resume', '--force'], ['a.json', 'limits', 'casinoDay=1', '--force'], ['a.json', 'pause', '--key', 'a', '--key', 'b'],
+    ['a.json', 'payer', 'x', 'y'], ['a.json', 'sweeper'], ['a.json', 'pause', '--key'], ['a.json', 'pause', '--key', '--rehearsal'], ['a.json', 'pause', '--send', 'x'], ['a.json', 'resume', '--force'], ['a.json', 'limits', 'casinoDay=1', '--force'], ['a.json', 'pause', '--key', 'a', '--key', 'b'],
     ['a.json', 'pause', '--rehearsal', '--rehearsal'], ['--rehearsal', 'pause']]) {
     assert.throws(() => operationArguments(args), (e: unknown) => e instanceof UsageError && /^Запуск: safe-operation\.ts/.test((e as Error).message), args.join(' '));
   }

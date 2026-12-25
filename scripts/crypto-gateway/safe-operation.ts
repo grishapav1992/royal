@@ -4,6 +4,7 @@ import { checksumAddress } from '../../server/chain-gateway/address';
 import { ZERO_ADDRESS } from '../../server/chain-gateway/config';
 import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
+import { factoryBuild, setSweeperCall, sweeperAnswer, SWEEPER_SELECTOR } from '../../server/chain-gateway/transaction';
 import {
   decimalUnits, launchPlan, standingPlan, launchProviders, launchSettings, limitLines, limitsFault, money, MODULE_NAMES, percent, rawLimits, release, sameLimits, sameOwners, settingsText,
   TEST_ACCOUNTS, type Coin, type LaunchPlan, type LaunchSettings, type Names,
@@ -16,10 +17,10 @@ import {
 import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageError, type ProviderPair } from './testnet';
 
 // What the owner does with the payout module after the launch (mainnet-launch.ts): pause it, resume it, change its limits, apply or cancel a
-// scheduled change, name another payout key. Run by the owner on their own computer, never by the server:
+// scheduled change, name another payout key or another key of the sweeps. Run by the owner on their own computer, never by the server:
 //   node --import tsx scripts/crypto-gateway/safe-operation.ts <settings.json> status                    looks and sends nothing
 //   node --import tsx scripts/crypto-gateway/safe-operation.ts <settings.json> pause --key <file>
-//   ... resume [casinoDay=3000 ...] | limits casinoDay=3000 ... | apply | cancel | payer <address>       --rehearsal: on Base Sepolia
+//   ... resume [casinoDay=3000 ...] | limits casinoDay=3000 ... | apply | cancel | payer <address> | sweeper <address>       --rehearsal: on Base Sepolia
 // The settings file is the one of the launch, unchanged: the addresses of the Safe and the module follow from it. Every operation is a Safe
 // transaction the phone only signs on the site of Safe; the same command run again finds the signature in the services of Safe, checks it and
 // sends it with the one-time key, which pays the gas and has no right anywhere. So nothing leaves the phone wallet, and it has no reason to
@@ -29,7 +30,7 @@ import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageE
 const label = (address: string) => checksumAddress(address);
 /** Gas an operation reserves at most, for the cost printed before the signature; the transaction itself is estimated when it is sent. */
 export const OPERATION_GAS = 250_000n;
-export const OPERATIONS = ['status', 'pause', 'resume', 'limits', 'apply', 'cancel', 'payer'] as const;
+export const OPERATIONS = ['status', 'pause', 'resume', 'limits', 'apply', 'cancel', 'payer', 'sweeper'] as const;
 export type OperationName = typeof OPERATIONS[number];
 
 /** The limits by the names of the settings file: how each is typed, written and called ({of}, {in}: where the money lies, see Names). */
@@ -80,6 +81,14 @@ export async function moduleState(read: PairReader, module: string, { token }: C
   if (paused === null || resume === null || payer === null || applyAfter === null) throw new Error(`Модуль ${read.label(module)} не читается. Ничего не сделано. ${AGAIN}`);
   return { limits: readSafeLimits(limits, token.decimals), pending: readSafeLimits(pending, token.decimals), paused, resume, payer, applyAfter };
 }
+/** The module, and who sweeps the deposits: null where the factory does not say. */
+interface SafeState extends ModuleState { sweeper: string | null }
+async function safeState(read: PairReader, { safe, module, factory }: LaunchPlan['at'], network: Coin): Promise<SafeState> {
+  const state = await moduleState(read, module, network);
+  try {
+    return { ...state, sweeper: factoryBuild(await read.code(factory), factory, safe) === 'current' ? sweeperAnswer(await read.view(factory, SWEEPER_SELECTOR)) : null };
+  } catch { return { ...state, sweeper: null }; } // A pause must not wait for the factory.
+}
 /** The time of the chain: the earlier of the newest blocks of both providers. */
 async function chainTime(rpc: ProviderPair) {
   for (let i = 0; i < READ_RETRY.attempts; i++) {
@@ -104,7 +113,9 @@ export type Prepared<S = ModuleState> = { nothing: string } | {
 };
 /** What the operations with the limits and the pause need to know; the vault of TRON has the same ones (tron-operation.ts). */
 export interface Held { network: Coin; delay: number; state: ModuleState; time: () => Promise<bigint>; label: (address: string) => string; names: Names }
-interface Known { s: LaunchSettings; plan: LaunchPlan; state: ModuleState; owners: string[]; read: PairReader }
+/** `target`: the contract the Safe calls, the module when it is not named. */
+type Order = Prepared<SafeState> & { target?: string };
+interface Known { s: LaunchSettings; plan: LaunchPlan; state: SafeState; owners: string[]; read: PairReader }
 
 const hours = ({ delay }: Held) => delay / 3600 + ' ч';
 export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -143,17 +154,27 @@ function schedule(known: Held, name: 'resume' | 'limits', changes: Partial<SafeL
   };
 }
 
-async function payer({ s, plan, state, owners, read }: Known, text: string): Promise<Prepared> {
+/** An address typed after the operation. The new key works at once: one wrong letter must show, as for the owner of the Safe. */
+function typed(text: string, what: string, shown: string) {
   let next = '';
   try { next = typedAddress(text); } catch { /* refused below */ }
-  // The new key can pay out at once: one wrong letter must show, as for the owner of the Safe.
-  if (!next || text !== label(next)) throw new UsageError('Адрес нового ключа выводов: нужен целиком, с большими и маленькими буквами, как его показывают Turnkey или запасной сервер.');
-  if (next === state.payer) return { nothing: `Ключ выводов уже ${label(next)}.` };
+  if (!next || text !== label(next)) throw new UsageError(`Адрес ${what}: нужен целиком, с большими и маленькими буквами, как его ${shown}.`);
+  return next;
+}
+/** A key that gets a right has no other one, and is a plain key. */
+async function newKey({ s, plan, state, owners, read }: Known, next: string, what: string, ...except: string[]) {
   const roles: [string, string][] = [[ZERO_ADDRESS, 'нулевой адрес'], [plan.at.safe, 'сам Safe'], [plan.at.module, 'сам модуль'], [plan.at.factory, 'фабрика адресов'], [s.network.token.contract, 'контракт ' + s.network.token.symbol],
-    [s.deployer, 'разовый ключ'], [s.gasPayer, 'ключ оплаты сбора'], ...owners.map((o): [string, string] => [o, 'владелец Safe'])];
-  const role = roles.find(([a]) => a === next)?.[1] ?? (!s.network.test && TEST_ACCOUNTS.includes(next) ? 'ключ из тестовой сети' : null);
-  if (role) throw new UsageError(`Адрес ${label(next)} это ${role}: ключом выводов он быть не может. Ничего не подписывай.`);
+    [s.deployer, 'разовый ключ'], ...(state.sweeper ? [[state.sweeper, 'ключ оплаты сбора'] as [string, string]] : []), [s.gasPayer, 'ключ оплаты сбора'], [state.payer, 'ключ выводов'], [s.payer, 'ключ выводов'],
+    ...(s.reserve ? [[s.reserve, 'запасной ключ выводов'] as [string, string]] : []), ...owners.map((o): [string, string] => [o, 'владелец Safe'])];
+  const role = roles.find(([a, name]) => a === next && !except.includes(name))?.[1] ?? (!s.network.test && TEST_ACCOUNTS.includes(next) ? 'ключ из тестовой сети' : null);
+  if (role) throw new UsageError(`Адрес ${label(next)} это ${role}: ${what} он быть не может. Ничего не подписывай.`);
   if (await read.code(next) !== '0x') throw new Error(`По адресу ${label(next)} контракт, а нужен обычный ключ. Ничего не подписывай.`);
+}
+
+async function payer(held: Known, text: string): Promise<Order> {
+  const { s, state, read } = held, next = typed(text, 'нового ключа выводов', 'показывают Turnkey или запасной сервер');
+  if (next === state.payer) return { nothing: `Ключ выводов уже ${label(next)}.` };
+  await newKey(held, next, 'ключом выводов', 'ключ выводов', 'запасной ключ выводов');
   const known = next === s.payer ? 'ключ выводов из файла настроек' : next === s.reserve ? 'запасной ключ выводов из файла настроек' : null;
   const has = await read.eth(next);
   return {
@@ -169,8 +190,26 @@ async function payer({ s, plan, state, owners, read }: Known, text: string): Pro
   };
 }
 
+async function sweeper(held: Known, text: string): Promise<Order> {
+  const { s, plan, state, read } = held, next = typed(text, 'нового ключа оплаты сбора', 'показала команда, которая создала ключ');
+  if (!state.sweeper) throw new Error(`Фабрика адресов ${label(plan.at.factory)} не читается. Ничего не сделано. ${AGAIN}`);
+  if (next === state.sweeper) return { nothing: `Собирает пополнения уже ${label(next)}.` };
+  await newKey(held, next, 'ключом оплаты сбора', 'ключ оплаты сбора');
+  const has = await read.eth(next);
+  return {
+    title: 'Новый ключ оплаты сбора', purpose: 'смены ключа сбора', data: setSweeperCall(next), check: `действие setSweeper, адрес ${label(next)}`, target: plan.at.factory,
+    lines: [`  Было: ${label(state.sweeper)}`, `  Станет: ${label(next)}`, '  Действует сразу. Собранные пополнения приходят только в Safe, кто бы их ни собирал.',
+      `  ${s.network.coin} на новом ключе: ${formatEth(has)}${has ? '' : `. Без ${s.network.coin} он ничего не соберёт`}`,
+      '  Сначала дождись, пока в карточке сети не останется отправленного сбора, если ключ не украден.'],
+    next: () => ['Ключ сбора один на все сети. Смени его и в остальных: этой же командой с их файлами настроек, в TRON командой tron-operation.ts.',
+      'На сервере поставь новый адрес в gasPayer и новый файл ключа, перезапусти платёжный сервис: до этого пополнения не собираются.',
+      'Файл настроек запуска не исправляй: по прежнему gasPayer скрипт находит контракты.'],
+    done: now => now.sweeper === next,
+  };
+}
+
 const STILL_SCHEDULED = ' Запланированное изменение лимитов остаётся в силе. Убрать его: команда cancel.';
-export async function prepare(name: Exclude<OperationName, 'status' | 'payer'>, args: string[], known: Held): Promise<Prepared> {
+export async function prepare(name: Exclude<OperationName, 'status' | 'payer' | 'sweeper'>, args: string[], known: Held): Promise<Prepared> {
   const { state, time, names } = known, waiting = state.applyAfter !== 0n, It = capital(names.it);
   if (name === 'resume' || name === 'limits') return schedule(known, name, limitChanges(args));
   if (name === 'pause') {
@@ -213,10 +252,11 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
   }
   const rights = await safeRights(read, safe);
   if (!rights.owners?.length || !rights.threshold || !rights.modules) throw new Error(`Safe ${label(safe)} не читается. Ничего не сделано. ${AGAIN}`);
-  const { owners, threshold } = rights, state = await moduleState(read, module, s.network);
+  const { owners, threshold } = rights, state = await safeState(read, plan.at, s.network);
   log(`Сеть ${s.network.title}, Safe ${label(safe)}, модуль ${label(module)}`);
   log(`  Модуль ${state.paused ? 'НА ПАУЗЕ, выводы стоят' : 'работает'}`);
   log(`  Ключ выводов: ${label(state.payer)}`);
+  log(`  Собирает пополнения: ${state.sweeper ? label(state.sweeper) + (state.sweeper === s.gasPayer ? '' : ', его сменили после развёртывания') : 'фабрика адресов не читается'}`);
   limitLines(state.limits, s.network).forEach(line => log(line));
   if (state.applyAfter) {
     log(`Запланировано${state.resume ? ' вместе со снятием паузы' : ''}, применить можно с ${when(state.applyAfter)}`);
@@ -228,18 +268,20 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
   if (name === 'status') return 'status';
 
   log('');
-  const operation = name === 'payer' ? await payer({ s, plan, state, owners, read }, args[0]) : await prepare(name, args, { network: s.network, delay: s.delay, state, time: () => chainTime(rpc), label, names: MODULE_NAMES });
+  const known: Known = { s, plan, state, owners, read };
+  const operation: Order = name === 'payer' ? await payer(known, args[0]) : name === 'sweeper' ? await sweeper(known, args[0]) : await prepare(name, args, { network: s.network, delay: s.delay, state, time: () => chainTime(rpc), label, names: MODULE_NAMES });
   if ('nothing' in operation) {
     log(operation.nothing);
     return 'nothing';
   }
   log(operation.title);
   operation.lines.forEach(line => log(line));
-  // Tried as the Safe before anybody signs: what the module would refuse is never signed.
+  const to = operation.target ?? module;
+  // Tried as the Safe before anybody signs: what the contract would refuse is never signed.
   if (!await read.both(async p => {
-    try { await p.call('eth_call', [{ from: safe, to: module, data: operation.data }, 'latest']); return true; } catch (error) { if (error instanceof RpcError && error.reverted) return false; throw error; }
-  }, 'проба операции')) throw new Error('Модуль отказал бы в этой операции. Подписывать нечего, ничего не отправлено.');
-  const call: SafeCall = { safe, to: module, data: operation.data, title: operation.title, purpose: operation.purpose, file: 'safe-' + name, name: 'Royal: ' + operation.title.toLowerCase(),
+    try { await p.call('eth_call', [{ from: safe, to, data: operation.data }, 'latest']); return true; } catch (error) { if (error instanceof RpcError && error.reverted) return false; throw error; }
+  }, 'проба операции')) throw new Error(`${to === module ? 'Модуль отказал' : 'Фабрика адресов отказала'} бы в этой операции. Подписывать нечего, ничего не отправлено.`);
+  const call: SafeCall = { safe, to, data: operation.data, title: operation.title, purpose: operation.purpose, file: 'safe-' + name, name: 'Royal: ' + operation.title.toLowerCase(),
     description: operation.check };
   // Only said here and checked again before the sending: a provider that does not answer this must not stand in the way of a pause.
   try {
@@ -250,7 +292,7 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
   log('');
   if (!signatures) {
     log(`Подписей телефона ещё нет${threshold > 1 ? ` (нужно ${threshold})` : ''}. Телефон только подписывает, отправит этот скрипт.`);
-    phoneSteps(s.network, call, at, { check: `получатель ${label(module)}, ${operation.check}`, send: 'Запусти эту же команду с --key <файл разового ключа>' }, o.directory, log);
+    phoneSteps(s.network, call, at, { check: `получатель ${label(to)}, ${operation.check}`, send: 'Запусти эту же команду с --key <файл разового ключа>' }, o.directory, log);
     return 'sign';
   }
   log(`Подпись телефона найдена и проверена: хеш транзакции Safe ${at.hash}.`);
@@ -261,7 +303,7 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
   const signer = o.signer();
   if (signer.address !== s.deployer) throw new UsageError(`Файл ключа не от адреса deployer ${label(s.deployer)}. Ничего не отправлено.`);
   let after = state;
-  await sendSafeCall({ network: s.network, rpc, read, signer, call, nonce: at.nonce, signatures, log, done: async () => operation.done(after = await moduleState(read, module, s.network)) });
+  await sendSafeCall({ network: s.network, rpc, read, signer, call, nonce: at.nonce, signatures, log, done: async () => operation.done(after = await safeState(read, plan.at, s.network)) });
   log('Готово, оба провайдера это показывают.');
   operation.next(after).forEach(line => log(line));
   return 'done';
@@ -293,12 +335,13 @@ export function operationArguments(argv: string[]) {
   limits casinoDay=3000 …    сменить лимиты
   apply                      применить запланированное, когда вышла задержка
   cancel                     убрать запланированное
-  payer <адрес>              сменить ключ выводов`);
+  payer <адрес>              сменить ключ выводов
+  sweeper <адрес>            сменить ключ оплаты сбора`);
   const rest = [...argv], at = rest.indexOf('--key'), key = at < 0 ? null : rest.splice(at, 2)[1];
   const rehearsal = rest.includes('--rehearsal');
   if (rehearsal) rest.splice(rest.indexOf('--rehearsal'), 1);
   const [path, name, ...args] = rest, operation = OPERATIONS.find(n => n === name);
-  const count = { status: args.length === 0, pause: args.length === 0, resume: true, limits: args.length > 0, apply: args.length === 0, cancel: args.length === 0, payer: args.length === 1 };
+  const count = { status: args.length === 0, pause: args.length === 0, resume: true, limits: args.length > 0, apply: args.length === 0, cancel: args.length === 0, payer: args.length === 1, sweeper: args.length === 1 };
   if (!path || !operation || !count[operation] || key === undefined || key?.startsWith('--') || rest.some(a => a.startsWith('--'))) throw usage;
   return { path: resolve(path), operation, args, rehearsal, key: key === null ? undefined : resolve(key) };
 }
