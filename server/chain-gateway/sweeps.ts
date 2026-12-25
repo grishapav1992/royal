@@ -77,7 +77,7 @@ export const MAX_ATTEMPTS = 10;
  */
 export const RPC_FEE_CAP_WEI = 10n ** 18n;
 /** TRON itself takes no transaction whose energy may cost more than 15 000 TRX (getMaxFeeLimit). */
-const feeCap = (network: ChainNetwork) => isTron(network) ? 15_000n * 10n ** 18n : RPC_FEE_CAP_WEI;
+export const feeCap = (network: ChainNetwork) => isTron(network) ? 15_000n * 10n ** 18n : RPC_FEE_CAP_WEI;
 /** Rounds in which every provider refused a never accepted attempt in words this code does not know, before that refusal counts as final. */
 export const UNCLASSIFIED_ROUNDS = 3;
 /** Checks at least RETRY_MS apart that find no receipt of ours for a final nonce, before the nonce counts as used outside. */

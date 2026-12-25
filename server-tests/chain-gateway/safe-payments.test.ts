@@ -519,7 +519,7 @@ test('migration v13 applies on a database of the previous release, keeps its pay
   await f.drive();
   assert.equal((await f.row(id)).state, 'paid');
   // The schema of the previous release: migrations v1 to v12, no sender columns, the nonce index of the treasury.
-  await f.db.exec(`DROP INDEX chain_payouts_sender_nonce; ALTER TABLE chain_payouts DROP COLUMN sender; ALTER TABLE chain_payout_networks DROP COLUMN sender,
+  await f.db.exec(`DROP INDEX chain_payouts_count; ALTER TABLE chain_payouts DROP COLUMN sender; ALTER TABLE chain_payout_networks DROP COLUMN sender,
     DROP COLUMN pause_seq, DROP COLUMN pause_state, DROP COLUMN pause_cause, DROP COLUMN pause_hash, DROP COLUMN pause_nonce, DROP COLUMN pause_at;
     CREATE UNIQUE INDEX chain_payouts_nonce ON chain_payouts(network,treasury,nonce) WHERE nonce IS NOT NULL`);
   await f.db.prepare("DELETE FROM _royal_migrations WHERE id='chain-gateway-payout-sender-v13'").run();

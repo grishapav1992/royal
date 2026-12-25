@@ -17,12 +17,15 @@ export const transferSender = (topic: string | undefined) =>
 const KEPT = `d.state='credited' AND NOT EXISTS(SELECT 1 FROM chain_deposit_finality f WHERE f.id=d.id
   AND (f.state='rolled_back' OR (f.state='resolved' AND f.taken_units IS NOT NULL AND f.return_id IS NULL)))`;
 
+// The ids of the two TRON networks (isTronId in family.ts).
+const TRON = `('tron','tron-nile')`;
 /**
- * The one wallet behind every deposit of the player, on all networks, when it also paid on this network; parameters: account, network. No row
+ * The one wallet behind every deposit of the player, on all networks, when it also paid on this network; parameters: account, network, network.
+ * The networks of TRON stand apart from the others: a player's wallet there is another one, and each kind has its own answer. No row
  * when a second wallet paid or a deposit has no known sender. A deposit address is public: a stranger could send a little more than the
  * player did to it, and neither the latest nor the largest sender would then be the player's.
  */
-export const ONLY_SENDER_SQL = `SELECT min(d.sender) AS sender FROM chain_deposits d WHERE d.account_id=? AND ${KEPT}
+export const ONLY_SENDER_SQL = `SELECT min(d.sender) AS sender FROM chain_deposits d WHERE d.account_id=? AND (d.network IN ${TRON})=(?::text IN ${TRON}) AND ${KEPT}
   HAVING count(DISTINCT d.sender)=1 AND count(*)=count(d.sender) AND bool_or(d.network=?)`;
 
 /** The networks the player's deposits came by; parameter: account. */

@@ -301,8 +301,8 @@ export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: Chai
 /**
  * Why a payout waits for the owner: manual approval required, amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
  * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), a
- * check hit of a payout with signed transactions (address, sanctions, blacklist), or a payout sent by a payout key the owner has replaced
- * since, which did not get into a block before its deadline and can pay nothing any more (expired).
+ * check hit of a payout with signed transactions (address, sanctions, blacklist), or a payout sent and not in a block before its end, which can
+ * pay nothing any more (expired): by a payout key the owner has replaced since, or on TRON one the vault would refuse now.
  */
 export type ChainPayoutReview = 'manual' | 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist'
   | 'expired';
@@ -1324,7 +1324,7 @@ const REVIEW_TEXT: Record<string, string> = {
   hold: 'на кошельке игрока стоит ограничение', foreign: 'номер транзакции занят чужой транзакцией',
   transfer: 'в сети найден перевод на этот адрес на эту сумму, которого нет в базе', log: 'транзакция прошла, но перевода на адрес вывода в ней нет',
   address: 'адрес стал адресом шлюза или пополнения', sanctions: 'адрес попал в санкционный список', blacklist: 'адрес попал в чёрный список эмитента монеты',
-  expired: 'вывод отправлен прежним ключом, не попал в блок за сутки и больше пройти не может',
+  expired: 'отправленный вывод не попал в блок, пока действовал, и больше пройти не может',
 };
 /** Why a payout waits for the owner, joined for the cabinet. */
 export const chainPayoutReviewText = (reasons: unknown) => String(reasons ?? '').split(',').filter(Boolean).map(r => REVIEW_TEXT[r] ?? r).join(', ');
