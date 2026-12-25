@@ -1,0 +1,92 @@
+{
+  "release": "cashier-networks-20261226-v1",
+  "releasedAt": "2026-12-25T22:59:22Z",
+  "sourceCommit": "964d8dbbcb38c2e0c9062e48b9208adf5680d5f0",
+  "mergeCommit": "964d8dbbcb38c2e0c9062e48b9208adf5680d5f0",
+  "githubActions": {
+    "pullRequests": [
+      141
+    ],
+    "prChecks": [
+      51858688494,
+      51858688446
+    ],
+    "mainChecks": [
+      51860552006,
+      51860551997
+    ],
+    "conclusion": "success"
+  },
+  "scope": "payment service",
+  "image": "sha256:224bb303f3f7e47c5bf756f55070c0f2f21641ecd63eaf20b31c66c6c16d7b2d",
+  "rollbackTag": "royal-payments:before-cashier-networks-20261226-v1",
+  "rollbackImage": "sha256:61f65690528a57a6c23b9011f4fef4a8d446a4bf4d3705fcd9488c53b03ecbc7",
+  "backupDirectory": "/opt/royal-backups/cashier-networks-20261226-v1",
+  "changedSources": 36,
+  "migrations": [
+    "chain-gateway-tron-v23"
+  ],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "0ed5dea36f0050e991815e45c945c05896149cc8d9f226f42cbf2317d3b0d9d7",
+    "paymentsProjection": "f6c3eb2a86f5cb3376eab8a9c4bdde8d7b9df6df06a306a8edfa75cf3f79ec07",
+    "sourceBackup": "2bd7678f0fd795ae7cea693fe986d2afa373991518982dd2b861f06d86146e2b",
+    "paymentBackup": "2ecebb3914fd3b756b028cf63c2aac297215c30bde7c6bc70dc7c910fb503b84"
+  },
+  "tests": {
+    "cashier": {
+      "passed": 998,
+      "failed": 0
+    },
+    "installer": {
+      "passed": 13,
+      "failed": 0
+    },
+    "projection": {
+      "passed": 3,
+      "failed": 0
+    },
+    "deploymentKits": {
+      "passed": 35,
+      "failed": 0
+    },
+    "browserCashier": {
+      "passed": 41,
+      "failed": 0
+    },
+    "browserAdmin": {
+      "passed": 18,
+      "failed": 0
+    },
+    "financeReport": "30 of 31: the test of paid games in the old Nile projection also fails without this release",
+    "databaseUpgrade": "the program of before, the new one, the program of before and the new one again on one database; migration v23 also ran on a copy of the production payment tables, every row as it was"
+  },
+  "review": {
+    "reviewers": 4,
+    "findings": 11,
+    "fixed": 9,
+    "unchanged": [
+      "pages opened before the release do not know TRON until a reload; TRON is switched off",
+      "a payment the vault refuses in flight goes back to the owner for a new approval, by design"
+    ]
+  },
+  "installation": "the first start stopped before any change: the snapshot was taken by the helper of the previous release, which records one more field. The same program was packed again with a snapshot of its own helper.",
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "acceptedSettings": {
+      "environment": "test",
+      "networks": [
+        "base-sepolia"
+      ],
+      "payoutsOnMainNetworks": false
+    },
+    "gameAndOtherServicesPreserved": true
+  },
+  "notVerified": [
+    "real transfers in the six further USDT networks and in TRON: they are switched off on the server",
+    "TRON signing by Turnkey and in the MetaMask browser of a phone",
+    "the switch to real money on a server"
+  ]
+}
