@@ -5,7 +5,7 @@ import { checksumAddress, normalizeAddress } from './address';
 import { rlpDecode, rlpEncode, type RlpDecoded } from './rlp';
 import { lowSignature, SignerFault, SignerUnavailable, type PayoutSignature, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
-import { MAX_PAYOUT_GAS, signedRaw, signingDigest, TRON_SKIP_ENERGY, tronSkipCall, unsignedTransaction, type SweepTxFields } from './transaction';
+import { MAX_PAYOUT_GAS, MAX_TRON_PAYOUT_ENERGY, signedRaw, signingDigest, TRON_SKIP_ENERGY, tronSkipCall, unsignedTransaction, type SweepTxFields } from './transaction';
 import { SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PROBE_CALL } from './safe';
 import { isTronChain, readTronSigned, SUN, tronAddress, type TronReference } from './tron';
 import { VAULT_PROBE_CALL } from './vault';
@@ -370,7 +370,7 @@ const probeFields = (chainId: number, address: string, energy: bigint, to: strin
   tip: SUN, maxFee: SUN, gasLimit: energy, to: normalizeAddress(to), data, tron: { owner: normalizeAddress(address), ...PROBE_REFERENCE } });
 /** The probes of the casino's vault on TRON: a payment of nothing, its pause and the skip of a number, each in the shape the service sends. */
 export const probeTronTransactions = (chainId: number, address: string, vault: string): Record<'pay' | 'pause' | 'cancel', SweepTxFields> => ({
-  pay: probeFields(chainId, address, MAX_PAYOUT_GAS, vault, VAULT_PROBE_CALL), pause: probeFields(chainId, address, SAFE_PAUSE_GAS, vault, SAFE_PAUSE_CALL),
+  pay: probeFields(chainId, address, MAX_TRON_PAYOUT_ENERGY, vault, VAULT_PROBE_CALL), pause: probeFields(chainId, address, SAFE_PAUSE_GAS, vault, SAFE_PAUSE_CALL),
   cancel: probeFields(chainId, address, TRON_SKIP_ENERGY, vault, tronSkipCall(PROBE_NONCE)) });
 
 /** The probe of the signer's check: a transfer of nothing to itself at PROBE_NONCE with zero fees, so it can never be mined. */

@@ -1252,7 +1252,7 @@ test('owner takes the casino money on TRON: without a wallet the page says where
   await page.addInitScript(({owner,signature})=>{
     if(!sessionStorage.getItem('wallet'))return;
     (window as any).asked=[];(window as any).ethereum={request:async(call:any)=>{
-      (window as any).asked.push(call);if(call.method==='eth_requestAccounts')return[owner];
+      (window as any).asked.push(call);if(call.method==='wallet_requestPermissions')return[];if(call.method==='eth_requestAccounts')return[owner];
       if(sessionStorage.getItem('wallet')==='refuses')throw Object.assign(new Error('User rejected'),{code:4001});return signature;}};
   },{owner,signature});
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
@@ -1279,8 +1279,11 @@ test('owner takes the casino money on TRON: without a wallet the page says where
   await again('signs');answer='refuse';await sign.click();await expect(error).toContainText('Сеть сейчас не отвечает');
   expect(sends).toEqual([{id:open.id,signature}]);
   expect(await page.evaluate(()=>(window as any).asked)).toEqual([{method:'eth_requestAccounts'},{method:'eth_signTypedData_v4',params:[owner,JSON.stringify(typedData)]}]);
+  // It tells which account signed, and the next time the wallet is asked to choose one.
+  await expect(error).toContainText('Подписывал счёт '+owner);await sign.click();await expect(error).toContainText('Сеть сейчас не отвечает');
+  expect((await page.evaluate(()=>(window as any).asked)).slice(2).map((call:any)=>call.method)).toEqual(['wallet_requestPermissions','eth_requestAccounts','eth_signTypedData_v4']);
   answer='ok';await again('signs');await expect(panel).toContainText('Подписей принято: 1');
-  await panel.getByRole('button',{name:'Отправить с прежней подписью'}).click();await expect(panel).toContainText('Деньги уже на твоём адресе');expect(sends[1]).toEqual({id:open.id});
+  await panel.getByRole('button',{name:'Отправить с прежней подписью'}).click();await expect(panel).toContainText('Деньги уже на твоём адресе');expect(sends.at(-1)).toEqual({id:open.id});
   await expect(panel.getByRole('link')).toHaveAttribute('href','https://tronscan.org/#/transaction/'+'ab'.repeat(32));
   await expect(page.locator('body')).not.toContainText('Safe');await expect(page.locator('body')).not.toContainText('\u2014');
 });

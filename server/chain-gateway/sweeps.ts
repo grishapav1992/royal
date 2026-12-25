@@ -787,9 +787,7 @@ export class ChainSweeper {
         // not final yet: these bytes are dropped unsent too. One statement reads the queue, the check and the finality rows together:
         // startCheck moves a transfer from the queue to the check and writes its finality row in one transaction, so a single snapshot
         // sees it.
-        if (await db.prepare(`SELECT 1 FROM unnest(?::text[]) AS a(address) CROSS JOIN (SELECT ?::text AS network,?::text AS contract) w
-            LEFT JOIN chain_sweep_marks m ON m.network=w.network AND m.token=w.contract AND m.address=a.address
-          WHERE ${unsettled('w.network', 'w.contract', 'a.address')} LIMIT 1`).get(items.map(i => i.address), network.id, token.contract)) return null;
+        if (await this.anyUnsettled(network, token.contract, items.map(i => i.address))) return null;
         const created = await db.prepare(`INSERT INTO chain_sweeps(network,chain_id,factory,payer,nonce,token,symbol,decimals,reason,addresses,expected_units,
           tx_type,gas_limit,gas_estimate,l1_fee_wei,state,next_check_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?) RETURNING id`)
           .get(network.id, network.chainId, network.factory, this.gasPayer, nonce, token.contract, token.symbol, token.decimals, batch.reason, items.length,
@@ -1418,15 +1416,25 @@ export class ChainSweeper {
     return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), { tip, maxFee });
   }
 
-  /** Saves the next attempt of an open sweep, unless another process or a block was faster; its hash, to be sent. */
-  private async another(network: ChainNetwork, sweep: DatabaseRow, attempt: number, raw: string, fees: { tip: bigint; maxFee: bigint }): Promise<string | null> {
+  /** Whether a transfer of the token that is not settled yet lies on one of the addresses: see unsettled(). */
+  private async anyUnsettled(network: ChainNetwork, contract: string, addresses: string[]) {
+    return !!await this.db.prepare(`SELECT 1 FROM unnest(?::text[]) AS a(address) CROSS JOIN (SELECT ?::text AS network,?::text AS contract) w
+        LEFT JOIN chain_sweep_marks m ON m.network=w.network AND m.token=w.contract AND m.address=a.address
+      WHERE ${unsettled('w.network', 'w.contract', 'a.address')} LIMIT 1`).get(addresses, network.id, contract);
+  }
+
+  /**
+   * Saves the next attempt of an open sweep, unless another process or a block was faster; its hash, to be sent. `clean`: addresses that must
+   * hold only settled money at that moment, or nothing is saved.
+   */
+  private async another(network: ChainNetwork, sweep: DatabaseRow, attempt: number, raw: string, fees: { tip: bigint; maxFee: bigint }, clean?: string[]): Promise<string | null> {
     const hash = transactionHash(raw), at = this.now(), { tip, maxFee } = fees;
     let written: boolean;
     try {
       written = await this.write(network, async () => {
         const open = await this.db.prepare("SELECT 1 FROM chain_sweeps WHERE id=? AND state='open' AND seen_block IS NULL").get(sweep.id);
         const last = await this.db.prepare('SELECT max(attempt) AS n FROM chain_sweep_txs WHERE sweep_id=?').get(sweep.id);
-        if (!open || Number(last?.n) !== attempt - 1) return false;
+        if (!open || Number(last?.n) !== attempt - 1 || (clean && await this.anyUnsettled(network, String(sweep.token), clean))) return false;
         await this.db.prepare('INSERT INTO chain_sweep_txs(hash,sweep_id,attempt,raw,max_fee_wei,tip_wei,created_at) VALUES (?,?,?,?,?,?,?)')
           .run(hash, sweep.id, attempt, raw, maxFee, tip, at);
         return true;
@@ -1444,7 +1452,8 @@ export class ChainSweeper {
    * TRON: an attempt waits for a block until its own end at the price it was signed with. Once the final blocks of both providers are past that
    * end and the factory's final count still stands at the sweep's number, the attempt can never move anything any more. When no block took it, the
    * same sweep is signed anew with a new end. When a block took it and it failed there, or it cannot be signed again (ten attempts, no key,
-   * other settings, a dearer price), the sweep is given up: its number is unused, and the next decision after the pause takes it.
+   * other settings, a dearer price, money on one of its addresses that came since and is not settled or is held), the sweep is given up: its number
+   * is unused, and the next decision after the pause takes it. On the other networks an old attempt can still move such money, here none can.
    * Null while the attempt may still run, or while the coin for another is missing.
    */
   private async renew(network: ChainNetwork, sweep: DatabaseRow, attempts: DatabaseRow[]): Promise<string | 'released' | null> {
@@ -1456,10 +1465,11 @@ export class ChainSweeper {
     // Read after the heads: this state holds everything up to them.
     if ((await Promise.all(roles.map(r => r.nonce(String(sweep.factory), 'finalized')))).some(n => n > nonce)) return null;
     const failed = (await Promise.all(roles.map(r => r.transaction(String(newest.hash))))).includes(true);
-    const settings = network.sweep, price = settings && !failed ? { ...this.price(network, await rpc.primary.fees('tron')), energy: await rpc.primary.energy!(this.gasPayer) } : null;
+    const items = await this.db.prepare('SELECT salt,address FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(id), addresses = items.map(i => String(i.address));
+    const unclean = await this.anyUnsettled(network, String(sweep.token), addresses);
+    const settings = network.sweep, price = settings && !failed && !unclean ? { ...this.price(network, await rpc.primary.fees('tron')), energy: await rpc.primary.energy!(this.gasPayer) } : null;
     if (price && !price.over && attempts.length < MAX_ATTEMPTS && this.signer?.address === sweep.payer && !this.signerBroken && sweep.factory === network.factory
       && Number(sweep.chain_id) === network.chainId && network.tokens.some(t => t.contract === sweep.token)) {
-      const items = await this.db.prepare('SELECT salt FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(id);
       const saved = { ...network, sweep: { ...settings!, maxAddresses: Number(sweep.addresses) } }, gasLimit = BigInt(sweep.gas_limit);
       const balance = await rpc.primary.balance(this.gasPayer), need = burned(gasLimit, price) * price.maxFee + BigInt(String(sweep.l1_fee_wei));
       await this.saveGas(network, balance);
@@ -1467,14 +1477,14 @@ export class ChainSweeper {
       const fields = buildSweepTransaction(saved, String(sweep.token), items.map(i => String(i.salt)), nonce, price, gasLimit,
         { owner: this.gasPayer, ...await rpc.primary.reference!() });
       const signature = this.sign(fields);
-      if (signature) return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), price);
+      if (signature) return this.another(network, sweep, Number(newest.attempt) + 1, signedRaw(fields, signature), price, addresses);
     }
     const now = this.now();
     const released = (await this.write(network, () => this.db.prepare(`UPDATE chain_sweeps SET state='released',end_reason='rejected',ended_at=?,updated_at=?
       WHERE id=? AND state='open' AND seen_block IS NULL`).run(now, now, id))).changes > 0;
     if (released) {
       this.alert(network, 'sweep-rejected', { sweep: id }, `Chain gateway sweep ${id} on ${network.id}: number ${nonce}, ${failed ? 'the transaction failed in a block'
-        : 'no block took the transaction before its end'}; nothing was moved and the network waits 6 hours`, false, String(id));
+        : 'no block took the transaction before its end'}${unclean ? ', and money that is not settled came to its addresses since' : ''}; nothing was moved and the network waits 6 hours`, false, String(id));
     }
     return released ? 'released' : null;
   }

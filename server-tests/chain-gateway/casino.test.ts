@@ -203,7 +203,7 @@ test('addresses of the cashier itself, wrong addresses and wrong amounts are ref
   await assert.rejects(f.ask(100n * USD, { address: '0x1234' }), refused(400, /40 символов/));
   await assert.rejects(f.ask(1n), refused(400, /до цента/));
   await assert.rejects(f.ask(0n), refused(400, /Укажи сумму/));
-  await assert.rejects(f.ask(100n * USD, { network: 'other' }), refused(404, /не в Safe/));
+  await assert.rejects(f.ask(100n * USD, { network: 'other' }), refused(404, /сейчас не вывести/));
   await assert.rejects(f.ask(100n * USD, { more: 1 }), refused(400, /Укажи сумму/));
   assert.deepEqual(await f.alertCodes(), []);
 });

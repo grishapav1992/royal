@@ -21,20 +21,21 @@ const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'b
 type Wallet = { request(call: { method: string; params?: unknown[] }): Promise<unknown> };
 const wallet = () => (window as { ethereum?: Wallet }).ethereum;
 const NO_SIGNATURE = 'Кошелёк не подписал, ничего не отправлено.';
-/** Просит у кошелька подпись вывода. */
-async function sign(w: ChainCasinoWithdrawal): Promise<string> {
+/** Просит у кошелька подпись вывода; choose: сначала спрашивает, каким счётом, потому что прошлая подпись была не от владельца. */
+async function sign(w: ChainCasinoWithdrawal, choose: boolean): Promise<{ account: string; signature: string }> {
   const own = wallet();
   if (!own) throw new Error('В этом браузере нет кошелька. Открой кабинет в браузере MetaMask на телефоне.');
-  let signature: unknown;
+  let signature: unknown, account = '';
   try {
-    const [account] = await own.request({ method: 'eth_requestAccounts' }) as string[];
+    if (choose) await own.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+    [account = ''] = await own.request({ method: 'eth_requestAccounts' }) as string[];
     signature = await own.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(w.typedData)] });
   } catch (error) {
     // 4001: отказ самого владельца.
     throw new Error((error as { code?: number }).code === 4001 ? NO_SIGNATURE : `${NO_SIGNATURE} Ответ кошелька: ${(error as Error).message ?? 'без объяснения'}`);
   }
   if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new Error('Кошелёк ответил не подписью. Ничего не отправлено.');
-  return signature;
+  return { account, signature };
 }
 const fee = (n: ChainCasinoNetwork, wei: string) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: 6 }) + ' ' + (n.native ?? 'ETH');
 /** Сумма так, как её вписывают на сайте Safe: 100 или 12.5. */
@@ -56,16 +57,20 @@ export function casinoAmount(text: string): string {
 export function createCasinoTab(deps: Deps) {
   const { api, notice, modal, h, date, money, active, environment } = deps;
   let content: HTMLElement, sequence = 0, view: ChainCasinoView | undefined, timer = 0;
+  /** Кошелёк спрашивает подпись или сервер отвечает: раздел не перерисовывается под рукой. */
+  let working = false, choose = false;
 
   async function load(target: HTMLElement, quiet = false) {
     content = target;
     if (!active()) return;
     window.clearTimeout(timer);
+    if (quiet && working) { again(); return; }
     const run = ++sequence;
     if (!quiet) content.innerHTML = '<div class="loading"><span></span>Считаем свободные деньги казино…</div>';
     try {
       const result = await api('chain/casino' + (quiet ? WATCH : ''));
       if (run !== sequence || !active()) return;
+      if (quiet && working) { again(); return; }
       view = result; render();
     } catch (error) {
       if (run !== sequence || !active()) return;
@@ -188,17 +193,23 @@ export function createCasinoTab(deps: Deps) {
     if (!cancel || !error) return;
     for (const button of [signing, send]) if (button) button.onclick = async () => {
       const label = button.textContent!;
-      const busy = (on: boolean) => { for (const b of [signing, send]) if (b) b.disabled = on; };
+      const busy = (on: boolean) => { for (const b of [signing, send]) if (b) b.disabled = on; working = on; };
       busy(true); button.textContent = button === signing ? 'Ждём кошелёк…' : 'Ищем подпись…'; error.textContent = '';
+      let signed: { account: string; signature: string } | undefined;
       try {
-        const signature = button === signing ? await sign(w) : undefined;
-        const sent = await api('chain/casino/send', { id: w.id, ...signature ? { signature } : {} }) as ChainCasinoWithdrawal;
+        signed = button === signing ? await sign(w, choose) : undefined;
+        const sent = await api('chain/casino/send', { id: w.id, ...signed ? { signature: signed.signature } : {} }) as ChainCasinoWithdrawal;
+        working = choose = false;
         if (sent.state === 'sending') notice('Подпись проверена, перевод отправлен.');
         else if (sent.state === 'cancelled') notice('Эта заявка отменена, ничего не отправлено.', true);
         else notice('Этот перевод уже прошёл, второй раз ничего не отправлено.');
         settle(w, sent);
       }
-      catch (e) { error.textContent = (e as Error).message; busy(false); button.textContent = label; }
+      catch (e) {
+        // Кошелёк помнит прошлый счёт и сам его не меняет: в следующий раз он спросит, каким подписывать.
+        choose = !!signed;
+        error.textContent = (e as Error).message + (signed ? ` Подписывал счёт ${signed.account}.` : ''); busy(false); button.textContent = label;
+      }
     };
     const file = panel.querySelector<HTMLButtonElement>('[data-casino-file]');
     if (file) file.onclick = () => {
@@ -207,7 +218,8 @@ export function createCasinoTab(deps: Deps) {
     };
     cancel.onclick = () => {
       const el = modal(`<h2>Отменить вывод?</h2><p>Сервер ничего не отправит.</p>
-        <p class="action-explanation">${vault ? 'Если ты уже подписал, подпись лежит только на сервере, он её не отправит. Через сутки после заявки она перестанет действовать сама.' : `Если ты уже подписал, операция ${w.safeNonce} останется в очереди на сайте Safe, и подпись продолжит действовать. Не нажимай там «Execute», иначе перевод всё равно уйдёт. Подпись сгорит, когда в Safe пройдёт другая операция с номером ${w.safeNonce}, например новая заявка.`}</p>
+        <p class="action-explanation">${vault ? w.note ? 'Подпись уже уходила в сеть, поэтому до конца суток после заявки этот перевод ещё может пройти, на тот же адрес. Потом она перестанет действовать сама.'
+          : 'Если ты уже подписал, подпись лежит только на сервере, он её не отправит. Через сутки после заявки она перестанет действовать сама.' : `Если ты уже подписал, операция ${w.safeNonce} останется в очереди на сайте Safe, и подпись продолжит действовать. Не нажимай там «Execute», иначе перевод всё равно уйдёт. Подпись сгорит, когда в Safe пройдёт другая операция с номером ${w.safeNonce}, например новая заявка.`}</p>
         <button class="primary" id="casino-cancel">Отменить вывод</button><p class="form-error" role="alert"></p>`);
       const button = el.querySelector<HTMLButtonElement>('#casino-cancel')!;
       button.onclick = async () => {

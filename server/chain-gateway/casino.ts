@@ -106,7 +106,7 @@ export class ChainCasino {
   /** The networks whose casino wallet is a Safe or the vault of TRON: only there the phone of the owner signs. */
   private get networks() { return this.chain.config.enabled ? this.chain.config.networks.filter(n => n.payout?.safe) : []; }
   private network(id: unknown): ChainNetwork {
-    return this.networks.find(n => n.id === id) ?? fail(404, 'В этой сети деньги казино лежат не в Safe.');
+    return this.networks.find(n => n.id === id) ?? fail(404, 'В этой сети деньги казино сейчас не вывести.');
   }
 
   /** Why nothing can be taken in this network at all, whatever the amount. */

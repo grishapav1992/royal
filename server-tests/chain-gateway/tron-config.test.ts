@@ -32,7 +32,7 @@ test('the settings of TRON: T addresses become ours, the vault is the treasury a
   assert.deepEqual([n.payout?.txType, n.payout?.maxFeeWei, n.payout?.symbol], ['tron', 210n * SUN, 'TRX']);
   // The form a contract tool prints is taken too.
   assert.deepEqual([read(x => { x.factory = FACTORY; x.treasury = VAULT; }).treasury, n.creditAt], [VAULT, undefined]);
-  assert.deepEqual([abnormalGas({ id: 'tron' }, 2) > 2n * 130_285n + 60_000n, payoutGasCap(n)], [true, 300_000n]);
+  assert.deepEqual([abnormalGas({ id: 'tron' }, 2) > 2n * 130_285n + 60_000n, payoutGasCap(n)], [true, 400_000n]);
 });
 
 test('what does not fit TRON stops the start or turns the payouts off with a reason', () => {

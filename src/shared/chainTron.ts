@@ -16,8 +16,10 @@ export const chainAddressFault = (network: string, text: string) => isTronNetwor
 export const chainAddressSample = (network: string) => isTronNetwork(network) ? 'T…' : '0x…';
 
 const TRONSCAN: Record<string, string> = { tron: 'https://tronscan.org/#/transaction/', 'tron-nile': 'https://nile.tronscan.org/#/transaction/' };
-/** The page of a transaction; the explorer of TRON writes a hash without 0x. */
-export const tronTransactionLink = (network: string, hash: string) => TRONSCAN[network] ? TRONSCAN[network] + hash.replace(/^0x/, '') : null;
+/** A transaction hash as the explorers of the network write it: without 0x on TRON. */
+export const shownHash = (network: string, hash: string) => isTronNetwork(network) ? hash.replace(/^0x/, '') : hash;
+/** The page of a transaction. */
+export const tronTransactionLink = (network: string, hash: string) => TRONSCAN[network] ? TRONSCAN[network] + shownHash(network, hash) : null;
 
 const LATER = 'Срок отправленной транзакции в TRON 10 минут. Если за это время она не попала в блок, сервис подпишет новую с тем же номером. ';
 // In this order: whole sentences first, then turns of phrase, then single words.
@@ -76,6 +78,8 @@ export const TRON_WORDS: readonly (readonly [string | RegExp, string])[] = [
   ['владельца Safe', 'владельца кошелька казино'], ['владелец Safe', 'владелец кошелька казино'],
   ['снять паузу может только Safe', 'снять паузу может только владелец'], ['Снять паузу может только Safe: транзакцией Safe запланируй', 'Снять паузу может только владелец: своей подписью запланируй'],
   ['Снять паузу может только Safe.', 'Снять паузу может только владелец своей подписью.'],
+  ['Нажми «Проверить подпись и отправить»: кабинет найдёт его, а второй раз не отправит.', 'Нажми «Отправить с прежней подписью»: кабинет найдёт его, а второй раз не отправит.'],
+  ['Проверь подпись ещё раз.', 'Отправь перевод ещё раз.'],
   ['ничего не подписывай в Safe,', 'ничего не подписывай,'], ['с плательщиком модуля в Safe', 'с плательщиком в кошельке казино'],
   ['деньги остались в Safe.', 'деньги остались в кошельке казино.'], ['Операция с этим номером в Safe уже выполнена', 'Операция владельца с этим номером уже выполнена'],
   ['пока не посмотришь историю Safe', 'пока не посмотришь переводы кошелька казино в обозревателе блоков'],
@@ -86,7 +90,7 @@ export const TRON_WORDS: readonly (readonly [string | RegExp, string])[] = [
   ['модуль из payout.safe.module и предел цены газа maxFeeGwei не меньше payout.maxFeeGwei', 'кошелёк казино из treasury и предел maxEnergySun не меньше payout.maxEnergySun'],
   ['payout.safe.delay', 'payout.vaultDelay'],
 
-  [/(\d) [Gg]wei/g, '$1 sun'], [/maxFeeGwei/g, 'maxEnergySun'], [/много газа/g, 'много энергии'], [/больше газа/g, 'больше энергии'], [/ газа(?![а-яё])/g, ' энергии'],
+  [/0x([0-9a-f]{64})(?![0-9a-f])/g, '$1'], [/(\d) [Gg]wei/g, '$1 sun'], [/maxFeeGwei/g, 'maxEnergySun'], [/много газа/g, 'много энергии'], [/больше газа/g, 'больше энергии'], [/ газа(?![а-яё])/g, ' энергии'],
   [/одуль вывода/g, 'одуль'], [/одуля вывода/g, 'одуля'],
   [/Модулем(?![а-яё])/g, 'Кошельком казино'], [/модулем(?![а-яё])/g, 'кошельком казино'], [/Модуля(?![а-яё])/g, 'Кошелька казино'], [/модуля(?![а-яё])/g, 'кошелька казино'],
   [/Модуле(?![а-яё])/g, 'Кошельке казино'], [/модуле(?![а-яё])/g, 'кошельке казино'], [/Модуль(?![а-яё])/g, 'Кошелёк казино'], [/модуль(?![а-яё])/g, 'кошелёк казино'],

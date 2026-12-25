@@ -2,6 +2,7 @@ import { keccak256 } from './keccak';
 import { rlpEncode, type RlpItem } from './rlp';
 import { forwarderImplementation, normalizeAddress } from './address';
 import type { ChainNetwork } from './config';
+import { isTronNetwork } from '../../src/shared/chainTron';
 import { SUN, isTronChain, isTronSigned, tronDigest, tronRawData, tronSigned, tronTransactionId, type TronCall, type TronReference } from './tron';
 
 // The one transaction the sweeper signs: factory.sweep(salts, token) with value 0, as EIP-1559 (type 2), EIP-155 (legacy) or a TRON call (41).
@@ -231,8 +232,14 @@ export const MAX_PAYOUT_GAS = 300_000n;
  * a few hundred thousand normally, millions while L1 is expensive. The price ceiling and the coin reserve still bound what it costs.
  */
 export const MAX_ARBITRUM_PAYOUT_GAS = 5_000_000n;
+/**
+ * TRON counts in energy, and USDT there takes 130 285 of it to an address that holds none (measured on 25.12.2026). The vault reads every payment
+ * of its last day beside it, at most 200 of them, up to 90 000 more; and a third is added to every estimate.
+ */
+export const MAX_TRON_PAYOUT_ENERGY = 400_000n;
 /** Gas ceiling of one payout on this network. */
-export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS : MAX_PAYOUT_GAS;
+export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS
+  : isTronNetwork(network.id) ? MAX_TRON_PAYOUT_ENERGY : MAX_PAYOUT_GAS;
 /** Gas of a transfer of the network coin without data: the zero-value transfer of the casino wallet to itself that cancels a stuck payout. */
 export const CANCEL_GAS = 21_000n;
 /**

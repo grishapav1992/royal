@@ -158,6 +158,32 @@ test('no block takes the transaction: nothing else is signed before its end, the
   assert.equal(f.node.mined.filter(m => m.type === 41).length, 1);
 });
 
+test('dirty money comes to an address while its sweep waits for a block: the sweep is not signed again, and takes nothing until the owner has decided', async () => {
+  const f = await setup(), id = await f.player(), tx = '0x' + 'd'.repeat(64);
+  await f.mint([[id, 150n * USD]]);
+  f.advance(2 * MINUTE);
+  await f.sweeper.step();
+  assert.equal((await f.txs()).length, 1);
+  const waiting = f.node.hold(), { block, logs } = await f.block([mintCall(f.usdt, f.address(id), 40n * USD)]);
+  await f.db.prepare(`INSERT INTO chain_deposit_checks(id,network,account_id,address,token,contract,sender,tx_hash,log_index,block_number,block_hash,raw_amount,units,log_json,state,
+    cause,held_at,next_try_at,found_at,created_at,updated_at) VALUES (?,?,?,?,'USDT',?,?,?,?,?,?,?,?,'{}','review','score',?,?,?,?,?)`).run(`${f.network.id}:${tx}:${logs[0][0]}`, f.network.id, id,
+    f.address(id), f.usdt, WALLET.address, tx, logs[0][0], block, f.node.blockHash(block), String(40n * USD), 40n * USD, f.now, f.now, f.now, f.now, f.now);
+  waiting();
+  // Its end passes without a block.
+  const blocked = async () => { const back = f.node.hold(); await f.block(); f.node.finalize(); back(); };
+  for (let i = 0; i < 8; i++) { f.advance(2 * MINUTE); await blocked(); }
+  await f.drive(4);
+  assert.deepEqual([(await f.txs()).length, (await f.sweeps()).map(s => s.state), await f.held()], [1, ['released'], 0n], f.lines.join('\n'));
+  assert.ok(f.codes().includes('sweep-rejected'));
+  assert.match(f.lines.join('\n'), /money that is not settled came to its addresses since/);
+  f.advance(PAUSE_MS);
+  await f.drive(4);
+  assert.equal(await f.held(), 0n, 'the owner has not decided');
+  await f.db.prepare("UPDATE chain_deposit_checks SET state='released',decision='credit',decision_id=?,decided_by=?,decided_at=?,decision_reason='ok',released_at=?").run(randomUUID(), randomUUID(), f.now, f.now);
+  await f.drive(6);
+  assert.deepEqual([(await f.sweeps()).at(-1)!.state, await f.held()], ['final', 190n * USD], f.lines.join('\n'));
+});
+
 test('the answer to a send is lost: the node has the transaction, so it is not signed again', async () => {
   const f = await setup(), id = await f.player();
   await f.mint([[id, 150n * USD]]);

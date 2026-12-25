@@ -8,6 +8,7 @@ import { compileGatewayContracts } from '../../scripts/crypto-gateway/compile-co
 import { createTronEvm } from '../../scripts/crypto-gateway/tron-evm';
 import { versionSalt } from '../../server/chain-gateway/address';
 import { TRON_CHAIN_ID, TRON_NILE_CHAIN_ID, tronAddress } from '../../server/chain-gateway/tron';
+import { payoutGasCap } from '../../server/chain-gateway/transaction';
 import { tronDepositAddress, tronDepositAddressForSalt, tronForwarderLogic } from '../../server/chain-gateway/tron-code';
 
 // The contracts of the TRON network on a local EVM that makes CREATE2 addresses the way TRON does. The same bytes were run by a free
@@ -35,7 +36,7 @@ interface Limits { minimum: bigint; maximum: bigint; playerDay: bigint; casinoDa
 const LIMITS: Limits = { minimum: 1n * USD, maximum: 500n * USD, playerDay: 1000n * USD, casinoDay: 2000n * USD, reserve: 100n * USD, withdrawals: 3, singleBps: 5000, playerBps: 6000, casinoBps: 9000 };
 const limitWords = (l: Limits) => Object.values(l).map(v => word(BigInt(v))).join('');
 
-interface Result { ok: boolean; value: string; created?: string; logs: { address: string; topics: string[]; data: string }[] }
+interface Result { ok: boolean; value: string; created?: string; logs: { address: string; topics: string[]; data: string }[]; energy: bigint }
 class Chain {
   time = START;
   constructor(readonly evm: EVM) {}
@@ -50,7 +51,7 @@ class Chain {
     // A transaction of its own: transient storage must not outlive the call.
     this.evm.transientStorage.clear();
     const r = await this.evm.runCall({ block: { header }, caller: createAddressFromString(from), to: to ? createAddressFromString(to) : undefined, data: toBytes(data), value, gasLimit: 20_000_000n });
-    return { ok: !r.execResult.exceptionError, value: hex(r.execResult.returnValue), created: r.createdAddress?.toString().toLowerCase(),
+    return { ok: !r.execResult.exceptionError, energy: r.execResult.executionGasUsed, value: hex(r.execResult.returnValue), created: r.createdAddress?.toString().toLowerCase(),
       logs: (r.execResult.logs ?? []).map(([address, topics, payload]) => ({ address: '0x' + hex(address), topics: topics.map(t => hex(t)), data: hex(payload) })) };
   }
   async deploy(name: string, args = '') {
@@ -232,6 +233,22 @@ describe('TRON vault', () => {
     }
     assert.equal(await sequence(chain, vault), 1n);
     assert.equal(await chain.balance(token, player(1)), 200n * USD);
+    // An owner is a recipient like any other: a payout to one must not hold up those behind it.
+    assert.equal((await chain.call(PAYER, vault, payData(1, 2, 2, keys[1].address, 10n * USD, chain.time))).value, YES);
+  });
+
+  it('pays and gives out the whole sum or nothing once the token keeps a fee', async () => {
+    const chain = await Chain.start(), token = await chain.deploy('TestFeeToken'), vault = await chain.deploy('RoyalTronVault', vaultArgs(token)), t = chain.time;
+    await chain.mint(token, vault, 1_000n * USD);
+    const out = withdrawData(player(2), 10n, 0n, t, sign(typed(vault, withdrawalStruct(player(2), 10n, 0n, 0, t))));
+    await chain.call(DEPLOYER, token, selector('setFee(uint256)') + word(USD));
+    assert.equal((await chain.call(PAYER, vault, payData(0, 1, 1, player(1), 10n * USD, t))).ok, false);
+    assert.equal((await chain.call(STRANGER, vault, out)).ok, false);
+    assert.deepEqual([await sequence(chain, vault), await chain.balance(token, vault)], [0n, 1_000n * USD]);
+    await chain.call(DEPLOYER, token, selector('setFee(uint256)') + word(0));
+    assert.equal((await chain.call(PAYER, vault, payData(0, 1, 1, player(1), 10n * USD, t))).value, YES);
+    assert.equal((await chain.call(STRANGER, vault, out)).ok, true);
+    assert.deepEqual([await chain.balance(token, player(1)), await chain.balance(token, player(2))], [10n * USD, 10n * USD]);
   });
 
   it('uses up the number without paying whenever a payment does not fit', async () => {
@@ -242,7 +259,7 @@ describe('TRON vault', () => {
       ['late', payData(1, 2, 2, player(2), 10n * USD, t - 1n)], ['the same payment', payData(1, 1, 2, player(2), 10n * USD, t)],
       ['below the minimum', payData(1, 2, 2, player(2), USD - 1n, t)], ['above the maximum', payData(1, 2, 2, player(2), 500n * USD + 1n, t)],
       ['to nobody', payData(1, 2, 2, '0x' + '0'.repeat(40), 10n * USD, t)], ['to the token', payData(1, 2, 2, token, 10n * USD, t)],
-      ['to the vault', payData(1, 2, 2, vault, 10n * USD, t)], ['to an owner', payData(1, 2, 2, keys[1].address, 10n * USD, t)],
+      ['to the vault', payData(1, 2, 2, vault, 10n * USD, t)],
       ['to the payer', payData(1, 2, 2, PAYER, 10n * USD, t)],
       ['without an id', payData(1, 2, 2, player(2), 10n * USD, t).replace(word(id(2)), word(0))], ['without a player', payData(1, 2, 2, player(2), 10n * USD, t).replace(word(who(2)), word(0))],
     ];
@@ -295,10 +312,15 @@ describe('TRON vault', () => {
   it('remembers 200 payments a day and pays no more until the oldest is a day old', async () => {
     const wide = { ...LIMITS, withdrawals: 1000, casinoBps: 10_000, singleBps: 5000, playerBps: 6000 };
     const { chain, vault } = await vaultChain({ limits: wide });
+    const energy: bigint[] = [];
     for (let n = 0; n < 200; n++) {
-      assert.equal((await chain.call(PAYER, vault, payData(n, n, n, player(n + 1), USD, chain.time))).value, YES, String(n));
+      const paid = await chain.call(PAYER, vault, payData(n, n, n, player(n + 1), USD, chain.time));
+      assert.equal(paid.value, YES, String(n)); energy.push(paid.energy);
       if (n === 0) chain.time += 10n;
     }
+    // A payment reads the whole last day: the busiest one still fits the ceiling with the third on top that the gateway asks for,
+    // even where the transfer itself takes 130 285 energy (USDT to an address without any, measured on 25.12.2026).
+    assert.ok((130_285n + energy[199]) * 13n / 10n < payoutGasCap({ id: 'tron' }), String(energy[199]));
     assert.equal((await quote(chain, vault, 500, 500))[7], 0n);
     assert.equal((await chain.call(PAYER, vault, payData(200, 200, 200, player(1), USD, chain.time))).value, NO);
     chain.time = START + DAY;

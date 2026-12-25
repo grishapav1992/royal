@@ -2,7 +2,7 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
-import { inNetworkWords } from './chainTron';
+import { inNetworkWords, isTronNetwork } from './chainTron';
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
 
@@ -1297,7 +1297,8 @@ export function chainStandbyLine(standby: ChainPayoutStandbyStatus | null | unde
   coin: (wei: string) => string): { text: string; level: '' | 'warning' } | null {
   if (!standby) return null;
   const { probe } = standby, gas = standby.gas.find(g => g.network === network), low = !!gas && BigInt(gas.wei) < BigInt(gas.lowWei);
-  const key = `Ключ ${gas?.address ?? standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
+  // The key has its own form of address on TRON, told with its balance: until then none is shown, for nobody to pay to the other one.
+  const key = !gas && isTronNetwork(network) ? '' : `Ключ ${gas?.address ?? standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
   if (!probe) return { text: `ещё не проверялся. ${key}`, level: '' };
   if (probe.ok) return { text: `готов, проверен ${date(probe.at)}. ${key}`, level: low ? 'warning' : '' };
   const refusal = chainSignerRefusal('server', probe.cause);

@@ -10,8 +10,8 @@ import { SUN, tronAddress } from '../../server/chain-gateway/tron';
 
 // Every text of the cabinet about a network, said about TRON: nothing there is a Safe, a module or gas, and no price is raised.
 
-/** Words that name what TRON does not have. */
-const FOREIGN = /Safe|модул|gwei|(?<![а-яё])газ(?:а|у|ом|е)?(?![а-яё])|maxFeeGwei|enableModule|payout\.(?:safe|treasury)|sweep\.treasury|пуст[а-яё]+ транзакц|цен[а-яё]+ повыша|повыша[а-яё]+ цен/i;
+/** Words that name what TRON does not have, the button of the cabinet that looks for a signature on the site of Safe among them. */
+const FOREIGN = /Safe|Проверь подпись|«Проверить подпись|0x[0-9a-f]{64}|модул|gwei|(?<![а-яё])газ(?:а|у|ом|е)?(?![а-яё])|maxFeeGwei|enableModule|payout\.(?:safe|treasury)|sweep\.treasury|пуст[а-яё]+ транзакц|цен[а-яё]+ повыша|повыша[а-яё]+ цен/i;
 const money = (units: string) => units, date = () => '25.12';
 
 /** Every value the texts compare a cause, a state or a kind with, read from the source, so a new one is read here too. */
@@ -21,7 +21,7 @@ const VALUES = [...new Set([...source.matchAll(/(?:=== |^ {2})'?([a-z][a-z0-9-]*
 function alertTexts(network: string): string[] {
   const said = new Set<string>();
   for (const code of Object.keys(admin.CHAIN_ALERT_LEVEL) as admin.ChainAlertCode[]) for (const cause of VALUES) for (const kind of ['turnkey', 'server']) {
-    for (const extra of [{}, { delegate: '0x1' }, { scope: 'casino' }]) {
+    for (const extra of [{}, { delegate: '0x1' }, { scope: 'casino' }, { tx: '0x' + 'ab'.repeat(32) }]) {
       const params = { cause, kind, state: cause, cap: '210', needed: '1', balance: '1', low: '1', symbol: 'TRX', module: 'T1', nonce: '7', payout: '7d1f2a40-5b6c-4d7e-8f90-a1b2c3d4e5f6',
         units: '1000000', token: 'USDT', native: 'TRX', limit: '5', gas: '9', ...extra };
       const { title, advice } = admin.chainAlertText({ id: 1, day: '2026-12-25', network, key: code, code, params, firstAt: 1, lastAt: 1, repeats: 1 }, 'TRON', money);

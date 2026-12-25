@@ -2,7 +2,7 @@ import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
-import { chainAddressFault, chainAddressSample } from '../shared/chainTron';
+import { chainAddressFault, chainAddressSample, shownHash } from '../shared/chainTron';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
 import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, payoutLeftover, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
@@ -309,14 +309,14 @@ export class CryptoWalletUI {
     for (const deposit of chainDeposits.snapshot?.deposits ?? []) {
       const [label, tone] = CHAIN_STATUS[deposit.state];
       rows.push({ id: deposit.txHash, kind: 'deposit', title: translateText('Пополнение · перевод'),
-        detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${deposit.txHash.slice(0, 10)}…`,
+        detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${shownHash(deposit.network, deposit.txHash).slice(0, 10)}…`,
         units: deposit.units, sign: deposit.state === 'credited' || deposit.state === 'lost' ? '+' : '', status: translateText(label), tone, active: OPEN_DEPOSIT_STATES.includes(deposit.state), createdAt: deposit.createdAt });
     }
     const payouts = chainPayouts.snapshot?.payouts ?? [];
     for (const payout of payouts) {
       const [label, tone] = PAYOUT_STATUS[payout.state];
       rows.push({ id: payout.id, kind: 'withdrawal', title: translateText('Вывод · перевод'),
-        detail: `${payout.token} · ${payout.networkName} · ${this.when(payout.createdAt)} · ${shortAddress(payout.address)}${payout.txHash ? ' · tx ' + payout.txHash.slice(0, 10) + '…' : ''}`,
+        detail: `${payout.token} · ${payout.networkName} · ${this.when(payout.createdAt)} · ${shortAddress(payout.address)}${payout.txHash ? ' · tx ' + shownHash(payout.network, payout.txHash).slice(0, 10) + '…' : ''}`,
         units: payout.units, sign: RETURNED.includes(payout.state) ? '' : '−', status: translateText(label), tone,
         active: OPEN_PAYOUT_STATES.includes(payout.state), createdAt: payout.createdAt });
     }
@@ -924,7 +924,7 @@ export class CryptoWalletUI {
       text.append(el('strong', '', `${money(payout.units)} ${payout.token} · ${payout.networkName}`), el('span', '', serverText(payout.text, CHAIN_PAYOUT_TEXT[payout.state])),
         el('span', '', tr`на ${shortAddress(payout.address)} · ${this.moment(payout.createdAt)}`));
       if (payout.txHash) {
-        const tx = el('span', 'cashier-tx', tr`Транзакция ${payout.txHash.slice(0, 10)}…${payout.txHash.slice(-6)}`); tx.title = payout.txHash; text.append(tx);
+        const hash = shownHash(payout.network, payout.txHash), tx = el('span', 'cashier-tx', tr`Транзакция ${hash.slice(0, 10)}…${hash.slice(-6)}`); tx.title = hash; text.append(tx);
       }
       side.append(el('strong', '', `${RETURNED.includes(payout.state) ? '' : '−'}${money(payout.units)}`), el('span', 'cashier-pill tone-' + tone, translateText(label)));
       if (payout.cancellable) {

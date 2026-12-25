@@ -42,8 +42,6 @@ contract RoyalTronVault {
     }
     /// One storage slot, written once per payment: a new slot costs TRON four times what a used one does.
     struct Desk { address payer; uint64 sequence; uint16 cursor; bool paused; }
-    /// One storage slot. player and id are the first eight bytes of their hashes: a coincidence could only refuse a payment, never make one.
-    struct Payment { uint40 time; uint88 amount; uint64 player; uint64 id; }
     struct Tally { uint256 player; uint256 casino; uint256 times; uint256 count; bool included; }
 
     /// Payments remembered. Full of payments younger than a day, the vault pays no more until the oldest of them is a day old.
@@ -66,7 +64,10 @@ contract RoyalTronVault {
     uint256 public threshold;
     address[] private owners;
     mapping(address => bool) public isOwner;
-    Payment[LEDGER] private recent;
+    /// Each a payment in one word: its time (the lowest 40 bits), amount (88), player and id (64 each). The last two are the first eight bytes
+    /// of their hashes: a coincidence could only refuse a payment, never make one. Every payment reads the whole last day, so the words are
+    /// taken apart by hand: read as structs, a busy day would cost more energy than the transfer itself.
+    uint256[LEDGER] private recent;
     bool private transient entered;
 
     event Paused(uint64 epoch, address by);
@@ -89,7 +90,7 @@ contract RoyalTronVault {
         checkLimits(initial);
         limits = initial;
         name(holders, needed);
-        require(allowed(worker, address(coin)));
+        require(!isOwner[worker] && allowed(worker, address(coin)));
         desk.payer = worker;
         emit PayerChanged(address(0), worker);
     }
@@ -142,7 +143,8 @@ contract RoyalTronVault {
         done = block.timestamp <= deadline && id != 0 && player != 0 && allowed(recipient, address(token)) && recipient != d.payer
             && send(d, id, player, recipient, amount);
         if (done) {
-            recent[d.cursor] = Payment(uint40(block.timestamp), uint88(amount), tag(player), tag(id));
+            // The amount fits its 88 bits: casinoDay, the largest limit, does (checkLimits).
+            recent[d.cursor] = uint256(uint40(block.timestamp)) | uint256(amount) << 40 | uint256(tag(player)) << 128 | uint256(tag(id)) << 192;
             d.cursor = uint16((d.cursor + 1) % LEDGER);
             emit Paid(id, player, number, recipient, amount);
         } else {
@@ -165,9 +167,14 @@ contract RoyalTronVault {
         Capacity memory q = capacity(d, player, id, held);
         if (q.included || q.slots == 0 || amount < q.minimum || amount > q.maximum) return false;
         if (amount > q.playerLeft || amount > q.casinoLeft || amount > q.surplus) return false;
+        ok = move(recipient, amount, held);
+    }
+
+    /// False: the token refused. A token that took or gave another amount (USDT can start to keep a fee) undoes the whole call.
+    function move(address recipient, uint256 amount, uint256 held) private returns (bool ok) {
+        uint256 had = token.balanceOf(recipient);
         (ok, ) = address(token).call(abi.encodeCall(IVaultToken.transfer, (recipient, amount)));
-        // A token that took another amount, or none, undoes the whole call.
-        if (ok) require(token.balanceOf(address(this)) == held - amount);
+        if (ok) require(token.balanceOf(address(this)) == held - amount && token.balanceOf(recipient) == had + amount);
     }
 
     // ------------------------------------------------------------------ the owners
@@ -180,9 +187,7 @@ contract RoyalTronVault {
         check(withdrawalDigest(recipient, dollars, cents, deadline), deadline, signatures);
         entered = true;
         uint256 number = orders++;
-        uint256 held = token.balanceOf(address(this));
-        (bool ok, ) = address(token).call(abi.encodeCall(IVaultToken.transfer, (recipient, amount)));
-        require(ok && token.balanceOf(address(this)) == held - amount);
+        require(move(recipient, amount, token.balanceOf(address(this))));
         entered = false;
         emit Withdrawn(number, recipient, amount);
     }
@@ -207,7 +212,7 @@ contract RoyalTronVault {
 
     /// Immediate: the old payer can no longer pay or pause from the next transaction on.
     function setPayer(address next) external onlyVault {
-        require(allowed(next, address(token)));
+        require(!isOwner[next] && allowed(next, address(token)));
         emit PayerChanged(desk.payer, next);
         desk.payer = next;
     }
@@ -270,9 +275,9 @@ contract RoyalTronVault {
         require(next.playerBps <= next.casinoBps && next.casinoBps <= 10_000);
     }
 
-    // Neither the payer nor a recipient may be the zero address, the token or the vault, and the payer holds no right of an owner.
+    // Neither the payer nor a recipient may be the zero address, the token or the vault. An owner may be paid; the payer is never one.
     function allowed(address account, address coin) private view returns (bool) {
-        return account != address(0) && account != coin && account != address(this) && !isOwner[account];
+        return account != address(0) && account != coin && account != address(this);
     }
 
     function name(address[] memory next, uint256 needed) private {
@@ -310,14 +315,22 @@ contract RoyalTronVault {
 
     // The payments of the last 24 hours, newest first.
     function tally(uint256 cursor, uint64 player, uint64 id) private view returns (Tally memory t) {
-        for (uint256 i = 0; i < LEDGER; ++i) {
-            Payment memory p = recent[(cursor + LEDGER - 1 - i) % LEDGER];
-            if (p.time == 0 || uint256(p.time) + 1 days <= block.timestamp) break;
-            ++t.count;
-            t.casino += p.amount;
-            if (p.player == player) { t.player += p.amount; ++t.times; }
-            if (p.id == id) t.included = true;
+        uint256 casino;
+        uint256 count;
+        // No sum here can overflow: 200 amounts of 88 bits, and an index within the ledger.
+        unchecked {
+            for (; count < LEDGER; ++count) {
+                cursor = (cursor == 0 ? LEDGER : cursor) - 1;
+                uint256 p = recent[cursor];
+                if (p == 0 || uint256(uint40(p)) + 1 days <= block.timestamp) break;
+                uint256 amount = uint88(p >> 40);
+                casino += amount;
+                if (uint64(p >> 128) == player) { t.player += amount; ++t.times; }
+                if (uint64(p >> 192) == id) t.included = true;
+            }
         }
+        t.casino = casino;
+        t.count = count;
     }
 
     function remaining(uint256 cap, uint256 taken) private pure returns (uint256) {
