@@ -1,15 +1,16 @@
 {
   "changed": {
+    "server/admin/report.ts": "4e8544fc4d9d3a6bfe7aaaa3d1667aca4906997e5c890bae81f6aa5d320d9ead",
     "server/chain-gateway/address.ts": "4bd3f14eba9f0b1cb9eb40fe9a81a09d5956a7b5c215b960595bba452b61b083",
-    "server/chain-gateway/casino.ts": "8264a5da8863da340760173d8f6539e6598409d3f61108b0666f0cf576f86201",
-    "server/chain-gateway/config.ts": "471c082a2882d49136c7ebc179b3775431c7a412006519018e02e1f75f02d453",
+    "server/chain-gateway/casino.ts": "30cbb3f5701cdd2c5e617966db1a2d9eb25ea85c864321e1d9b853ddd9a81671",
+    "server/chain-gateway/config.ts": "9e9a727ee3dc786f5e60ab0d57fa56bea43f998fef9af80fe10a268f1cf85167",
     "server/chain-gateway/deposits.ts": "38094a4f4fb4387fd1d9a6f260da5682febcedadfc56eef6f9ea721fada085a0",
     "server/chain-gateway/family.ts": "9547b137623d83b8b83a00db61b6b78a2ed31fd45442de4e3f355960b3b4eb8b",
     "server/chain-gateway/ledger-environment.ts": "95cdadd21959af59343d1860a184a14d1808caacbfabfb69bd05ae62ab856671",
     "server/chain-gateway/limits.ts": "19b2799a518f03ede0ded3384c917b652e99e00d0ff5440443074db6cebde013",
     "server/chain-gateway/notices.ts": "ad06e1a6c6998037170713f09fb3ec03e65c51647d60205f7f2d6787d5c3c59e",
     "server/chain-gateway/payout-checks.ts": "5ea55e9e2cc40dca0983a417019f6d622de74ed01157d4a53ae9a6084ec8f029",
-    "server/chain-gateway/payouts.ts": "580084e7a771dbf645c4ffe3cbd0465cc46ca3b5abfd0a0df0de75b8c00e562c",
+    "server/chain-gateway/payouts.ts": "78062d4cb5eb110bd6efb6e8e594b3cf58f27635f098e506ad37f6d57751935b",
     "server/chain-gateway/providers.ts": "cb27f405f747748688016d4055d7c5dedc90e18d34f43f5b7356c1e4d705abd8",
     "server/chain-gateway/rpc.ts": "ecfd0b7b505728c0e78bd2b1a65f20f89e298cbff349bddc5ad3c1ca8d93ab53",
     "server/chain-gateway/safe.ts": "1fa37c3e8031cfeff01e83a58bf71c0d58b5256a197d3a82ebd9fff8a16e3040",
@@ -19,7 +20,7 @@
     "server/chain-gateway/signing-server.ts": "20481a13e16a7e9e2a2d1279bf28fc8e47bdd024885d7f753d45ce7e92954425",
     "server/chain-gateway/sweep-rpc.ts": "6ff87f08de744a48dcf9c938ad423b84db368111266fc3dbd0db81d6640b9c1c",
     "server/chain-gateway/sweeps.ts": "38474c09776f77afd55874a0f44ba3d7f1f3634c046b081127006b865838db16",
-    "server/chain-gateway/transaction.ts": "d476489f3cbd239852cc4137848c9bdedf469cce2c3ad166855437c48fc6a689",
+    "server/chain-gateway/transaction.ts": "bd9f766d8c8657dffd921dd984b1435339b88c9eb204599ebb4542c449458c0c",
     "server/chain-gateway/tron-code.ts": "38e79fd4e8fc9b305101b249da773dbf64706ed4b39f7be5e50356e609e0cbf8",
     "server/chain-gateway/tron-rpc.ts": "af3bc7815e30bd883a27c4ac1497b3618c2dd6ed1177afb4e3b8ad9c17b99076",
     "server/chain-gateway/tron-schema.ts": "10f2e312bb49e90835eedffdf7e5bab34b70401171bf073e61c7fc2fb989bb7b",
@@ -37,6 +38,7 @@
     "src/shared/chainTron.ts": "4e5962850f9d5ec0315d9182d0b84e04adf6fc11d96dbb0f07d345fd2567f5ca"
   },
   "bases": {
+    "server/admin/report.ts": "a55991daaa9010414f556b530c05c6ad83541240393993a9e9f281f890cb2c77",
     "server/chain-gateway/address.ts": "fdf22f12aed96d6794d7695d750eaeab6043a543eea401040ebdc9cf5e379983",
     "server/chain-gateway/casino.ts": "50c47bfa7062d82b30a0591061a5c87e0b52b488587ca9a97dd16be173aab637",
     "server/chain-gateway/config.ts": "9605e16ebba73abec744c02d1827c6b79862f395ae09c95a1bb148c4e48f8d81",
