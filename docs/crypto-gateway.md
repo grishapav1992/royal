@@ -65,7 +65,7 @@ node --import tsx scripts/crypto-gateway/join-networks.ts ~/royal-launch/network
 
 Turnkey: на каждую сеть нужна своя политика, условие печатает скрипт развёртывания.
 
-Проверки: `server-tests/chain-gateway/usdt-networks.test.ts` (настоящий код USDT каждой сети в памяти), `mainnet-launch.test.ts` и `safe-operation.test.ts`. В публичных тестовых сетях, кроме Base Sepolia, ничего не проверялось.
+Проверки: `server-tests/chain-gateway/usdt-networks.test.ts` (настоящий код USDT каждой сети в памяти), `mainnet-launch.test.ts` и `safe-operation.test.ts`. Полный круг «пополнил, сыграл, вывел» для каждой сети: `cash-games.test.ts`. В публичных тестовых сетях, кроме Base Sepolia, ничего не проверялось: там нужны контракты и тестовые монеты на комиссию.
 
 
 ## USDT в TRON
@@ -168,7 +168,8 @@ Turnkey: на каждую сеть нужна своя политика, усл
 
 Чтобы пройти пополнение, игру и вывод на рабочем сайте без настоящих денег, есть отдельный выключатель `CHAIN_GATEWAY_TEST_NETWORK_ENABLED`. По умолчанию он выключен. С ним сервис на сервере (`NODE_ENV=production`) запускается, только если выполнено всё сразу:
 
-- в файле сетей одна сеть Base Sepolia (`base-sepolia`, 84532) и одна монета USDC с шестью знаками;
+- в файле сетей только публичные тестовые сети: Base Sepolia, Ethereum Sepolia, Optimism Sepolia, BNB Testnet, Polygon Amoy, Arbitrum Sepolia, Avalanche Fuji, TRON Nile. Одна или несколько сразу;
+- в каждой ровно одна монета, такая же, как в её основной сети: USDC в Base Sepolia, USDT в остальных. Знаков шесть, у BNB Testnet восемнадцать;
 - задан список `CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS`: новую кассу видят только эти аккаунты;
 - `CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED` выключен. Других способов оплаты с тем же балансом нет: Telegram Stars и NOWPayments с настоящими деньгами удалены из кода.
 

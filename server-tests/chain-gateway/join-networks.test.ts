@@ -36,6 +36,14 @@ test('three launches become one file the service takes, with every network as it
   for (const hidden of [(base.telegram as Row).chatId, (base.turnkey as Row).organizationId]) assert.ok(hidden && !text.includes(String(hidden)));
 });
 
+test('the files of the rehearsals become one file for the server on test coins, and never together with a real network', () => {
+  const s = launchSettings(filled(keys), true), v = tronSettings(filledTron(), true);
+  const sepolia = { ...complete(s.gateway, { safe: at(0xa1), module: at(0xa2), factory: at(0xa3) } as never, s.delay), ...shared };
+  const nile = { ...completeTron(v.gateway, { vault: at(0xc1), factory: at(0xc2) }, v.delay), ...shared };
+  assert.deepEqual(serviceConfig(joinNetworks([file('sepolia', sepolia), file('nile', nile)])).networks.map(n => n.id), ['base-sepolia', 'tron-nile']);
+  assert.throws(() => serviceConfig(joinNetworks([file('base', base), file('nile', nile)])), /Платёжный сервис не принял бы этот файл/);
+});
+
 test('one network alone is a file too and says nothing of sums', () => {
   const lines: string[] = [];
   report(serviceConfig(joinNetworks([file('tron', tron)])), line => lines.push(line));

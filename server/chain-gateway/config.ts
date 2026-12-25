@@ -345,16 +345,22 @@ export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readF
   return config;
 }
 
+/** The production network a test network stands in for: MistTrack names both the same. Undefined for local and any other network. */
+const testedNetwork = (id: string, chainId: number): MainnetToken | undefined => TESTNET_IDS.get(id) === chainId
+  ? MAINNET_TOKENS[Object.keys(MAINNET_TOKENS).find(main => MISTTRACK_CHAIN[main] === MISTTRACK_CHAIN[id])!] : undefined;
 /**
  * CHAIN_GATEWAY_TEST_NETWORK_ENABLED: the deployed service on test coins, so the owner tries every operation on the site itself before any
- * real money. Off unless true, and never together with real money: only Base Sepolia with one USDC, only the accounts of the owner's list,
- * and the database keeps that it held test coins and refuses real money for good (ledger-environment.ts).
+ * real money. Off unless true, and never together with real money: only public test networks, each with one coin of the kind its production
+ * network has (USDC on Base Sepolia, USDT elsewhere), only the accounts of the owner's list, and the database keeps that it held test coins
+ * and refuses real money for good (ledger-environment.ts).
  */
 function testNetworkOnServer(config: ChainGatewayConfig): ChainGatewayConfig {
-  const [network] = config.networks, [token] = network.tokens;
-  if (config.networks.length !== 1 || network.id !== 'base-sepolia' || network.chainId !== 84532 || network.tokens.length !== 1
-    || token.symbol !== 'USDC' || token.decimals !== 6) {
-    throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED allows only one USDC on Base Sepolia');
+  for (const { id, chainId, tokens } of config.networks) {
+    const coin = testedNetwork(id, chainId);
+    if (!coin) throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED allows only public test networks, not ' + id);
+    if (tokens.length !== 1 || tokens[0].symbol !== coin.symbol || tokens[0].decimals !== coin.decimals) {
+      throw new Error(`CHAIN_GATEWAY_TEST_NETWORK_ENABLED allows only one ${coin.symbol} with ${coin.decimals} decimals on ${id}`);
+    }
   }
   if (config.mainnetPayouts) throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED never runs together with CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED');
   if (!config.trialAccountIds) throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED needs CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS');

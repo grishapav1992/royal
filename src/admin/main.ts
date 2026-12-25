@@ -13,7 +13,7 @@ import { ADMIN_IDLE_MS,type AdminAccessState } from '../shared/adminAccess';
 import { DAY,count,date,day,dayStart,gameTitle,h,money,plain,playerLink,signed,tone,units } from './format';
 import { icon,type IconName } from './icons';
 import { decisionCount,decisionsView,networkProblems,networksView,payoutWarning } from './gateway';
-import { freeFigure,homeView,operationList,operationRows,pager,statusBadge } from './home';
+import { freeFigure,homeView,operationCoin,operationList,operationRows,pager,statusBadge } from './home';
 import { createPromoTab } from './promo';
 import { createGamesTab } from './games';
 import { limitsView } from './limits';
@@ -395,9 +395,9 @@ async function exportList(button:HTMLButtonElement){
     if(!rows.length){notice('По этим фильтрам операций нет.',true);return;}
     // A text that begins as a formula is shown as text; an amount stays a number the spreadsheet can add up.
     const cell=(v:unknown)=>'"'+String(v??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"',amount=(v:string)=>'"'+plain(v)+'"';
-    const lines=[[...['Дата МСК','ID операции','ID игрока','Имя','Почта','Тип','Игра','ID партии','Противник','Статус','Сумма USDT','Изменение баланса USDT','Ставка USDT','Выплата USDT','Транзакция','Автор','Причина'].map(cell)],
+    const lines=[[...['Дата МСК','ID операции','ID игрока','Имя','Почта','Тип','Игра','ID партии','Противник','Статус','Сумма USDT','Изменение баланса USDT','Ставка USDT','Выплата USDT','Транзакция','Автор','Причина','Монета и сеть'].map(cell)],
       ...rows.map(r=>[...[date(r.createdAt),r.id,r.playerId,r.playerName,r.playerEmail,FINANCE_KINDS[r.kind],r.game,r.roundId,r.mode==='house'?'Казино':r.opponentId,FINANCE_STATUSES[r.status]].map(cell),
-        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId,r.actorId&&actorName(r.actorId,r.actorName),r.reason].map(cell)])];
+        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId,r.actorId&&actorName(r.actorId,r.actorName),r.reason,r.network?operationCoin(r):''].map(cell)])];
     const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download=`royal-${which}-operations.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(total>EXPORT_PAGES*100)notice(`Скачаны первые ${count(rows.length)} операций из ${count(total)}. Сузь период, чтобы получить остальные.`,true);
@@ -471,7 +471,7 @@ function bindChain(content:HTMLElement){
 }
 function modal(html:string){const el=document.querySelector<HTMLDialogElement>('#modal')!;el.innerHTML=`<button class="close" aria-label="Закрыть">${icon('close')}</button>`+html;el.querySelector<HTMLButtonElement>('.close')!.onclick=()=>el.close();if(!el.open)el.showModal();return el;}
 function operationModal(op:FinanceOperation){
-  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',hashBeside(op.address,op.txId)],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId,op.actorName)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
+  const el=modal(`<h2>${h(FINANCE_KINDS[op.kind])}</h2>${statusBadge(op)}<strong class="operation-amount">${money(op.amountUnits)} ${h(op.network?op.currency.toUpperCase():'USDT')}</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Источник',SOURCE_NAMES[moneySource()]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',hashBeside(op.address,op.txId)],['Монета',op.currency&&operationCoin(op)],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId,op.actorName)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
 }
 type PlayerWallet=FinanceReport['wallets'][string];
 /** What a debit can take: the money the player has now, also the part in the casino games. */

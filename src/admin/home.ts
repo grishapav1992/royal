@@ -6,8 +6,13 @@ import { DAY, count, day, dayStart, gameTitle, h, moment, money, playerLink, plu
 /** What an operation did to the balance; while it is not finished, what it will do. */
 export const operationSum = (r: FinanceOperation) => r.deltaUnits !== '0' || r.status === 'failed' ? r.deltaUnits : r.kind === 'withdrawal' ? '-' + r.amountUnits : r.kind === 'deposit' ? r.amountUnits : '0';
 const TOKENS: Record<string, string> = { usdcbase: 'USDC, Base', usdttrc20: 'USDT, TRON' };
+const NETWORKS: Record<string, string> = { base: 'Base', ethereum: 'Ethereum', optimism: 'Optimism', bnb: 'BNB Chain', polygon: 'Polygon', arbitrum: 'Arbitrum', avalanche: 'Avalanche', tron: 'TRON',
+  'base-sepolia': 'Base Sepolia', 'ethereum-sepolia': 'Ethereum Sepolia', 'optimism-sepolia': 'Optimism Sepolia', 'bnb-testnet': 'BNB Testnet', 'polygon-amoy': 'Polygon Amoy',
+  'arbitrum-sepolia': 'Arbitrum Sepolia', 'avalanche-fuji': 'Avalanche Fuji', 'tron-nile': 'TRON Nile' };
+/** The coin of an operation and its network: «USDT, Polygon». */
+export const operationCoin = (r: FinanceOperation) => (TOKENS[r.currency] ?? r.currency.toUpperCase()) + (r.network ? ', ' + (NETWORKS[r.network] ?? r.network) : '');
 /** The game or the coin of an operation, or why the owner changed the balance. */
-export const operationNote = (r: FinanceOperation) => r.kind === 'adjustment' ? r.reason : r.game ? gameTitle(r.game) + (r.mode === 'pvp' ? ', против игрока' : '') : TOKENS[r.currency] ?? r.currency.toUpperCase();
+export const operationNote = (r: FinanceOperation) => r.kind === 'adjustment' ? r.reason : r.game ? gameTitle(r.game) + (r.mode === 'pvp' ? ', против игрока' : '') : operationCoin(r);
 
 /** The last seven days by the calendar of Moscow, also those without operations. */
 function week(report: FinanceReport) {
@@ -36,7 +41,7 @@ export function homeView(all: FinanceReport, period: FinanceReport, periodText: 
   const b = all.balances, players = String(BigInt(b.players) + BigInt(b.reserved));
   // An older game server does not count the games on the cashier's money by period: then the figure is honest only for all time.
   const old = b.gamesResult !== undefined && !period.cashPlay, earned = old ? String(BigInt(all.totals.ggr) + BigInt(b.gamesResult!)) : period.totals.ggr;
-  return `<div class="metrics">${figure('Все деньги казино', b.treasury === null ? 'Нет данных' : money(b.treasury), b.waiting === undefined ? 'USDT на кошельках' : `ещё ${money(b.waiting)} подтверждает сеть`, b.treasury === null ? 'text' : '')}
+  return `<div class="metrics">${figure('Все деньги казино', b.treasury === null ? 'Нет данных' : money(b.treasury), b.waiting === undefined ? 'на кошельках казино' : `ещё ${money(b.waiting)} подтверждает сеть`, b.treasury === null ? 'text' : '')}
       ${figure('Из них у игроков', money(players), 'их баланс и выводы', 'players')}<div id="free-figure">${freeFigure(casino)}</div>${figure('Казино заработало', signed(earned), 'USDT ' + (old ? 'за всё время' : periodText), 'earned ' + tone(earned))}</div>
     ${b.note || !all.enabled ? `<div class="undated">${h(!all.enabled ? 'Приём платежей отключён. ' : '')}${h(b.note ?? '')}</div>` : ''}
     <div class="overview">${chart(all)}<section class="panel latest"><div class="section-head"><h2>Последние операции</h2><button class="text-button" data-tab="operations">Все операции</button></div>

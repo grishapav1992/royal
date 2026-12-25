@@ -16,7 +16,8 @@ type Deps = {
 
 const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'base-sepolia': 'https://sepolia.basescan.org/tx/', ethereum: 'https://etherscan.io/tx/',
   'ethereum-sepolia': 'https://sepolia.etherscan.io/tx/', optimism: 'https://optimistic.etherscan.io/tx/', bnb: 'https://bscscan.com/tx/', polygon: 'https://polygonscan.com/tx/',
-  arbitrum: 'https://arbiscan.io/tx/', avalanche: 'https://snowtrace.io/tx/' };
+  arbitrum: 'https://arbiscan.io/tx/', avalanche: 'https://snowtrace.io/tx/', 'optimism-sepolia': 'https://sepolia-optimism.etherscan.io/tx/', 'bnb-testnet': 'https://testnet.bscscan.com/tx/',
+  'polygon-amoy': 'https://amoy.polygonscan.com/tx/', 'arbitrum-sepolia': 'https://sepolia.arbiscan.io/tx/', 'avalanche-fuji': 'https://testnet.snowtrace.io/tx/' };
 /** Кошелёк, в браузере которого открыт кабинет: им владелец подписывает вывод в TRON. */
 type Wallet = { request(call: { method: string; params?: unknown[] }): Promise<unknown> };
 const wallet = () => (window as { ethereum?: Wallet }).ethereum;

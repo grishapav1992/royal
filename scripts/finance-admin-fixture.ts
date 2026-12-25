@@ -31,7 +31,7 @@ process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id+','+cashOwner.account.id;
 const cashDb=new PostgresDatabase(':memory:');await cashDb.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await cashDb.prepare('INSERT INTO accounts VALUES(?)').run(player.account.id);
 const cashier=new CryptoStore(cashDb,undefined,undefined,undefined,true);await cashier.ready;
 cashier.reserve={wallets:async()=>500000000n,shown:async()=>({units:500000000n,at:Date.now()}),recorded:async()=>({units:0n,waiting:0n}),test:true};
-await cashier.creditChainDeposit(player.account.id,randomUUID(),'base-sepolia:0x'+'5d'.repeat(32)+':0','100000000',{currency:'usdcbase',address:'0x'+'2f'.repeat(20),memo:'',txHash:'0x'+'5d'.repeat(32)},async()=>{});
+await cashier.creditChainDeposit(player.account.id,randomUUID(),'base-sepolia:0x'+'5d'.repeat(32)+':0','100000000',{currency:'usdc',network:'base-sepolia',address:'0x'+'2f'.repeat(20),memo:'',txHash:'0x'+'5d'.repeat(32)},async()=>{});
 for(let i=0;i<12;i++){
   const id=randomUUID(),stakeUnits=i%3?'1000000':'2000000',payoutUnits=i%4?'0':'5000000';
   await cashDb.prepare('INSERT INTO crypto_rounds(id,account_id,request_key,result,created_at) VALUES (?,?,?,?,?)').run(id,player.account.id,'fixture-'+i,JSON.stringify({gameId:'royal-coins',stakeUnits,payoutUnits}),Date.now()-i*60000);

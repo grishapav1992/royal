@@ -51,6 +51,10 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await expect(page.locator('#environment')).toBeVisible();await expect(page.locator('#environment')).toHaveText('Тестовые деньги');
   await page.screenshot({path:testInfo.outputPath('desktop.png'),fullPage:true});
   await openTab(page,'operations');await expect(page.locator('#filters')).toBeHidden();
+  // A deposit names its coin and its network, in the list and in its card.
+  const deposit=page.locator('tbody tr').filter({hasText:'Пополнение'});await expect(deposit).toContainText('USDC, Base Sepolia');
+  await deposit.locator('[data-operation]').click();await expect(page.locator('#modal .operation-amount')).toHaveText('100,00 USDC');
+  await expect(page.locator('#modal .details > div').filter({hasText:'Монета'}).locator('dd')).toHaveText('USDC, Base Sepolia');await page.locator('#modal .close').click();
   await page.getByRole('button',{name:'Фильтры',exact:true}).click();
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');
   await expect(page.locator('tbody tr')).toHaveCount(12);

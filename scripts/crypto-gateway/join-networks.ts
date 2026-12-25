@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { insideCheckout } from '../../server/payout-signer/key-file';
-import { NATIVE_SYMBOL, paymentGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
+import { isTestNetwork, NATIVE_SYMBOL, paymentGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import { isTronChain, tronAddress } from '../../server/chain-gateway/tron';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { filledFile, type Row } from './mainnet-launch';
@@ -44,10 +44,14 @@ export function joinNetworks(files: readonly { name: string; text: string }[]): 
   return { ...first.row, networks: networks.map(({ network }) => network) };
 }
 
-/** The file by the rules of the service on production, with nodes that exist nowhere: none is asked. */
+/** The file by the rules of the service on production, with nodes that exist nowhere: none is asked. A file of test networks only is read as with
+ * the switch of the test coins (CHAIN_GATEWAY_TEST_NETWORK_ENABLED), whose list of accounts stands in the settings of the server. */
 export function serviceConfig(file: Row): ChainGatewayConfig & { networks: ChainNetwork[] } {
   const env: NodeJS.ProcessEnv = { NODE_ENV: 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'gateway' };
   for (const { id } of file.networks as Row[]) for (const end of ['_PRIMARY', '_SECONDARY']) env[variable(String(id)) + end] = `https://${end.slice(1).toLowerCase()}.invalid`;
+  if ((file.networks as Row[]).every(n => isTestNetwork(String(n.id), Number(n.chainId)))) {
+    Object.assign(env, { CHAIN_GATEWAY_TEST_NETWORK_ENABLED: 'true', CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS: '00000000-0000-4000-8000-000000000000' });
+  }
   let config: ChainGatewayConfig;
   try { config = paymentGatewayConfig(env, () => JSON.stringify(file)); } catch (error) { throw new UsageError('Платёжный сервис не принял бы этот файл: ' + (error as Error).message + '.'); }
   const wrong = config.networks.filter(n => n.payoutError || !n.payout);

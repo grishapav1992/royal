@@ -42,7 +42,8 @@ export async function queryFinanceReport(db: PostgresDatabase, sql: string, sour
       FROM filtered WHERE created_at IS NOT NULL GROUP BY date ORDER BY date DESC LIMIT 60`).all(...args);
     const operation = (r: DatabaseRow): FinanceOperation => ({ id:r.id,playerId:r.player_id,opponentId:r.opponent_id,kind:r.kind,mode:r.mode,game:r.game,
       roundId:r.round_id,status:r.status,providerStatus:r.provider_status,amountUnits:String(r.amount_units),deltaUnits:String(r.delta_units),stakeUnits:String(r.stake_units),
-      payoutUnits:String(r.payout_units),feeUnits:String(r.fee_units),txId:r.tx_id,currency:r.currency,address:r.address,createdAt:r.created_at===null?null:Number(r.created_at),actorId:r.actor_id,reason:r.reason });
+      payoutUnits:String(r.payout_units),feeUnits:String(r.fee_units),txId:r.tx_id,currency:r.currency,address:r.address,createdAt:r.created_at===null?null:Number(r.created_at),actorId:r.actor_id,reason:r.reason,
+      ...(r.network?{network:String(r.network)}:{}) });
     return {source,environment:source==='nile'?'test':'real',enabled,generatedAt:Date.now(),balances:await balance(),
       totals:{...group({...totals,id:''}),pending:Number(totals.pending),undated:Number(undated.n)},
       rows:rows.map(operation),players:players.rows,games:games.rows,playerCount:players.count,gameCount:games.count,page:f.page,size:f.size,
@@ -59,11 +60,11 @@ export const paymentReportSql = `
  CASE WHEN kind='deposit' THEN credited_units WHEN state='finished' THEN -amount_units ELSE 0 END::numeric AS delta_units,
  0::numeric AS stake_units,0::numeric AS payout_units,coalesce(detail::jsonb->>'txHash','') AS tx_id,
  coalesce(detail::jsonb->>'currency','') AS currency,coalesce(detail::jsonb->>'address','') AS address,created_at,
- ''::text AS actor_id,''::text AS reason,0::numeric AS fee_units FROM crypto_operations
+ ''::text AS actor_id,''::text AS reason,0::numeric AS fee_units,coalesce(detail::jsonb->>'network','') AS network FROM crypto_operations
  UNION ALL SELECT id,account_id,'','game','house',result::jsonb->>'gameId',id,'finished','finished',
  (result::jsonb->>'stakeUnits')::numeric,(result::jsonb->>'payoutUnits')::numeric-(result::jsonb->>'stakeUnits')::numeric,
- (result::jsonb->>'stakeUnits')::numeric,(result::jsonb->>'payoutUnits')::numeric,'','usdttrc20','',created_at,'','',0 FROM crypto_rounds
- UNION ALL SELECT id,player_id,'','adjustment','','','','finished','finished',abs(delta_units::numeric),delta_units::numeric,0,0,'','usdttrc20','',created_at,actor_id,reason,0 FROM finance_adjustments`;
+ (result::jsonb->>'stakeUnits')::numeric,(result::jsonb->>'payoutUnits')::numeric,'','usdttrc20','',created_at,'','',0,'' FROM crypto_rounds
+ UNION ALL SELECT id,player_id,'','adjustment','','','','finished','finished',abs(delta_units::numeric),delta_units::numeric,0,0,'','usdttrc20','',created_at,actor_id,reason,0,'' FROM finance_adjustments`;
 
 export const nileReportSql = (auto: boolean,native=false) => `
  WITH owners AS (SELECT account_id,user_id FROM bindings ${auto?'UNION ALL SELECT account_id,user_id FROM auto_bindings':''})
