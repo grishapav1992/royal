@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 import {ciScope,edge,ciScopeFromGit,ciResult,qualifiedCiBase,pullRequestBase,selectGames,gameSelection,sourceOwners,policyGames,checkTools,GAME_SUITES,GATE_SUITE,QUALIFICATION_GAMES} from '../scripts/release-ci-scope.mjs';
 
 const POLICY='scripts/game-math/rtp-policy.json',policy=JSON.parse(await readFile(POLICY,'utf8')),tools=await checkTools(process.cwd());
-const select=(paths,{before=policy,after=policy,read=()=>null}={})=>selectGames(paths,{before,after,tools,read});
+const select=(paths,{before=policy,after=policy,read=()=>null,registered}={})=>selectGames(paths,{before,after,tools,read,registered});
 const none={everything:false,core:[],games:[],suites:[]};
 async function fixture(t,name){
  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{resolve,dirname}=await import('node:path'),{git}=await import('../scripts/release.mjs');
@@ -142,8 +142,13 @@ test('a change of the common mathematics or the checking tools checks every game
   assert.deepEqual(select(['server/admin/routes.ts',name]),{everything:true,core:[name],games:policyGames(policy),suites},name);
 });
 test('a new game checks only itself although it registers in the common files',()=>{
+ const registered=name=>['server/demoExpansion.ts','src/shared/gameStakes.ts','scripts/game-math/rtp-stakes.mjs','src/shared/arcadeCatalog.ts','scripts/qualify-game-rtp.mjs'].includes(name)?new Set(['studio-heatwave']):null;
  const before=structuredClone(policy);for(const part of ['profiles','stakePolicies'])delete before[part]['studio-heatwave'];
- assert.deepEqual(select([POLICY,'src/shared/heatwaveMath.ts','server/demoExpansion.ts','src/shared/gameStakes.ts','scripts/game-math/rtp-stakes.mjs','src/shared/arcadeCatalog.ts','server-tests/game-stakes-admission.test.mjs'],{before}),{everything:false,core:['server/demoExpansion.ts','src/shared/gameStakes.ts','scripts/game-math/rtp-stakes.mjs'],games:['studio-heatwave'],suites:[]});
+ assert.deepEqual(select([POLICY,'src/shared/heatwaveMath.ts','server/demoExpansion.ts','src/shared/gameStakes.ts','scripts/game-math/rtp-stakes.mjs','src/shared/arcadeCatalog.ts','scripts/qualify-game-rtp.mjs','server-tests/game-stakes-admission.test.mjs'],{before,registered}),{everything:false,core:[],games:['studio-heatwave'],suites:[]});
+ // Opening it later is one more registration of the same game.
+ assert.deepEqual(select(['src/shared/arcadeCatalog.ts','server-tests/game-stakes-admission.test.mjs'],{registered}),{everything:false,core:[],games:['studio-heatwave'],suites:[]});
+ // A shared change that is not a registration is a change of the common mathematics, with or without a new game.
+ const mixed=select(['server/demoExpansion.ts','server/demoWallet.ts'],{before,registered});assert(mixed.everything);assert.deepEqual(mixed.core,['server/demoWallet.ts']);
 });
 test('a changed policy or proof result selects its game and refreshed source hashes do not',()=>{
  const after=structuredClone(policy);after.profiles['royal-roulette'].tolerance=.5;
