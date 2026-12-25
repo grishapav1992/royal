@@ -132,9 +132,11 @@ export class PromoStore {
     const rows = await this.db.prepare('SELECT * FROM promo_campaigns ORDER BY created_at DESC LIMIT 200').all();
     return Promise.all(rows.map(row => this.campaign(row)));
   }
-  async setCampaignState(campaignId: unknown, state: unknown) {
+  /** Switching on lets the codes be redeemed again, so it is confirmed; a pause is not. */
+  async setCampaignState(campaignId: unknown, state: unknown, confirm?: () => Promise<void>) {
     await this.ready;
     if (!promoUuid(campaignId) || !['active', 'paused'].includes(state as string)) fail(400, 'Некорректное состояние промокода.');
+    if (state === 'active') await confirm?.();
     const row = await this.db.prepare('UPDATE promo_campaigns SET state=? WHERE id=? RETURNING *').get(state, campaignId);
     if (!row) fail(404, 'Промокод не найден.');
     return this.campaign(row!);

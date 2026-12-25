@@ -136,15 +136,22 @@ export class AdminAccess {
 
   /** Checks a key or a recovery code; a code works once. */
   private async prove(accountId: string, session: string, purpose: 'enter' | 'confirm' | 'manage', origin: string, body: { key?: AdminAssertion; code?: unknown }) {
+    try { return await this.checked(accountId, session, purpose, origin, body); }
+    catch (error) {
+      if (error instanceof AuthError) console.warn(JSON.stringify({ event: 'admin-access-refused', purpose, by: body.code === undefined ? 'key' : 'code' }));
+      throw error;
+    }
+  }
+  private async checked(accountId: string, session: string, purpose: 'enter' | 'confirm' | 'manage', origin: string, body: { key?: AdminAssertion; code?: unknown }): Promise<{ by: 'key' | 'code'; name?: string }> {
     await this.ready;
-    if (body.code !== undefined) { await this.spendCode(accountId, body.code); return 'code' as const; }
+    if (body.code !== undefined) { await this.spendCode(accountId, body.code); return { by: 'code' }; }
     const key = body.key;
     if (!key || typeof key !== 'object') throw refused();
     const host = new URL(origin).hostname, rawClient = bytes(key.clientData), rawAuthenticator = bytes(key.authenticator), signature = bytes(key.signature);
     bytes(key.id, 1400);
     const challenge = clientData(rawClient, 'webauthn.get', origin), { counter } = authenticator(rawAuthenticator, host);
     await this.answered(challenge, session, purpose);
-    const row = await this.db.prepare('SELECT public_key,algorithm FROM admin_access_keys WHERE id=? AND account_id=? AND host=?').get(key.id, accountId, host);
+    const row = await this.db.prepare('SELECT public_key,algorithm,name FROM admin_access_keys WHERE id=? AND account_id=? AND host=?').get(key.id, accountId, host);
     if (!row) throw refused();
     const signed = Buffer.concat([rawAuthenticator, digest(rawClient)]);
     if (!verify('sha256', signed, publicKey(Buffer.from(String(row.public_key), 'base64url'), Number(row.algorithm)), signature)) throw refused();
@@ -152,7 +159,7 @@ export class AdminAccess {
     const used = await this.db.prepare('UPDATE admin_access_keys SET counter=?,used_at=? WHERE id=? AND (counter<? OR (counter=0 AND ?=0)) RETURNING id')
       .get(counter, this.now(), key.id, counter, counter);
     if (!used) { console.warn(JSON.stringify({ event: 'admin-key-counter' })); throw refused(); }
-    return 'key' as const;
+    return { by: 'key', name: String(row.name) };
   }
   private async spendCode(accountId: string, value: unknown) {
     await this.db.transaction(async () => {
@@ -167,14 +174,18 @@ export class AdminAccess {
       ON CONFLICT(session_id) DO UPDATE SET entered_at=excluded.entered_at,seen_at=excluded.seen_at`).run(session, now, now);
   }
   async enter(accountId: string, session: string, origin: string, body: { key?: AdminAssertion; code?: unknown }) {
-    const by = await this.prove(accountId, session, 'enter', origin, body);
-    await this.open(session);
+    const { by, name } = await this.prove(accountId, session, 'enter', origin, body);
+    await this.db.transaction(async () => {
+      await this.open(session);
+      if (by === 'key') await this.record(accountId, 'access-enter', 'Вход по ключу: ' + name);
+    }, LOCK);
     // Whoever lost the device enters by a code and adds a new key at once: one code is enough for both.
     return by === 'code' ? { by, grant: await this.grant(session) } : { by };
   }
   async confirm(accountId: string, session: string, origin: string, body: { key?: AdminAssertion; code?: unknown }) {
     await this.require(session);
-    await this.prove(accountId, session, 'confirm', origin, body);
+    const { by, name } = await this.prove(accountId, session, 'confirm', origin, body);
+    if (by === 'key') await this.record(accountId, 'access-confirm', 'Денежные действия открыты на 10 минут ключом: ' + name);
     return { until: await this.store.confirmAdmin(session) };
   }
   async manage(accountId: string, session: string, origin: string, body: { key?: AdminAssertion; code?: unknown }) {
@@ -216,6 +227,8 @@ export class AdminAccess {
     await this.db.transaction(async () => {
       const rows = await this.db.prepare('SELECT id,name,host FROM admin_access_keys WHERE account_id=?').all(accountId), found = rows.find(key => key.id === id);
       if (!found) throw new AuthError(404, 'Ключ не найден. Обнови страницу.');
+      // Without any key a letter would open the cabinet again.
+      if (rows.length === 1) throw new AuthError(409, 'Это последний ключ. Сначала добавь другой.');
       if (found.host === host && rows.filter(key => key.host === host).length === 1) throw new AuthError(409, 'Это последний ключ для этого сайта. Сначала добавь другой.');
       await this.db.prepare('DELETE FROM admin_access_keys WHERE id=?').run(found.id);
       // A key is removed when a device is lost or sold: whatever it opened closes.

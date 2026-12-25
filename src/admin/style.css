@@ -328,6 +328,7 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
 .payout-modal-facts>div{min-width:0}
 .payout-modal-facts>div:is(:nth-child(3),:nth-child(4)){grid-column:1/-1}
 .payout-modal-facts dd{overflow-wrap:anywhere;font-weight:500}
+.payout-checked{display:grid;justify-items:start;gap:6px;margin-top:12px}
 .credit-help,.debit-help{display:grid;gap:10px;justify-items:start;color:var(--muted);font-size:14px}
 .writeoff-sums,.writeoff-choice{display:grid;gap:10px}
 .code-dialog{width:min(420px,calc(100vw - 32px))}

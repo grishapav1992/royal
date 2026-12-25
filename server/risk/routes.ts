@@ -4,6 +4,7 @@ import express, { type Application, type ErrorRequestHandler, type RequestHandle
 import { accounts, allowedOrigin, cookieToken, AuthError, type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
 import { AdminConfirmation } from '../admin/confirmation';
+import { logFailure } from '../admin/failure';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { GAME_MODULES } from '../../src/modules/GameModuleCatalog';
@@ -125,11 +126,16 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   }) as ErrorRequestHandler);
   const admin = (fn: (actorId: string, req: express.Request) => Promise<unknown>): RequestHandler => async (req, res) => {
     try { res.json(await fn(res.locals.actorId, req)); }
-    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.', ...errorCode(error) }); }
+    catch (error) {
+      if (!errorText(error)) logFailure('admin-risk', error, String(req.route?.path ?? ''));
+      res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.', ...errorCode(error) });
+    }
   };
   const view = async (fresh = false) => {
-    const state = await risk.state(fresh);
-    return { state, games: riskGameTable(state.payoutCapUnits), events: await risk.events(30), ...(cashRisk ? { cash: await cashRisk.state(fresh) } : {}) };
+    const state = await risk.state(fresh), cash = await cashRisk?.state(fresh);
+    // With the games on the money of the cashier the cabinet shows their limits: they have a result of the day and a brake of their own.
+    const events = [...await risk.events(30), ...(cashRisk ? (await cashRisk.events(30)).map(e => ({ ...e, cash: true })) : [])];
+    return { state, games: riskGameTable((cash ?? state).payoutCapUnits), events: events.sort((a, b) => b.at - a.at).slice(0, 30), ...(cash ? { cash } : {}) };
   };
   app.get('/api/admin/risk', admin(() => view(true)));
   app.post('/api/admin/risk', admin(async (actorId, req) => {

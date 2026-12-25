@@ -13,7 +13,7 @@ type Deps = {
   report: () => Promise<FinanceReport>;
 };
 type RiskGame = { gameId: string; factor: number; maxStakeUnits: number; overCap: boolean };
-type RiskEvent = { id: number; at: number; actorId: string | null; kind: string; detail: any };
+type RiskEvent = { id: number; at: number; actorId: string | null; kind: string; detail: any; cash?: true };
 /** cash: тот же банк, но результат дня и защита игр на деньги кассы; нет, пока такие игры выключены. */
 type RiskView = { state: RiskState; games: RiskGame[]; events: RiskEvent[]; cash?: RiskState };
 
@@ -36,15 +36,17 @@ export function createGamesTab(deps: Deps) {
     const [risk, played] = await Promise.allSettled([api('risk'), deps.report()]);
     if (run !== sequence || !active()) return;
     view = risk.status === 'fulfilled' ? risk.value : undefined; report = played.status === 'fulfilled' ? played.value : undefined;
-    fault = risk.status === 'rejected' ? (risk.reason as Error).message : played.status === 'rejected' ? (played.reason as Error).message : '';
+    // A server without stake limits has no such part: nothing failed, so nothing is said.
+    const absent = risk.status === 'rejected' && risk.reason?.status === 404;
+    fault = risk.status === 'rejected' && !absent ? (risk.reason as Error).message : played.status === 'rejected' ? (played.reason as Error).message : '';
     render();
   }
 
   function eventText(e: RiskEvent) {
     if (e.kind === 'settings') return `Банк ${usd(e.detail.before.bankUnits)} → ${usd(e.detail.after.bankUnits)}, доля ${percent(e.detail.before.shareBps)} → ${percent(e.detail.after.shareBps)}. ${e.detail.reason}`;
-    if (e.kind === 'brake') return e.detail.to > e.detail.from
+    if (e.kind === 'brake') return (e.cash ? 'Игры на деньги кассы. ' : '') + (e.detail.to > e.detail.from
       ? `Защита сработала, ступень ${e.detail.to}: казино за день ${usd(e.detail.todayNetUnits)}, предел выигрыша ${usd(e.detail.payoutCapUnits)}.`
-      : `${e.detail.to ? `Защита ослаблена до ступени ${e.detail.to}` : 'Защита снята'}: предел выигрыша ${usd(e.detail.payoutCapUnits)}.`;
+      : `${e.detail.to ? `Защита ослаблена до ступени ${e.detail.to}` : 'Защита снята'}: предел выигрыша ${usd(e.detail.payoutCapUnits)}.`);
     return e.kind;
   }
 
@@ -75,11 +77,11 @@ export function createGamesTab(deps: Deps) {
       .sort((a, b) => b.r.rounds - a.r.rounds || gameTitle(a.id).localeCompare(gameTitle(b.id), 'ru'));
     content.innerHTML = (fault ? `<div class="undated">${view ? 'Результаты игр' : report ? 'Банк и пределы' : 'Игры'} не загрузились. ${h(fault)} <button id="games-retry" class="text-button">Повторить</button></div>` : '') + (view ? bank(view) : '')
       + (report ? `<section class="panel games-list"><div class="section-head"><h2>Сколько приносит каждая игра</h2><span class="muted">Суммы в USDT</span></div>
-      <div class="table-scroll"><table class="cards"><thead><tr><th>Игра</th><th class="number">Партий</th><th class="number">Ставки</th><th class="number">Выплаты</th><th class="number">Казино</th><th class="number">Предел ставки</th></tr></thead><tbody>
+      <div class="table-scroll"><table class="cards"><thead><tr><th>Игра</th><th class="number">Партий</th><th class="number">Ставки</th><th class="number">Выплаты</th><th class="number">Казино</th>${view ? '<th class="number">Предел ставки</th>' : ''}</tr></thead><tbody>
       ${rows.length ? rows.map(({ id, r, limit }) => `<tr class="${r.rounds ? '' : 'idle'}"><td>${r.rounds && !report!.cashPlay ? `<button class="player-link" data-game="${h(id)}"><strong>${h(gameTitle(id))}</strong></button>` : `<strong>${h(gameTitle(id))}</strong>`}</td><td class="number" data-label="Партий">${count(r.rounds)}</td><td class="number" data-label="Ставки">${money(r.stakes)}</td>
-        <td class="number" data-label="Выплаты">${money(r.payouts)}</td><td class="number main ${tone(r.ggr)}"><strong>${signed(r.ggr)}</strong></td><td class="number" data-label="Предел">${limit ? cents(Math.min(limit.maxStakeUnits, gameStakeMaximum(id))) : '<span class="muted">нет</span>'}</td></tr>`).join('')
-        : '<tr><td colspan="6"><div class="table-empty">За этот период никто не играл.</div></td></tr>'}</tbody></table></div>
-      <p class="panel-note">Предел ставки считается сам из банка казино.</p></section>` : '') + (view ? journal(view.events) : '');
+        <td class="number" data-label="Выплаты">${money(r.payouts)}</td><td class="number main ${tone(r.ggr)}"><strong>${signed(r.ggr)}</strong></td>${view ? `<td class="number" data-label="Предел">${limit ? cents(Math.min(limit.maxStakeUnits, gameStakeMaximum(id))) : '<span class="muted">нет</span>'}</td>` : ''}</tr>`).join('')
+        : '<tr><td colspan="${view ? 6 : 5}"><div class="table-empty">За этот период никто не играл.</div></td></tr>'}</tbody></table></div>
+      ${view ? '<p class="panel-note">Предел ставки считается сам из банка казино.</p>' : ''}</section>` : '') + (view ? journal(view.events) : '');
     content.querySelector<HTMLButtonElement>('#risk-edit')?.addEventListener('click', edit);
     content.querySelector<HTMLButtonElement>('#games-retry')?.addEventListener('click', () => void load(content));
   }
@@ -95,7 +97,7 @@ export function createGamesTab(deps: Deps) {
     form.onsubmit = async event => {
       event.preventDefault(); const button = form.querySelector('button')!, error = form.querySelector('.form-error')!; error.textContent = '';
       try {
-        const v = new FormData(form), get = (k: string) => String(v.get(k) ?? '').trim().replace(',', '.');
+        const v = new FormData(form), get = (k: string) => String(v.get(k) ?? '').replace(/\s/g, '').replace(',', '.');
         if (!/^\d{1,9}(\.\d{1,2})?$/.test(get('bank'))) throw new Error('Банк: укажи сумму с точностью до цента.');
         if (!/^\d{1,2}(\.\d{1,2})?$/.test(get('share'))) throw new Error('Доля: от 1 до 50 процентов.');
         const bankUnits = Math.round(Number(get('bank')) * 100), shareBps = Math.round(Number(get('share')) * 100);
