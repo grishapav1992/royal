@@ -2,6 +2,9 @@ import '../i18n/mailEn';
 import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
+import { promoAnswer, promoFormatHint, redeemPromo } from '../network/PromoCode';
+import { normalizePromoCode, type PromoRedeemResult } from '../shared/promoContract';
+import { requestRewards } from './rewardsRequest';
 import { activateInvitation, clearInvitation, invitationMessage, keepInvitation, readInvitation, type InvitationAnswer } from '../network/PromoInvitation';
 import type { Account } from '../../server/accounts';
 import {
@@ -21,6 +24,11 @@ function failureText(error: unknown) {
 const signInLabels: Record<EntryMode, string> = { casino: 'Войти и открыть игры', club: 'Войти в клуб' };
 const continueLabels: Record<EntryMode, string> = { casino: 'Открыть игры', club: 'Открыть клуб' };
 
+const promoInput = '<input id="entry-promo" name="promo-code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false">';
+const promoMarkup = () => `
+      <button type="button" class="entry-promo-open">${t('Есть промокод?')}</button>
+      <div class="entry-promo-field" hidden><label for="entry-promo">${t('Промокод')}</label>${promoInput}</div>`;
+
 /**
  * The entry card: the mode tiles and the sign-in panel side by side, one screen.
  * Tiles select a mode. The player opens it by signing in or continuing an existing session.
@@ -32,6 +40,8 @@ export function openEntry(): Promise<EntryMode> {
   // The account's own 18+ statement; without it the club asks before opening.
   let adult = false;
   let emailDraft = '';
+  // The word from a letter, typed before the sign-in and applied right after it.
+  let promoDraft = '';
   // Asked for as soon as the account is known, so the next step does not wait for it.
   let letters: Promise<MailSubscription | undefined> = Promise.resolve(undefined);
 
@@ -69,7 +79,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'email-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'promo' | 'email-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -196,6 +206,69 @@ export function openEntry(): Promise<EntryMode> {
       retry.focus({ preventScroll: true });
     };
 
+    const spendMarkup = () => `
+        <button type="button" class="entry-primary" id="entry-spend">${t('Потратить фриспины')}</button>
+        <button type="button" class="entry-secondary" id="entry-continue"></button>`;
+    /** The ways on from a signed-in panel: into the chosen mode, or there with the rewards open. */
+    const bindContinue = (label?: string) => {
+      const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!, spend = panel.querySelector<HTMLButtonElement>('#entry-spend');
+      setModeLabel = mode => { go.textContent = t(label ?? continueLabels[mode]); };
+      setModeLabel(selected);
+      const leave = () => { go.disabled = true; if (spend) spend.disabled = true; void proceed(); };
+      go.onclick = leave;
+      if (spend) spend.onclick = () => { requestRewards(); leave(); };
+      return go;
+    };
+
+    const showPromoApplied = (result: PromoRedeemResult) => {
+      const spins = result.outcome === 'rewarded' && !!result.promo.freeSpinCount;
+      show('promo', `
+        <h2 id="join-title" tabindex="-1"></h2>
+        <p class="entry-login-hint" role="status"></p>
+        ${spins ? spendMarkup() : '<button type="button" class="entry-primary" id="entry-continue"></button>'}`);
+      panel.querySelector('#join-title')!.textContent = tr`Промокод ${result.promo.code} применён`;
+      panel.querySelector('[role="status"]')!.textContent = promoAnswer(result);
+      bindContinue();
+      panel.querySelector<HTMLElement>('#join-title')!.focus({ preventScroll: true });
+    };
+
+    /** The sign-in is done whatever happens to the code: a mistake is corrected here or left for later. */
+    const showPromoRefused = (current: Account, code: string, reason: string) => {
+      show('promo', `
+        <h2 id="join-title">${t('Промокод не применён')}</h2>
+        <p class="entry-login-hint">${t('Вход выполнен. Проверь код или продолжи без него.')}</p>
+        <form id="entry-promo-form" novalidate>
+          <label for="entry-promo">${t('Промокод')}</label>${promoInput}
+          <p id="join-error" role="alert"></p>
+          <button type="submit" class="entry-primary">${t('Применить')}</button>
+          <button type="button" class="entry-secondary" id="entry-continue"></button>
+        </form>`);
+      const form = panel.querySelector<HTMLFormElement>('#entry-promo-form')!;
+      const input = form.querySelector<HTMLInputElement>('#entry-promo')!, feedback = form.querySelector<HTMLElement>('#join-error')!;
+      const apply = form.querySelector<HTMLButtonElement>('[type="submit"]')!, go = bindContinue('Продолжить без промокода');
+      input.value = code;
+      feedback.textContent = reason;
+      input.oninput = () => { feedback.hidden = true; };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (apply.disabled) return;
+        const word = normalizePromoCode(input.value);
+        if (!word) { feedback.textContent = promoFormatHint(); feedback.hidden = false; input.focus(); return; }
+        apply.disabled = go.disabled = input.readOnly = true;
+        await applyPromo(current, word);
+      };
+      input.focus({ preventScroll: true });
+      input.select();
+    };
+
+    const applyPromo = async (current: Account, code: string) => {
+      try {
+        const result = await redeemPromo(current.id, code);
+        promoDraft = '';
+        showPromoApplied(result);
+      } catch (error) { showPromoRefused(current, code, (error as Error).message); }
+    };
+
     const showReturning = (current: Account, answer?: InvitationAnswer) => {
       show('returning', `
         <h2 id="join-title">${t('С возвращением')}</h2>
@@ -204,14 +277,14 @@ export function openEntry(): Promise<EntryMode> {
           <span class="entry-account-mark" aria-hidden="true"></span>
           <span class="entry-account-text"><strong></strong><span></span></span>
         </div>
-        <button type="button" class="entry-primary" id="entry-continue"></button>
+        ${typeof answer === 'object' && answer.spins ? spendMarkup() : `<button type="button" class="entry-primary" id="entry-continue"></button>`}
         <p id="join-error" role="alert" hidden></p>
         <button type="button" class="entry-switch-account">${t('Войти в другой аккаунт')}</button>`);
       const name = current.name || current.email;
       panel.querySelector('.entry-account-mark')!.textContent = [...name.trim()][0]?.toUpperCase() ?? '';
       panel.querySelector('.entry-account-text strong')!.textContent = name;
       panel.querySelector('.entry-account-text span')!.textContent = current.email;
-      const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!;
+      const go = bindContinue();
       if (answer) {
         panel.querySelector('.entry-login-hint')!.textContent = invitationMessage(answer);
         // After a refusal the link still works on this page for another account, but a reload does not try it again.
@@ -219,9 +292,6 @@ export function openEntry(): Promise<EntryMode> {
         else if (invitation) keepInvitation(invitation);
         if (typeof answer === 'object') invitation = undefined;
       }
-      setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
-      setModeLabel(selected);
-      go.onclick = () => { go.disabled = true; void proceed(); };
       const other = panel.querySelector<HTMLButtonElement>('.entry-switch-account')!;
       other.onclick = async () => {
         other.disabled = go.disabled = true;
@@ -246,6 +316,7 @@ export function openEntry(): Promise<EntryMode> {
       adult = confirmed;
       letters = loadMailSubscription();
       if (invitation) showReturning(signedIn, reward === undefined ? 'later' : reward ?? 'refused');
+      else if (normalizePromoCode(promoDraft)) await applyPromo(signedIn, normalizePromoCode(promoDraft)!);
       else await proceed();
     };
 
@@ -262,10 +333,13 @@ export function openEntry(): Promise<EntryMode> {
         <div class="entry-login-form" id="login-step">
           <h2 id="join-title">${t('Вход в Рояль')}</h2>
           <p class="entry-login-hint">${t(invitation ? 'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».' : 'Введи почту. Мы пришлём код для входа или регистрации.')}</p>
-          ${loginFormMarkup({ variant: 'entry', submitLabel: 'Получить код' })}
+          ${loginFormMarkup({ variant: 'entry', submitLabel: 'Получить код', extra: invitation ? '' : promoMarkup() })}
           <p id="join-error" role="alert" hidden></p>
         </div>`);
+      const promo = panel.querySelector<HTMLInputElement>('#entry-promo');
       const { form, email, setBusy, showFailure, notify } = bindLoginForm(panel, async address => {
+        // A word that no code can have is corrected before the letter is sent.
+        if (promo && promoDraft.trim() && !normalizePromoCode(promoDraft)) { notify(promoFormatHint()); promo.focus(); return; }
         emailDraft = address;
         setBusy(true);
         form.setAttribute('aria-busy', 'true');
@@ -282,6 +356,14 @@ export function openEntry(): Promise<EntryMode> {
       });
       email.value = emailDraft;
       email.addEventListener('input', () => { emailDraft = email.value; });
+      if (promo) {
+        const open = panel.querySelector<HTMLButtonElement>('.entry-promo-open')!, field = panel.querySelector<HTMLElement>('.entry-promo-field')!;
+        const reveal = () => { open.hidden = true; field.hidden = false; };
+        promo.value = promoDraft;
+        if (promoDraft) reveal();
+        open.onclick = () => { reveal(); promo.focus(); };
+        promo.oninput = () => { promoDraft = promo.value; panel.querySelector<HTMLElement>('#join-error')!.hidden = true; };
+      }
       if (notice) notify(notice, true);
       email.focus({ preventScroll: true });
     };

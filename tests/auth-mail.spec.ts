@@ -161,15 +161,19 @@ async function sendInvitation(page: Page, email: string) {
 }
 
 // Mount the actual rewards dialog against the test server without starting a game or the club socket.
-async function openRewards(page: Page) {
+/** The rewards window without the rest of the club. */
+async function mountRewards(page: Page) {
   const { account } = await (await page.request.get('/api/auth/me')).json();
   await page.evaluate(async id => {
     const path = '/src/ui/ProgressionUI.ts';
     const { ProgressionUI } = await import(path);
-    document.body.innerHTML = '<div class="profile-name"></div>';
+    document.body.innerHTML = '<div class="header-wallets"></div><div class="profile-name"></div>';
     new ProgressionUI({ setLocked() {} });
     window.dispatchEvent(new CustomEvent('royal-account', { detail: id }));
   }, account.id);
+}
+async function openRewards(page: Page) {
+  await mountRewards(page);
   await page.locator('#progression-button').click();
   await page.locator('[data-progression-tab=rewards]').click();
 }
@@ -227,6 +231,73 @@ for (const automatic of [true, false]) {
     await expect(card).toHaveCount(1);
   });
 }
+
+for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
+  test('a promo code typed before the sign-in is applied after it at ' + width, async ({ page }, info) => {
+    const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
+    const shot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png') });
+    const alert = page.locator('#join-error'), field = page.locator('#entry-promo');
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(field).toBeHidden();
+    await page.locator('#email').fill(email);
+    await shot('login');
+    await page.getByRole('button', { name: 'Есть промокод?' }).click();
+    await expect(field).toBeFocused();
+    // A word no code can have is refused before the letter is sent.
+    await field.fill('привет');
+    await page.locator('#login-button').click();
+    await expect(alert).toHaveText('Код: от 3 до 20 латинских букв и цифр.');
+    await field.fill('helo');
+    await expect(alert).toBeHidden();
+    await shot('login-code');
+    await page.locator('#login-button').click();
+    // Changing the address keeps the word.
+    await page.locator('.entry-back').click();
+    await expect(field).toHaveValue('helo');
+    await page.locator('#login-button').click();
+    await expect(page.locator('#email-code')).toBeVisible();
+    await page.locator('#email-code').fill(await codeFor(page, email));
+    await page.locator('#email-code-form button').click();
+    // A mistake never undoes the sign-in and is corrected on the spot.
+    await expect(page.getByRole('heading', { name: 'Промокод не применён' })).toBeVisible();
+    await expect(alert).toHaveText('Промокод не найден. Проверь слово из письма.');
+    await expect(page.locator('#entry-continue')).toHaveText('Продолжить без промокода');
+    expect((await (await page.request.get('/api/auth/me')).json()).account.email).toBe(email);
+    await shot('refused');
+    await field.fill(' ' + msg.promoCode.toLowerCase());
+    await page.getByRole('button', { name: 'Применить' }).click();
+    await expect(page.getByRole('heading', { name: 'Промокод HELLO применён' })).toBeVisible();
+    await expect(page.locator('.entry-login-hint')).toHaveText('Готово: 30 спинов ждут в «Моих наградах».');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await shot('applied');
+    await page.locator('#entry-spend').click();
+    await expect(page.locator('#entry-adult-yes')).toBeVisible();
+    // The rewards open by themselves, and the header leads to the same field later.
+    await mountRewards(page);
+    const card = page.locator('.progression-grant');
+    await expect(card).toContainText('30 из 30');
+    await page.locator('[data-progression-close]').click();
+    await page.locator('#promo-button').click();
+    await expect(page.locator('[data-promo-field=rewards] input')).toBeFocused();
+  });
+}
+
+test('signing in goes on without the promo code', async ({ page }) => {
+  const email = crypto.randomUUID() + '@example.test';
+  await page.goto('/');
+  await page.locator('#email').fill(email);
+  await page.getByRole('button', { name: 'Есть промокод?' }).click();
+  await page.locator('#entry-promo').fill('HELLO');
+  await page.locator('#login-button').click();
+  await expect(page.locator('#email-code')).toBeVisible();
+  await page.locator('#email-code').fill(await codeFor(page, email));
+  await page.route('**/api/promo/redeem', route => route.abort('failed'), { times: 1 });
+  await page.locator('#email-code-form button').click();
+  await expect(page.locator('#join-error')).toHaveText('Ответ сервера не получен. Проверь соединение и введи код ещё раз.');
+  await page.locator('#entry-continue').click();
+  await expect(page.locator('#entry-adult-yes')).toBeVisible();
+});
 
 test('a used invitation says so, and a foreign one is answered once', async ({ page }, info) => {
   const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
