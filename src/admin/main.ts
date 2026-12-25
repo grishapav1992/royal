@@ -7,6 +7,8 @@ import type { ChainCasinoView } from '../shared/chainCasino';
 import { CHAIN_LIMIT_EFFECT,CHAIN_LIMIT_HINT,CHAIN_LIMIT_TITLE,chainLimitChangeText,chainLimitFault,chainLimitRange,type ChainLimitName } from '../shared/chainLimits';
 import { gameNames } from './gameNames';
 import { confirmByCode,mountCodeForm,type SentCode } from './codeForm';
+import { confirmByKey,createAccessTab,mountEntry } from './access';
+import { ADMIN_IDLE_MS,type AdminAccessState } from '../shared/adminAccess';
 import { DAY,count,date,day,dayStart,gameTitle,h,money,plain,playerLink,signed,tone,units } from './format';
 import { icon,type IconName } from './icons';
 import { decisionCount,decisionsView,networkProblems,networksView } from './gateway';
@@ -14,16 +16,16 @@ import { freeFigure,homeView,operationList,operationRows,pager,statusBadge } fro
 import { createPromoTab } from './promo';
 import { createGamesTab } from './games';
 import { limitsView } from './limits';
-import { createCasinoTab } from './casino';
+import { createCasinoTab,WATCH } from './casino';
 
-type Tab='home'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'audit';
+type Tab='home'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
 type SectionId='home'|'players'|'money'|'games'|'promo'|'settings';
 /** Six sections; a section with several parts shows them as tabs under its title. */
 const SECTIONS:readonly{id:SectionId;title:string;tabs:readonly(readonly[id:Tab,title:string,short?:string])[]}[]=[
   {id:'home',title:'Главная',tabs:[['home','']]},{id:'players',title:'Игроки',tabs:[['players','']]},
   {id:'money',title:'Деньги',tabs:[['operations','Все операции','Все'],['deposits','Пополнения'],['withdrawals','Выводы'],['casino','Деньги казино','Казино']]},
   {id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
-  {id:'settings',title:'Настройки',tabs:[['limits','Лимиты'],['gateway','Сети'],['audit','Журнал действий']]},
+  {id:'settings',title:'Настройки',tabs:[['limits','Лимиты'],['gateway','Сети'],['access','Вход'],['audit','Журнал действий']]},
 ];
 const sectionOf=(id:Tab)=>SECTIONS.find(s=>s.tabs.some(([t])=>t===id))!;
 const RANGES={1:['Сегодня','за сегодня'],7:['7 дней','за 7 дней'],30:['30 дней','за 30 дней'],all:['Всё время','за всё время']} as const;
@@ -48,16 +50,22 @@ const actionKey=()=>`royal-finance-action:${account?.id}`;
 const listTab=()=>tab==='operations'||tab==='deposits'||tab==='withdrawals';
 const moneySource=():FinanceSource=>listTab()?source:'payments';
 
-/** A money action the server wants confirmed asks for a code from a letter and then sends the same request once more. */
+/** A money action the server wants confirmed asks for the key, or for a code from a letter, and then sends the same request once more. */
 async function api(path:string,body?:unknown):Promise<any>{
-  try{return await request(path,body);}catch(error){
-    if((error as {code?:string}).code!=='confirm_required')throw error;
-    await confirmByCode(request);
-    return request(path,body);
+  try{return await guarded(path,body);}catch(error){
+    const {code}=error as {code?:string};
+    if(code==='confirm_key_required')await confirmByKey(guarded);
+    else if(code==='confirm_required')await confirmByCode(guarded);
+    else throw error;
+    return guarded(path,body);
   }
 }
+/** The cabinet gives way to its entry screen as soon as the server closes it. */
+async function guarded(path:string,body?:unknown){
+  try{return await request(path,body);}catch(error){if((error as {code?:string}).code==='admin_locked')void lock();throw error;}
+}
 async function request(path:string,body?:unknown):Promise<any>{
-  let response:Response,result:any;
+  let response:Response,result:any;if(path!=='access'&&!path.endsWith(WATCH))lastRequest=Date.now();
   try{
     response=await fetch(apiUrl('/api/admin/'+path),{credentials: API_CREDENTIALS,cache:'no-store',method:body===undefined?'GET':'POST',
       headers:{'Content-Type':'application/json',...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -90,6 +98,31 @@ async function signIn(email:string,code?:string):Promise<SentCode|undefined>{
   if(code===undefined&&['signup_code_required','signup_code_kept'].includes(data.code))return{retryIn:Number(response.headers.get('Retry-After'))||60,kept:data.code==='signup_code_kept'};
   throw new Error(data.error??'Не удалось войти.');
 }
+/** The session of the club is not enough: the cabinet opens by a key and closes after half an hour without a request. */
+let entered=false,lastRequest=Date.now();
+async function lock(message=''){
+  if(root.querySelector('.entry-card'))return;
+  const closed=entered,back=tab;entered=false;sequence++;gatewaySequence++;profile=undefined;operations.clear();
+  document.querySelectorAll<HTMLDialogElement>('body>dialog').forEach(el=>el.close());
+  document.title='Вход · Рояль';document.body.classList.remove('locked');
+  root.innerHTML=`<main class="login-wrap"><section class="login-card entry-card"><a class="brand" href="/">Р<span>Рояль</span></a><div class="entry-step"><p>Загружаем…</p></div><button type="button" class="text-button" data-logout>Выйти из аккаунта</button></section></main>`;
+  try{
+    const state:AdminAccessState=await request('access');account={...state.account,email:''};
+    if(state.entered){await start(back);return;}
+    mountEntry(root.querySelector<HTMLElement>('.entry-step')!,state,guarded,{message:message||(closed?'Кабинет закрылся: 30 минут не было действий.':''),done:()=>void start(back)});
+  }catch(error){login((error as any).status===401?'':(error as Error).message);}
+}
+/** Another tab may keep the cabinet open, so an idle one asks the server before it closes. */
+async function checkIdle(){
+  if(!entered||Date.now()-lastRequest<ADMIN_IDLE_MS)return;
+  // Without an answer the figures leave the screen too: nobody has looked at them for half an hour.
+  let open=false;try{open=(await request('access')).entered;}catch(error){open=(error as any).status===404;}
+  if(!open)await lock();
+}
+window.setInterval(()=>void checkIdle(),30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkIdle();});
+/** Reading and typing make no requests of their own, so they keep the cabinet open from here. */
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{if(entered&&Date.now()-lastRequest>5*60_000)void api('session').catch(()=>undefined);},true);
 let testMoney=false;
 /** Whether the money on the screen is real: the cashier may run on test coins that look the same. */
 const setTest=(value:boolean)=>{testMoney=value;const pill=document.querySelector<HTMLElement>('#environment');if(pill)pill.hidden=!value;};
@@ -97,7 +130,8 @@ const headAction=(html:string)=>{const slot=$('#head-slot');slot.innerHTML=html;
 const shared={api,notice:(message:string,error?:boolean)=>notice(message,error),modal:(html:string)=>modal(html),h,date};
 const promoTab=createPromoTab({...shared,headAction,active:()=>tab==='promo'});
 const gamesTab=createGamesTab({...shared,active:()=>tab==='games',report:()=>askReport('payments',{...period(),page:1,size:100})});
-const casinoTab=createCasinoTab({...shared,money:u=>money(u),environment:test=>{if(test)setTest(true);},active:()=>tab==='casino'});
+const accessTab=createAccessTab({...shared,ask:guarded,active:()=>tab==='access'});
+const casinoTab=createCasinoTab({...shared,money:u=>money(u),environment:test=>{if(test)setTest(true);},active:()=>entered&&tab==='casino'});
 /** Who made an action: the automatic write-off of lost deposits has no account. */
 const actorName=(id:string)=>id===CHAIN_AUTO_ACTOR?'Автоматически':id===account?.id?account!.name:id;
 
@@ -117,7 +151,7 @@ function shell(){
 }
 async function logout(){
   await fetch(apiUrl('/api/auth/logout'),{credentials:API_CREDENTIALS,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>undefined);
-  account=undefined;profile=undefined;gateway=undefined;casinoView=undefined;login();
+  entered=false;account=undefined;profile=undefined;gateway=undefined;casinoView=undefined;login();
 }
 function moreMenu(open:boolean){
   const menu=document.querySelector<HTMLElement>('#more');if(!menu)return;menu.hidden=!open;
@@ -200,6 +234,7 @@ async function load(){
     if(tab==='promo')await promoTab.load(content);
     else if(tab==='games')await gamesTab.load(content);
     else if(tab==='casino')await casinoTab.load(content);
+    else if(tab==='access')await accessTab.load(content);
     else if(tab==='home')await loadHome(content,status,now);
     else if(chain){
       await status;if(!now())return;if(!gateway)throw new Error(gatewayFault);
@@ -315,14 +350,14 @@ async function playerList(){
     return`<tr><td>${playerLink(p.id,p.name,p.email??'')}</td><td class="number main"><strong>${wallet?money(wallet.available):'<span class="muted">нет</span>'}</strong></td><td class="number" data-label="Поставил">${money(p.stakes)}</td><td class="number" data-label="Выиграл">${money(p.payouts)}</td><td class="number ${tone(p.ggr)}" data-label="Казино">${signed(p.ggr)}</td><td class="state"><span class="badge ${p.blocked?'review':'finished'}">${p.blocked?'Закрыты':'Открыты'}</span></td></tr>`;}).join(''),'За этот период никто не играл и не платил.',6,'players')
     +(found?'':pager(r.playerCount,page))+`<p class="panel-note">${more?'Показаны первые 25 игроков, уточни поиск. ':''}Суммы в USDT.</p>`;
 }
-const AUDIT_ACTION:Record<string,string>={adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино'};
+const AUDIT_ACTION:Record<string,string>={'access-key-add':'Добавлен ключ входа','access-key-remove':'Удалён ключ входа','access-code':'Вход по запасному коду','access-codes':'Новые запасные коды',adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино'};
 const AUDIT_STATE:Record<string,string>={completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'};
 async function auditList(){
   const ids:Account[]=searches.audit?(await api('search',{query:searches.audit})).rows:[];
   if(searches.audit&&ids.length!==1)return`<div class="table-empty">${ids.length?'Нашлось несколько игроков. Укажи точную почту или номер одного.':'Игрок не найден.'}</div>`;
   const result:{count:number;rows:any[]}=await api('audit',{page,...auditDates,...(ids.length?{playerId:ids[0].id}:{})});
-  return cards('<th>Время</th><th>Действие</th><th>Игрок</th><th>Кто</th><th>Причина</th><th>Состояние</th>',result.rows.map(r=>`<tr><td class="date-cell">${h(date(Number(r.created_at)))}</td><td><strong>${h(AUDIT_ACTION[r.action]??r.action)}</strong><small>${h(r.source==='chain'?'Сети':SOURCE_NAMES[r.source as FinanceSource]??'Прежняя касса')}</small></td>
-    <td data-label="Игрок">${['chain-resume','chain-payout-resume','chain-limit-set','chain-casino-request'].includes(r.action)?'<span class="muted">Без игрока</span>':playerLink(r.player_id,ids[0]?.name)}</td><td class="actor" data-label="Кто">${h(actorName(r.actor_id))}</td><td class="reason" data-label="Причина" title="Номер действия: ${h(r.command_id)}">${h(r.reason)||'<span class="muted">нет</span>'}</td><td class="state"><span class="badge ${r.state==='completed'?'finished':r.state==='rejected'?'failed':'review'}">${h(AUDIT_STATE[r.state]??r.state)}</span></td></tr>`).join(''),'Действий пока нет.',6,'audit')+pager(result.count,page);
+  return cards('<th>Время</th><th>Действие</th><th>Игрок</th><th>Кто</th><th>Причина</th><th>Состояние</th>',result.rows.map(r=>`<tr><td class="date-cell">${h(date(Number(r.created_at)))}</td><td><strong>${h(AUDIT_ACTION[r.action]??r.action)}</strong><small>${h(r.source==='chain'?'Сети':r.source==='access'?'Вход в кабинет':SOURCE_NAMES[r.source as FinanceSource]??'Прежняя касса')}</small></td>
+    <td data-label="Игрок">${r.source==='access'||['chain-resume','chain-payout-resume','chain-limit-set','chain-casino-request'].includes(r.action)?'<span class="muted">Без игрока</span>':playerLink(r.player_id,ids[0]?.name)}</td><td class="actor" data-label="Кто">${h(actorName(r.actor_id))}</td><td class="reason" data-label="Причина" title="Номер действия: ${h(r.command_id)}">${h(r.reason)||'<span class="muted">нет</span>'}</td><td class="state"><span class="badge ${r.state==='completed'?'finished':r.state==='rejected'?'failed':'review'}">${h(AUDIT_STATE[r.state]??r.state)}</span></td></tr>`).join(''),'Действий пока нет.',6,'audit')+pager(result.count,page);
 }
 const EXPORT_PAGES=50;
 /** Everything the filters show, page after page, as one table for a spreadsheet. */
@@ -712,7 +747,7 @@ function limitModal(data:Record<string,any>){
     }
   };
 }
-async function start(){
+async function start(first:Tab='home'){
   try{
     const session=await api('session');account=session.account;sources=session.sources;
     try{
@@ -720,7 +755,7 @@ async function start(){
       // An action of a removed payment method has no answer any more and would hold back every new one.
       if(saved?.action==='refresh'||saved?.source==='nile')localStorage.removeItem(actionKey());
       else if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'||saved.action==='chain-limit-set'))pendingAction=saved;}catch{pendingAction=undefined;}
-    tab='home';shell();await load();
-  }catch(error){login((error as any).status===401?'':(error as Error).message);}
+    entered=true;tab=first;shell();await load();
+  }catch(error){if((error as any).code!=='admin_locked')login((error as any).status===401?'':(error as Error).message);}
 }
 void start();

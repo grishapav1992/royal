@@ -94,8 +94,9 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
       requireFinanceAdmin(session.account.id, ids);
       if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id))
         throw new CryptoError(403, 'Обнови кабинет и повтори действие.');
+      await confirmation.entered(session.hash);
       res.locals.actorId = session.account.id; res.locals.session = session.hash; next();
-    } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.' }); }
+    } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.', ...errorCode(error) }); }
   }, express.json({ limit: '64kb', inflate: false }));
   app.use('/api/admin/promo', ((error, _req, res, next) => {
     if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) res.status(error.status === 413 ? 413 : 400).json({ error: 'Некорректный запрос кабинета.' });

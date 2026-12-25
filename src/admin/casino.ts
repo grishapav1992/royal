@@ -20,6 +20,8 @@ const typed = (units: string) => {
   const value = BigInt(units), fraction = (value % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
   return String(value / 1_000_000n) + (fraction ? '.' + fraction : '');
 };
+/** Раздел спросил сам, без владельца: такой запрос не держит кабинет открытым. */
+export const WATCH = '?watch=1';
 /** «1 000,50» в единицы учёта, с точностью до цента. */
 export function casinoAmount(text: string): string {
   const plain = text.replace(/[\s ]/g, '').replace(',', '.');
@@ -40,7 +42,7 @@ export function createCasinoTab(deps: Deps) {
     const run = ++sequence;
     if (!quiet) content.innerHTML = '<div class="loading"><span></span>Считаем свободные деньги казино…</div>';
     try {
-      const result = await api('chain/casino');
+      const result = await api('chain/casino' + (quiet ? WATCH : ''));
       if (run !== sequence || !active()) return;
       view = result; render();
     } catch (error) {

@@ -1,0 +1,200 @@
+import { test, after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import express from 'express';
+import { accounts } from '../server/accounts';
+import { AdminAccess } from '../server/admin/access';
+import { AdminConfirmation } from '../server/admin/confirmation';
+import { installFinanceAdmin } from '../server/admin/routes';
+import { AuthCodes } from '../server/mail/authCodes';
+import { installPromoCodes } from '../server/promo/routes';
+import { installRiskLimits } from '../server/risk/routes';
+
+const minute = 60_000, ORIGIN = 'http://localhost:5173';
+let now = Date.now(), url = '', letter = '';
+const codes = new AuthCodes(accounts.schema, accounts.ready, async sent => { letter = sent.code; });
+const access = new AdminAccess(accounts, () => now), confirmation = new AdminConfirmation(accounts, codes, undefined, access);
+const db = accounts.financeAdmin.db;
+const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test');
+const env = { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id + ',' + second.account.id };
+const app = express();
+installPromoCodes(app, { env, worker: false, confirmation });
+installRiskLimits(app, { env, confirmation });
+installFinanceAdmin(app, accounts, env, { confirmation });
+const server = app.listen(0, '127.0.0.1');
+before(async () => { if (!server.listening) await once(server, 'listening'); url = 'http://127.0.0.1:' + (server.address() as { port: number }).port; await codes.ready; });
+after(async () => { server.closeAllConnections(); server.close(); await Promise.all([codes.close(), accounts.close()]); });
+
+type Signed = { token: string; account: { id: string } };
+const caller = ({ token, account }: Signed) => async (path: string, body?: unknown, origin = ORIGIN) => {
+  const res = await fetch(url + '/api/admin/' + path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: origin, 'x-royal-admin-account': account.id } });
+  return { status: res.status, body: await res.json() as any };
+};
+const own = caller(owner);
+const sha = (value: string | Buffer) => createHash('sha256').update(value).digest();
+const b64 = (value: Buffer) => value.toString('base64url');
+
+/** An authenticator in memory: it signs what a browser would. The options spoil one thing at a time. */
+function device(host = 'localhost', kind: 'ec' | 'rsa' = 'ec') {
+  const { privateKey, publicKey } = kind === 'ec' ? generateKeyPairSync('ec', { namedCurve: 'P-256' }) : generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const id = randomBytes(32); let counter = 0;
+  const data = (type: string, challenge: string, over: object = {}) => Buffer.from(JSON.stringify({ type, challenge, origin: ORIGIN, crossOrigin: false, ...over }));
+  const head = (flags: number, count: number, rp = host) => { const tail = Buffer.alloc(5); tail[0] = flags; tail.writeUInt32BE(count, 1); return Buffer.concat([sha(rp), tail]); };
+  return { id: b64(id),
+    create: (challenge: string, { flags = 0x45, client = {}, rp }: { flags?: number; client?: object; rp?: string } = {}) => ({ id: b64(id), clientData: b64(data('webauthn.create', challenge, client)),
+      authenticator: b64(Buffer.concat([head(flags, 0, rp), Buffer.alloc(16), Buffer.from([0, id.length]), id])), publicKey: b64(publicKey.export({ format: 'der', type: 'spki' })),
+      algorithm: kind === 'ec' ? -7 : -257, transports: ['internal'] }),
+    get: (challenge: string, { flags = 0x05, client = {}, rp, count = ++counter }: { flags?: number; client?: object; rp?: string; count?: number } = {}) => {
+      const raw = head(flags, count, rp), clientData = data('webauthn.get', challenge, client);
+      return { id: b64(id), clientData: b64(clientData), authenticator: b64(raw), signature: b64(sign('sha256', Buffer.concat([raw, sha(clientData)]), privateKey)) };
+    } };
+}
+const question = async (call: typeof own, purpose: string, grant?: string) => { const { status, body } = await call('access/question', { purpose, grant }); assert.equal(status, 200, JSON.stringify(body)); return body.challenge as string; };
+const byLetter = async (call: typeof own) => { const { body } = await call('confirm/code', {}), answer = await call('confirm', { challenge: body.challenge, code: letter }); assert.equal(answer.status, 200); return answer.body.grant as string; };
+/** A permission for one change of the keys. */
+const manage = async (call: typeof own, key: ReturnType<typeof device>, count?: number) => { const answer = await call('access/manage', { key: key.get(await question(call, 'manage'), count ? { count } : {}) }); assert.equal(answer.status, 200); return answer.body.grant as string; };
+const unconfirm = () => db.prepare('UPDATE session_families SET admin_until=0').run();
+const session = async (signed: Signed) => (await accounts.session(signed.token))!.hash;
+const mac = device();
+let recovery: string[] = [];
+
+test('without a key a session of the club opens no part of the cabinet', async () => {
+  for (const path of ['session', 'chain', 'promo/campaigns', 'risk', 'players/' + player.account.id, 'access/keys']) {
+    const answer = await own(path); assert.deepEqual([path, answer.status, answer.body.code], [path, 403, 'admin_locked']);
+  }
+  for (const [path, body] of [['report', { source: 'payments', filters: {} }], ['search', { query: 'a' }], ['actions', {}], ['audit', {}], ['promo/campaigns', {}], ['risk', {}]] as const)
+    assert.equal((await own(path, body)).body.code, 'admin_locked', path);
+  assert.deepEqual((await own('access')).body, { account: { id: owner.account.id, name: owner.account.name }, entered: false, hosts: [] });
+  assert.equal((await caller(player)('access')).status, 403);
+  assert.equal((await fetch(url + '/api/admin/access')).status, 401);
+  assert.equal((await own('access/question', { purpose: 'enter' }, 'https://evil.example')).status, 403);
+});
+
+test('the first key needs the code from a letter and opens the cabinet', async () => {
+  assert.deepEqual([(await own('access/question', { purpose: 'create' })).body.code], ['confirm_required']);
+  const challenge = await question(own, 'create', await byLetter(own));
+  assert.equal(await accounts.adminConfirmed(await session(owner)), false, 'the letter confirms no money');
+  const spoiled: [string, (challenge: string) => object][] = [
+    ['not recognised by the device', c => mac.create(c, { flags: 0x41 })], ['a key of another site', c => mac.create(c, { rp: 'evil.example' })],
+    ['signed on another page', c => mac.create(c, { client: { origin: 'https://evil.example' } })], ['inside a frame of another site', c => mac.create(c, { client: { crossOrigin: true } })],
+    ['an answer to another question', () => mac.create(b64(randomBytes(32)))], ['an answer of an entry', c => mac.create(c, { client: { type: 'webauthn.get' } })],
+    ['a weak algorithm', c => ({ ...mac.create(c), algorithm: -8 })], ['another credential', c => ({ ...mac.create(c), id: device().id })]];
+  for (const [name, make] of spoiled) assert.equal((await own('access/keys', { name: 'Mac', key: make(challenge) })).status, 400, name);
+  assert.equal(await access.hasKeys(owner.account.id), false);
+  const added = await own('access/keys', { name: 'Mac', key: mac.create(challenge) });
+  assert.equal(added.status, 200); recovery = added.body.codes;
+  assert.equal(new Set(recovery).size, 10); assert.ok(recovery.every(code => /^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$/.test(code)));
+  assert.equal((await own('session')).status, 200); assert.equal((await own('promo/campaigns')).status, 200); assert.equal((await own('risk')).status, 200);
+  assert.equal((await own('access/keys', { name: 'Mac', key: mac.create(challenge) })).status, 400, 'a question is answered once');
+  const stored = JSON.stringify(await db.prepare('SELECT * FROM admin_access_codes').all());
+  assert.ok(recovery.every(code => !stored.includes(code) && !stored.includes(code.replaceAll('-', ''))));
+});
+
+test('a stranger with the mailbox stays outside once there is a key', async () => {
+  await unconfirm();
+  const thief = caller(await accounts.login('key-owner@example.test'));
+  assert.equal((await thief('session')).body.code, 'admin_locked');
+  assert.deepEqual((await thief('access')).body.hosts, ['localhost']);
+  assert.equal((await thief('confirm/code', {})).status, 409);
+  assert.equal((await thief('confirm', { challenge: 'a'.repeat(64), code: letter })).status, 409);
+  assert.equal((await thief('access/question', { purpose: 'create' })).body.code, 'admin_locked');
+  assert.equal((await thief('access/manage', { code: recovery[9] })).body.code, 'admin_locked');
+  assert.equal((await thief('access/codes', {})).body.code, 'admin_locked');
+  assert.equal((await thief('access/keys/remove', { id: mac.id })).body.code, 'admin_locked');
+  assert.equal((await thief('access/confirm', { code: recovery[9] })).body.code, 'admin_locked', 'and spends no recovery code');
+  assert.equal((await thief('access/enter', { key: device().get(await question(thief, 'enter')) })).status, 400);
+  // A question belongs to the session that asked for it.
+  assert.equal((await thief('access/enter', { key: mac.get(await question(own, 'enter')) })).status, 400);
+  assert.equal((await thief('session')).body.code, 'admin_locked');
+});
+
+test('the key enters a new session, and a spoiled answer does not', async () => {
+  const call = caller(await accounts.login('key-owner@example.test'));
+  const spoiled: [string, (c: string) => object][] = [['not recognised', c => mac.get(c, { flags: 0x01 })], ['another site', c => mac.get(c, { rp: 'evil.example' })],
+    ['another page', c => mac.get(c, { client: { origin: 'http://localhost:5174' } })], ['a copied key', c => mac.get(c, { count: 1 })],
+    ['a changed signature', c => ({ ...mac.get(c), authenticator: mac.get(c).authenticator })], ['an answer of a creation', c => mac.get(c, { client: { type: 'webauthn.create' } })]];
+  assert.equal((await call('access/enter', { key: mac.get(await question(call, 'enter')) })).status, 200);
+  await db.prepare('DELETE FROM admin_access_entries WHERE session_id<>?').run(await session(owner));
+  for (const [name, make] of spoiled) { assert.equal((await call('access/enter', { key: make(await question(call, 'enter')) })).status, 400, name); assert.equal((await call('session')).status, 403, name); }
+  assert.equal((await call('access/enter', { key: mac.get(await question(call, 'confirm')) })).status, 400, 'a question of another purpose');
+  const late = await question(call, 'enter'); now += 11 * minute;
+  assert.equal((await call('access/enter', { key: mac.get(late) })).status, 400, 'an old question');
+  assert.equal((await call('access/enter', { key: mac.get(await question(call, 'enter')) })).status, 200);
+  assert.equal((await call('session')).status, 200);
+});
+
+test('money needs a fresh confirmation by the key, not by a letter', async () => {
+  await unconfirm();
+  const block = { id: crypto.randomUUID(), source: 'payments', action: 'block', playerId: player.account.id, reason: 'Проверка ключа' };
+  assert.deepEqual([(await own('actions', block)).status, (await own('actions', block)).body.code], [403, 'confirm_key_required']);
+  assert.equal((await own('confirm/code', {})).status, 409);
+  assert.equal((await own('access/confirm', { key: mac.get(await question(own, 'enter')) })).status, 400);
+  assert.equal((await own('access/confirm', { key: mac.get(await question(own, 'confirm')) })).status, 200);
+  assert.equal((await own('actions', block)).status, 200);
+  // A copy of the session waits for this moment: ten minutes of money do not let it change the keys.
+  for (const [path, body] of [['access/question', { purpose: 'create' }], ['access/codes', {}], ['access/keys/remove', { id: mac.id }], ['access/codes', { grant: 'a'.repeat(43) }]] as const)
+    assert.equal((await own(path, body)).body.code, 'grant_key_required', path);
+  assert.equal((await own('access/manage', { key: mac.get(await question(own, 'confirm')) })).status, 400);
+  const grant = await manage(own, mac), other = caller(await accounts.login('key-owner@example.test'));
+  assert.equal((await other('access/enter', { key: mac.get(await question(other, 'enter')) })).status, 200);
+  assert.equal((await other('access/question', { purpose: 'create', grant })).body.code, 'grant_key_required', 'a permission belongs to its session');
+  await question(own, 'create', grant);
+  assert.equal((await own('access/question', { purpose: 'create', grant })).body.code, 'grant_key_required', 'and serves one change');
+});
+
+test('the cabinet closes after half an hour without a request and after twelve hours anyway', async () => {
+  for (let i = 0; i < 3; i++) { now += 29 * minute; assert.equal((await own('session')).status, 200); }
+  // The section that follows a transfer by itself does not keep the cabinet open either.
+  now += 20 * minute; assert.equal((await own('session?watch=1')).status, 200); now += 11 * minute; assert.equal((await own('session?watch=1')).body.code, 'admin_locked');
+  assert.equal((await own('access/enter', { key: mac.get(await question(own, 'enter')) })).status, 200);
+  // An open page that asks whether it has to close does not keep the cabinet open.
+  now += 29 * minute; assert.equal((await own('access')).body.entered, true);
+  now += 2 * minute; assert.equal((await own('access')).body.entered, false); assert.equal((await own('session')).body.code, 'admin_locked');
+  assert.equal((await own('access/enter', { key: mac.get(await question(own, 'enter')) })).status, 200);
+  for (let i = 0; i < 28; i++) { now += 25 * minute; assert.equal((await own('session')).status, 200, String(i)); }
+  now += 25 * minute; assert.equal((await own('session')).body.code, 'admin_locked');
+});
+
+test('a recovery code works once, lets a new key in, and removing a key closes the other sessions', async () => {
+  await unconfirm();
+  assert.equal((await own('access/enter', { code: 'AAAA-AAAA-AAAA-AAAA' })).body.code, 'access_code_invalid');
+  assert.equal((await caller(second)('access/enter', { code: recovery[0] })).status, 400, 'a code belongs to its owner');
+  const entry = (await own('access/enter', { code: ' ' + recovery[0].toLowerCase().replaceAll('-', ' ') })).body; assert.equal(entry.by, 'code');
+  assert.equal((await own('access/enter', { code: recovery[0] })).status, 400);
+  assert.equal((await own('access/keys')).body.codesLeft, 9);
+  const phone = device('localhost', 'rsa'), added = await own('access/keys', { name: 'Телефон', key: phone.create(await question(own, 'create', entry.grant)) });
+  assert.deepEqual([added.status, added.body], [200, {}]);
+  const other = caller(await accounts.login('key-owner@example.test'));
+  assert.equal((await other('access/enter', { key: phone.get(await question(other, 'enter')) })).status, 200);
+  assert.equal((await own('access/keys/remove', { id: mac.id })).body.code, 'grant_key_required');
+  assert.deepEqual((await own('access/keys/remove', { id: mac.id, grant: await manage(own, phone, 50) })).body.keys.map((key: any) => key.name), ['Телефон']);
+  assert.equal((await other('session')).body.code, 'admin_locked'); assert.equal((await own('session')).status, 200);
+  assert.equal((await own('access/keys/remove', { id: phone.id, grant: await manage(own, phone, 60) })).status, 409, 'the last key stays');
+  assert.equal((await own('access/enter', { key: mac.get(await question(own, 'enter')) })).status, 400);
+  const fresh = (await own('access/codes', { grant: await manage(own, phone, 70) })).body.codes as string[];
+  assert.equal(fresh.length, 10); assert.equal((await own('access/confirm', { code: recovery[1] })).status, 400); assert.equal((await own('access/confirm', { code: fresh[0] })).status, 200);
+  const journal = (await own('audit', { playerId: owner.account.id })).body.rows.filter((row: any) => row.state === 'completed').map((row: any) => row.action);
+  assert.deepEqual(new Set(journal), new Set(['access-key-add', 'access-key-remove', 'access-code', 'access-codes']));
+});
+
+test('two pages that add the first key at once leave one key', async () => {
+  const one = caller(second), two = caller(await accounts.login('key-second@example.test'));
+  const first = await byLetter(one); now += minute; await db.prepare('DELETE FROM auth_codes').run();
+  const [a, b] = [device(), device()], questions = [await question(one, 'create', first), await question(two, 'create', await byLetter(two))];
+  const answers = await Promise.all([one('access/keys', { name: 'А', key: a.create(questions[0]) }), two('access/keys', { name: 'Б', key: b.create(questions[1]) })]);
+  assert.deepEqual(answers.map(answer => answer.status).sort(), [200, 403]);
+  assert.equal(Number((await db.prepare('SELECT count(*)::int AS n FROM admin_access_keys WHERE account_id=?').get(second.account.id))!.n), 1);
+  assert.equal((await accounts.financeAdmin.db.prepare('SELECT count(*)::int AS n FROM admin_access_keys WHERE account_id=?').get(player.account.id))!.n, 0);
+});
+
+test('signing out of the club closes the cabinet, and a production server without the keys refuses it', async () => {
+  const signed = await accounts.login('key-owner@example.test'), id = await session(signed as Signed);
+  await db.prepare('INSERT INTO admin_access_entries(session_id,entered_at,seen_at) VALUES(?,?,?)').run(id, now, now);
+  await accounts.logout(signed.token);
+  assert.equal(await db.prepare('SELECT 1 FROM admin_access_entries WHERE session_id=?').get(id), undefined);
+  const saved = process.env.NODE_ENV;
+  try { process.env.NODE_ENV = 'production'; await assert.rejects(new AdminConfirmation(accounts, codes).entered(id), { status: 503 }); }
+  finally { process.env.NODE_ENV = saved; }
+});

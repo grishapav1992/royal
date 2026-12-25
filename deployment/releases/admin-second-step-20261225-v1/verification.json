@@ -1,0 +1,135 @@
+{
+  "release": "admin-second-step-20261225-v1",
+  "releasedAt": "2026-12-25T09:23:00Z",
+  "sourceCommit": "698b4532583462708fdf779e6a84bbbb83b05384",
+  "baseCommit": "6a1b2450b57206fd835f7529f364ae45de50eaca",
+  "mergeCommits": {
+    "133": "698b4532583462708fdf779e6a84bbbb83b05384"
+  },
+  "githubActions": {
+    "pullRequests": [
+      133
+    ],
+    "pr133": "all checks passed on e679e3e9",
+    "mainChecks": [
+      51761808032,
+      51761808039
+    ],
+    "mainConclusion": "success"
+  },
+  "scope": "backend",
+  "image": "sha256:5cea88189aabb2852ad21ea9f42c05ab0b6337a02ed1bf05dbc9f05db775118e",
+  "rollbackImage": "sha256:c86cae13377340843765910efc2411aa44a7690c38fdcafcd5faf177bd44b234",
+  "rollbackTag": "royal-game:before-admin-second-step-20261225-v1",
+  "backupDirectory": "/opt/royal-backups/admin-second-step-20261225-v1",
+  "sha256": {
+    "releaseManifest": "9b1e86e8c6425dbbee2901dcf5e3ffd45ff97056c501c734f4bc4d982d371ae5",
+    "backendProjection": "d8e7f2dfa6095f15bdd4e4b2a0c1b291952bbce7492a00fe82c615445a9fc3ed",
+    "distServer": {
+      "index.js": "595fd75f788db80e5ae770eab7055fd5598582750c86f3360a579e0f2aecd5fb"
+    },
+    "sourceArchive": "404c70c5846208979988e27cdc2f65cd70c92e63ebcef6dccfbfa4a33e1098d6",
+    "financialBackup": "cc0121c37a4a69f568c4ff5b0d11c4ee5d02927277b07bd824b6f8e95efe5fe5"
+  },
+  "sources": {
+    "server/admin/access.ts": "ed35d206b8a6f26fc0c9bc7d9e23282bcbe96e1b9881c0998abb2b870a5b8986",
+    "server/admin/accessRoutes.ts": "f6026e0b4c83d350c1ed223d37afaa9fe924659a831062327e36d6cf4f9745b0",
+    "server/admin/confirmation.ts": "fa7d370fa052ab12f011a50216f7850ad71a14f920cfc18e77b0a3866644f34a",
+    "server/admin/routes.ts": "7e29e2e5a5ec6458fc58b9bf55cbf156a1a093b401b8b1f99eee1de0c2a10899",
+    "server/index.ts": "1af1ee2c00e20f8050f94be56d4608c797dd27e7927324a269c36e668ce8b875",
+    "server/promo/routes.ts": "29e7bad287810cd7b33dee89416f050e5892f0f7fb2605d589cf0a6f18940490",
+    "src/shared/adminAccess.ts": "570750e7b8a1468ff8202c271754982125e843f1aef32eac153c27e3b5cf45be"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "equal before and after the release"
+  },
+  "mirror": {
+    "commit": "698b4532583462708fdf779e6a84bbbb83b05384",
+    "run": 51763815216,
+    "conclusion": "success",
+    "note": "run 51762436136 hung on the checkout step at GitHub and was cancelled before it reached the mirror"
+  },
+  "tests": {
+    "typecheck": "passed for main",
+    "rtpProofs": "43 verified by hash",
+    "adminAccessAndCodesOnProjectedSources": "23 of 23",
+    "financeAdminOnProjectedSources": "17 of 18, the failure also happens without this release",
+    "authMailBrowser": "12 of 12",
+    "adminBrowser": "16 of 16",
+    "exactProgram": "595fd75f: old server, new server, old, new over one database with a software key: first key by a letter, ten codes, entry and money by the key, a recovery code works once, rollback works, the key is kept"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cabinetWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "earlierCabinetAddresses": 404,
+    "cabinetPage": "opens on 1440 and 375 px, no script errors, WebAuthn is available",
+    "accessTables": "created, empty",
+    "retention": "completed",
+    "freeBytes": 19651907584
+  },
+  "notVerified": [
+    "real Touch ID and Face ID",
+    "the first key, the entry and a money confirmation under the owner account in production",
+    "Safari and real phones"
+  ]
+}

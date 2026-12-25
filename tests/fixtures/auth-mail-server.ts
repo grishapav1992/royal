@@ -10,6 +10,7 @@ import { installProgression } from '../../server/progressionRoutes';
 import { emailApiFromEnv } from '../../server/mail/emailApi';
 import { AuthCodes } from '../../server/mail/authCodes';
 import { AdminConfirmation } from '../../server/admin/confirmation';
+import { AdminAccess } from '../../server/admin/access';
 import { installSessionRefresh, setSessionCookies } from '../../server/sessionCookies';
 
 if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1') throw Error('Run with scripts/database-test.ts');
@@ -24,7 +25,7 @@ const send = authMailFromEnv(env, capture)!;
 const inviteApi = emailApiFromEnv(env, capture)!;
 const codes = new AuthCodes(accounts.schema, accounts.ready, send);
 await codes.ready;
-const confirmation = new AdminConfirmation(accounts, codes);
+const confirmation = new AdminConfirmation(accounts, codes, undefined, new AdminAccess(accounts));
 const app = express();
 // The letters of one visitor are limited, and every test here is a visitor of its own.
 app.set('trust proxy', () => true);
@@ -40,6 +41,10 @@ await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', 
   maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 });
 /** Signs the owner in without a letter: these tests are about the cabinet. */
 app.post('/api/test-owner', async (_, res) => { const { token, refresh } = await accounts.login('owner@example.test'); setSessionCookies(res, { access: token, refresh }); res.sendStatus(204); });
+/** Every browser has a key of its own. */
+const db = accounts.financeAdmin.db;
+app.post('/api/test-no-keys', async (_, res) => { await db.prepare('DELETE FROM admin_access_keys').run(); await db.prepare('DELETE FROM admin_access_entries').run(); res.sendStatus(204); });
+app.post('/api/test-idle', async (_, res) => { await db.prepare('UPDATE admin_access_entries SET seen_at=0').run(); res.sendStatus(204); });
 app.post('/api/test-dispatch', async (_, res) => { await sendInvitations(promo.db, inviteApi); res.sendStatus(204); });
 app.post('/api/test-spend', async (_, res) => { await promo.db.prepare('UPDATE progression_rewards SET remaining=0').run(); res.sendStatus(204); });
 app.get('/api/test-message/:email', (req, res) => res.json(messages.get(req.params.email) ?? {}));
