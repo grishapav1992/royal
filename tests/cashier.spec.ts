@@ -701,6 +701,8 @@ for (const width of [1440, 390]) test(`seven networks at ${width}px: the form of
     networks: Object.entries(names).map(([id, name]) => ({ ...snapshot.networks[0], id, name, tokens: [{ symbol: coin(id), contract: '0x' + 'ab'.repeat(20) }] })) } }));
   await login(page);
   await expect(page.locator('#cashier-address [data-network]')).toHaveText(Object.values(names));
+  // Said before the player sends: the withdrawal asks for an address on the same network.
+  await expect(page.locator('#cashier-address')).toContainText('Вывод обычно идёт в ту же сеть, из которой пришло пополнение: понадобится адрес своего кошелька в ней.');
   expect(await noSideScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath(`seven-deposit-${width}.png`) });
   await openWithdraw(page);
@@ -717,6 +719,35 @@ for (const width of [1440, 390]) test(`seven networks at ${width}px: the form of
   await expect(pick).toHaveText(Object.values(names)); await expect(body).not.toContainText('your deposit came by');
   expect(await noSideScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath(`seven-withdraw-${width}.png`) });
+});
+
+test('a balance under the minimum of the deposit network opens the networks that pay it; a deposit by another network says where the withdrawal goes', async ({ page }) => {
+  const side = await payoutSide(page), made = (id: string, name: string, minimum: number, offered = true) => ({ ...payoutNetworks[0], id, name, tokens: ['USDT'],
+    minUnits: String(minimum * 1_000_000), ...(offered ? {} : { offered: false }) });
+  const pick = page.locator('[data-payout-pick=network] button'), body = page.locator('#cashier-withdraw-body'), tab = page.locator('.cashier-nav [data-tab="withdraw"]');
+  side.balance = 20_000_000n;
+  side.networks = [made('ethereum', 'Ethereum', 50), made('polygon', 'Polygon', 5, false), made('bnb', 'BNB Chain', 30, false)] as any;
+  await login(page); await openWithdraw(page);
+  // Polygon pays 20 dollars, Ethereum and BNB Chain do not.
+  await expect(pick).toHaveText(['Polygon', 'Ethereum']); await expect(body).toContainText('Адрес должен быть в сети Polygon.');
+  await expect(body).toContainText('На балансе меньше, чем выводит сеть, из которой пришло пополнение, поэтому можно вывести через другую.');
+  await expect(body).not.toContainText('Вывод идёт в сеть, из которой пришло пополнение');
+  await english(page); await openWithdraw(page);
+  await expect(body).toContainText('Your balance is less than the network your deposit came by pays out, so you can withdraw on another one.');
+  // Enough for the network of the deposit: only that one again.
+  side.balance = 50_000_000n;
+  await english(page); await openWithdraw(page);
+  await expect(pick).toHaveCount(0); await expect(body).toContainText('The withdrawal goes out on the network your deposit came by: Ethereum.');
+  // An amount was typed while every network was open, then a deposit came by another one: waiting would not help, and it is not said.
+  side.networks = [made('polygon', 'Polygon', 5), made('ethereum', 'Ethereum', 5)] as any;
+  await english(page); await openWithdraw(page);
+  await page.locator('#cashier-payout-amount').fill('25');
+  side.networks = [made('ethereum', 'Ethereum', 5), made('polygon', 'Polygon', 5, false)] as any;
+  await expect(body).toContainText('Your deposit came by Ethereum, so the withdrawal goes out there too. Choose it and enter the address of your own wallet on it.', { timeout: 25000 });
+  await expect(body).not.toContainText('Wait a minute'); await expect(body).not.toContainText(/[А-Яа-яЁё]/);
+  await pick.click();
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('25'); await expect(body).toContainText('Ethereum');
+  await expect(tab).toBeVisible(); expect(side.posts).toEqual([]);
 });
 
 for (const width of [1440, 390]) test(`a network that is gone at ${width}px: what was typed for it never moves to another one by itself`, async ({ page }, info) => {

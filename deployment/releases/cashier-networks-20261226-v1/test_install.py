@@ -31,6 +31,7 @@ class Server:
         self.programs = {OLD: {'dist-server/payments.js': i.BASE_BUNDLE}}
         self.payment, self.game, self.files, self.reserves = OLD, 'game-1', ['compose.yaml'], []
         i.LIVE, i.ROOT, i.BACKUP = root / 'opt/royal', root / 'opt/royal-releases' / i.NAME, root / 'opt/royal-backups' / i.NAME
+        i.CASHIER_SWITCH = root / 'opt/royal-backups/cashier-live/running.json'
         for path in [i.LIVE, i.ROOT, i.BACKUP.parent]:
             path.mkdir(parents=True)
         self.settings = i.LIVE / 'compose.cashier-test.yaml'
@@ -79,7 +80,7 @@ class Server:
 
     def containers(self):
         labels = {'com.docker.compose.project.config_files': ','.join(self.files)}
-        return [{'Id': 'pay-' + self.payment, 'Image': self.payment, 'Config': {'Env': [], 'Labels': labels}, 'State': {'Health': {'Status': 'healthy'}}}] if self.payment else []
+        return [{'Id': 'pay-' + self.payment, 'Image': self.payment, 'Config': {'Env': [name + '=' + value for name, value in self.env.items()], 'Labels': labels}, 'State': {'Health': {'Status': 'healthy'}}}] if self.payment else []
 
     def gate(self, reserve=None):
         self.reserves.append(reserve)
@@ -296,6 +297,24 @@ class Install(unittest.TestCase):
         settings.write_text(later)
         self.assertEqual(i.rollback()['changedByOthers'], ['settings', 'paymentEnvironmentHash'])
         self.assertEqual(settings.read_text(), later)
+
+    def test_the_rollback_never_starts_the_old_program_on_real_money(self):
+        i, server = self.i, self.server
+        i.release()
+        released, live = server.state(), i.LIVE / 'compose.cashier-live.yaml'
+        # The cashier runs on real money; its container is gone; its switch was interrupted; or the settings alone say so.
+        for change, undo in [(lambda: live.write_text('live'), live.unlink), (lambda: (live.write_text('live'), setattr(server, 'payment', None)), lambda: (live.unlink(), setattr(server, 'payment', NEW))),
+                             (lambda: server.write(i.CASHIER_SWITCH, '{}'), i.CASHIER_SWITCH.unlink),
+                             (lambda: server.env.update(CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED='true'), lambda: server.env.update(CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED='false')),
+                             (lambda: server.env.update(CHAIN_GATEWAY_TEST_NETWORK_ENABLED='false'), lambda: server.env.update(CHAIN_GATEWAY_TEST_NETWORK_ENABLED='true'))]:
+            change()
+            calls = len(server.calls)
+            with self.assertRaisesRegex(RuntimeError, 'real money|not on the test coins'):
+                i.rollback()
+            self.assertEqual((len(server.calls), server.images['royal-payments:latest'], i.BACKUP.exists()), (calls, NEW, True))
+            undo()
+        self.assertEqual(server.state(), released)
+        self.assertTrue(i.rollback()['rolledBack'])
 
     def test_unexpected_settings_or_sources_stop_the_release_before_it_changes_anything(self):
         i, settings = self.i, self.server.settings

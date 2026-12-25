@@ -88,6 +88,8 @@ class FakeChain {
   lag = 0n;
   /** The OP Stack L1 data fee of every transaction (0: none); the lowest tip the pools take; the gas of a transfer's estimate. */
   l1Fee = 0n; minTip = 0n; gasEstimate = 50_000n;
+  /** The gas of an empty transfer: more than 21 000 where it carries the L1 data cost too (Arbitrum). */
+  emptyGas = 21_000n;
   balances = new Map<string, bigint>(); native = new Map<string, bigint>([[TREASURY, 10n ** 17n]]);
   listed = new Set<string>(); paused = new Set<string>(); reverting = new Set<string>();
   factoryCode = REAL.code;
@@ -105,6 +107,7 @@ class FakeChain {
     const held = [...this.pool.values()].find(p => p.nonce === tx.nonce);
     if (held && (tx.maxFee * 10n < held.maxFee * 11n || tx.tip * 10n < held.tip * 11n)) throw refusal('underpriced');
     if (tx.tip < this.minTip) throw refusal('underpriced');
+    if (tx.data === '0x' && tx.gasLimit < this.emptyGas) throw refusal('rejected');
     if ((this.native.get(TREASURY) ?? 0n) < tx.gasLimit * tx.maxFee + this.l1Fee) throw refusal('funds');
     this.pool.set(String(tx.nonce), { ...tx, hash, raw });
     this.sent.push(raw);
@@ -122,7 +125,7 @@ class FakeChain {
     const to = '0x' + tx.data.slice(34, 74), amount = cancel ? 0n : BigInt('0x' + tx.data.slice(74, 138));
     const ok = cancel || (!this.reverting.has(tx.to) && !this.listed.has(tx.to + '|' + to) && this.balance(tx.to, TREASURY) >= amount);
     if (ok && !cancel) { this.balances.set(tx.to + '|' + TREASURY, this.balance(tx.to, TREASURY) - amount); this.mint(tx.to, to, amount); }
-    const gasUsed = cancel ? 21_000n : 50_000n;
+    const gasUsed = cancel ? this.emptyGas : 50_000n;
     this.native.set(TREASURY, (this.native.get(TREASURY) ?? 0n) - gasUsed * price - this.l1Fee);
     const logs: ChainLog[] = ok && !cancel ? [{ address: tx.to, topics: [TRANSFER_TOPIC, addressTopic(TREASURY), addressTopic(to)], data: '0x' + word(amount),
       blockNumber: block, blockHash: this.blockHash(block), transactionHash: tx.hash, logIndex: 0, removed: false }] : [];
@@ -182,6 +185,7 @@ class FakeRpc implements PayoutRpc {
   async estimateGas(from: string, to: string, data: string) {
     this.check('estimateGas');
     assert.equal(from, TREASURY);
+    if (data === '0x') { assert.equal(to, TREASURY); return this.chain.emptyGas; }
     const amount = BigInt('0x' + data.slice(74, 138));
     if (this.chain.paused.has(to) || this.chain.balance(to, TREASURY) < amount) throw new ChainRpcError('eth_estimateGas failed: execution reverted', 'invalid', 'reverted');
     return this.chain.gasEstimate;
@@ -1220,6 +1224,28 @@ test('both providers refuse for good: re-signed under the current settings witho
   await paid(f, next.id);
   assert.equal(Number((await f.row(next.id)).nonce), 1);
   await f.audit();
+});
+
+test('on Arbitrum the cancel of a stuck payout pays for its L1 data too: its gas is estimated, anywhere else it stays 21 000', async () => {
+  for (const [id, chainId, needs, limit] of [['arbitrum-sepolia', 421614, 21_478n, 27_922n], ['arbitrum-sepolia', 421614, 9_000_000n, 5_000_000n], ['base-sepolia', 84532, 21_000n, 21_000n]] as const) {
+    const f = await fixture({ id, chainId }), player = await f.player(300_000_000n), view = await f.request(player, 10_000_000n);
+    f.advance(MINUTE); await f.step();
+    assert.equal((await f.row(view.id)).state, 'sending');
+    f.chain.emptyGas = needs;
+    f.advance(2 * HOUR);
+    await f.payouts.cancelStuck(randomUUID(), command(view.id, player, 'Вывод завис, вернуть деньги'));
+    const estimates = f.primary.calls.filter(call => call === 'estimateGas').length;
+    f.advance(MINUTE); await f.step();
+    const cancel = (await f.txs(view.id)).at(-1)!;
+    assert.deepEqual([cancel.kind, BigInt(cancel.gas_limit)], ['cancel', limit], id);
+    assert.equal(f.primary.calls.filter(call => call === 'estimateGas').length - estimates, id === 'base-sepolia' ? 0 : 1);
+    // Data dearer than the ceiling: the providers refuse the cancel, and the payout keeps its reserve.
+    if (needs > limit) { assert.equal(cancel.refusal, 'rejected'); continue; }
+    await f.drive(4);
+    assert.deepEqual([(await f.row(view.id)).state, (await f.row(view.id)).end_reason], ['cancelled', 'owner-cancel'], id);
+    assert.deepEqual(await f.balance(player), { available: 300_000_000n, reserved: 0n });
+    await f.audit();
+  }
 });
 
 test('a stuck payout is cancelled only by the owner, after an hour, and its own transfer may still win the nonce', async () => {
@@ -3716,6 +3742,24 @@ test('money goes out by the network it came in by while its casino wallet pays i
   f.second.payout = { ...f.second.payout!, casinoDailyUnits: 10_000_000n };
   assert.deepEqual(await f.offer(player), ['base-sepolia', 'polygon-amoy']);
   assert.equal((await f.ask(player, 'base-sepolia')).state, 'checking');
+});
+
+test('a sum the network of the deposit does not pay goes out by another one, or a small balance would never leave', async () => {
+  const f = await twoNetworks(), player = await f.player(40_000_000n), refused = /^Выбери сеть, из которой пришло пополнение: Polygon Amoy\.$/;
+  await unfinalDeposit(f as unknown as Fixture, player, 20_000_000n, 'provisional', 'polygon-amoy');
+  await rejects(f.ask(player, 'base-sepolia', 20_000_000n), 409, refused);
+  f.second.payout = { ...f.second.payout!, minUnits: 50_000_000n };
+  // The form still names the network of the deposit; it knows the balance and opens the others itself.
+  assert.deepEqual(await f.offer(player), ['polygon-amoy', '-base-sepolia']);
+  await rejects(f.ask(player, 'polygon-amoy', 40_000_000n), 400, /^Минимальная сумма вывода 50,00 USD\.$/);
+  // Silent or not, it does not pay this sum.
+  f.silent.add('polygon-amoy');
+  assert.equal((await f.ask(player, 'base-sepolia', 20_000_000n)).network, 'base-sepolia');
+  f.silent.clear();
+  const rich = await f.player(400_000_000n);
+  await unfinalDeposit(f as unknown as Fixture, rich, 20_000_000n, 'provisional', 'polygon-amoy');
+  await rejects(f.ask(rich, 'base-sepolia', 50_000_000n), 409, refused);
+  assert.equal((await f.ask(rich, 'base-sepolia', 49_999_999n)).network, 'base-sepolia');
 });
 
 test('a network whose providers are silent closes no other one, and is not replaced by another for the money that came by it', async () => {

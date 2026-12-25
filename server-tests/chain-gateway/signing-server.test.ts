@@ -169,6 +169,11 @@ test('the policy signs the module calls of the gateway and a cancel to itself, n
   assert.deepEqual(shape({ chainId: 421614n, gasLimit: arbitrum + 1n }), { refusal: 'gas' });
   assert.deepEqual(shape({ data: SAFE_PAUSE_CALL, gasLimit: SAFE_PAUSE_GAS + 1n }), { refusal: 'gas' });
   assert.deepEqual(shape({ to: ADDRESS, data: '0x', gasLimit: CANCEL_GAS + 1n }), { refusal: 'gas' });
+  // Arbitrum counts the L1 data cost in the gas of the cancel and of the pause too.
+  for (const [name, call] of Object.entries({ cancel: { to: ADDRESS, data: '0x' }, pause: { data: SAFE_PAUSE_CALL } })) {
+    assert.deepEqual(shape({ chainId: 421614n, ...call, gasLimit: arbitrum }), { shape: name });
+    assert.deepEqual(shape({ chainId: 421614n, ...call, gasLimit: arbitrum + 1n }), { refusal: 'gas' });
+  }
   // The deadline: at most the gateway's own window and ten minutes of clock difference ahead; a past one does no harm.
   const at = BigInt(NOW / 1000);
   assert.deepEqual(shape({ data: payCall(at + 86_400n + 600n) }), { shape: 'pay' });

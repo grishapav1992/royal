@@ -237,9 +237,13 @@ export const MAX_ARBITRUM_PAYOUT_GAS = 5_000_000n;
  * of its last day beside it, at most 200 of them, up to 90 000 more; and a third is added to every estimate.
  */
 export const MAX_TRON_PAYOUT_ENERGY = 400_000n;
+/**
+ * The most gas a transaction of the payout key with a gas limit of its own (`ordinary`: the cancel, the pause) may have on this network: Arbitrum
+ * puts the L1 data cost into the gas of every transaction, an empty transfer too (21 478 for it on 26.12.2026), so there the limit is estimated.
+ */
+export const gasCeiling = (network: Pick<ChainNetwork, 'id'>, ordinary: bigint) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS : ordinary;
 /** Gas ceiling of one payout on this network. */
-export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS
-  : isTronNetwork(network.id) ? MAX_TRON_PAYOUT_ENERGY : MAX_PAYOUT_GAS;
+export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => gasCeiling(network, isTronNetwork(network.id) ? MAX_TRON_PAYOUT_ENERGY : MAX_PAYOUT_GAS);
 /** Gas of a transfer of the network coin without data: the zero-value transfer of the casino wallet to itself that cancels a stuck payout. */
 export const CANCEL_GAS = 21_000n;
 /**
@@ -272,10 +276,11 @@ export function buildPayoutTransaction(network: ChainNetwork, token: string, des
 
 /**
  * Fields of the transaction that cancels a stuck payout: the casino wallet sends nothing to itself at the payout's nonce, so none of the
- * payout's attempts can run any more. Value 0, no data, 21 000 gas, fees within the payout ceiling. On TRON the payout key skips the number in
- * the vault instead.
+ * payout's attempts can run any more. Value 0, no data, 21 000 gas (more only on Arbitrum, gasCeiling), fees within the payout ceiling. On TRON
+ * the payout key skips the number in the vault instead.
  */
-export function buildCancelTransaction(network: ChainNetwork, treasury: string, nonce: bigint, fees: { tip: bigint; maxFee: bigint }, tron?: TronPart): SweepTxFields {
+export function buildCancelTransaction(network: ChainNetwork, treasury: string, nonce: bigint, fees: { tip: bigint; maxFee: bigint }, tron?: TronPart,
+  gasLimit = CANCEL_GAS): SweepTxFields {
   const settings = network.payout;
   if (!settings) throw new Error('Network ' + network.id + ' has no payout settings');
   const to = normalizeAddress(treasury);
@@ -283,6 +288,7 @@ export function buildCancelTransaction(network: ChainNetwork, treasury: string, 
   if (nonce < 0n || nonce >= (1n << 64n) - 1n) throw new Error('Invalid payout nonce');
   const { tip, maxFee } = fees;
   if (tip < 0n || tip > maxFee || maxFee > settings.maxFeeWei || (onePrice(settings.txType) && tip !== maxFee)) throw new Error('Invalid payout fees');
+  if (gasLimit < CANCEL_GAS || gasLimit > gasCeiling(network, CANCEL_GAS)) throw new Error('Invalid cancel gas limit');
   return { ...shape(network, settings.txType, tron), chainId: BigInt(network.chainId), nonce, tip, maxFee, to,
-    ...(tron ? { gasLimit: TRON_SKIP_ENERGY, data: tronSkipCall(nonce) } : { gasLimit: CANCEL_GAS, data: '0x' }) };
+    ...(tron ? { gasLimit: TRON_SKIP_ENERGY, data: tronSkipCall(nonce) } : { gasLimit, data: '0x' }) };
 }

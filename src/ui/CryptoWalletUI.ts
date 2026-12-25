@@ -565,6 +565,7 @@ export class CryptoWalletUI {
         : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
       ...parts ? [parts] : [],
       ...chainCreditRules(network.creditAt).map(line => translateText(line)),
+      ...networks.length > 1 ? [translateText('Вывод обычно идёт в ту же сеть, из которой пришло пополнение: понадобится адрес своего кошелька в ней.')] : [],
       translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
     panel.replaceChildren(...(networks.length > 1 ? [picker] : []), ...(network.test ? [this.testNote('Монеты здесь ничего не стоят. Настоящие деньги на этот адрес не отправляй: они потеряются.')] : []), card, ...changed, status, ...notes, rules);
@@ -638,8 +639,15 @@ export class CryptoWalletUI {
     if (!chainPayouts.enabled) return 'off';
     return this.step === 'confirm' && this.request ? 'confirm' : this.payoutNetwork() ? 'form' : 'away';
   }
-  /** The networks the form offers: without the ones this player's money does not go out by now. */
-  private payoutNetworks() { return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered !== false); }
+  /** The networks the form offers: without the ones this player's money does not go out by now, unless its own pay no sum this small. */
+  private payoutNetworks() { return [...this.smallPayoutNetworks(), ...this.ownPayoutNetworks()]; }
+  private ownPayoutNetworks() { return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered !== false); }
+  /** The whole balance is under the least that every offered network pays: the others that do pay it, which the server allows then. */
+  private smallPayoutNetworks() {
+    const own = this.ownPayoutNetworks(), balance = this.balance();
+    if (!own.length || balance === null || own.some(item => balance >= BigInt(item.minUnits))) return [];
+    return (chainPayouts.snapshot?.networks ?? []).filter(item => item.offered === false && balance >= BigInt(item.minUnits));
+  }
   /**
    * The network of the form: the first one until the player chooses or types. From then on only that one: an address typed for one network
    * may lose the money in another, so a network that is gone for now is said (payoutMode 'away') and never replaced by itself.
@@ -727,7 +735,7 @@ export class CryptoWalletUI {
     // The form is rebuilt only when its choices change, so typing, focus and a selected address survive refreshes.
     const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request] : null,
       mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), chainPayouts.snapshot?.networks.length, network?.id, network?.manualApproval, token] : null,
-      mode === 'error' ? chainPayouts.loadError : mode === 'away' ? networks.map(item => [item.id, item.name]) : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
+      mode === 'error' ? chainPayouts.loadError : mode === 'away' ? [this.payoutElsewhere(), networks.map(item => [item.id, item.name])] : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
     if (key !== this.withdrawKey || !body.childElementCount) {
       this.withdrawKey = key;
       body.replaceChildren(...mode === 'form' ? this.payoutForm(network!, token!, networks)
@@ -737,6 +745,8 @@ export class CryptoWalletUI {
     if (mode === 'pending') this.updatePending();
     this.renderPayoutList(mode === 'confirm' || mode === 'loading' || mode === 'error' ? [] : chainPayouts.snapshot?.payouts ?? []);
   }
+  /** The network of the form answers, but this player's money goes out by another one: waiting would not help. */
+  private payoutElsewhere() { return chainPayouts.network(this.draft.network)?.offered === false; }
   private payoutClosed(mode: PayoutMode): HTMLElement[] {
     if (mode === 'loading') return [el('p', 'cashier-empty-line', translateText('Загружаем вывод…'))];
     const box = el('div', 'cashier-empty'), mark = el('span', 'cashier-empty-icon');
@@ -757,6 +767,10 @@ export class CryptoWalletUI {
       }
       const again = el('button', 'cashier-ghost', translateText('Проверить ещё раз')); again.type = 'button';
       again.onclick = () => { void chainPayouts.refresh(); };
+      if (others.length && this.payoutElsewhere()) {
+        box.append(mark, el('strong', '', translateText('Вывод идёт в другую сеть')), el('p', '', tr`Пополнение пришло из сети ${others.map(item => item.name).join(', ')}, поэтому вывод идёт туда же. Выбери её и укажи адрес своего кошелька в ней.`), pick);
+        return [box];
+      }
       box.append(mark, el('strong', '', translateText(others.length ? 'Выбранная сеть сейчас недоступна' : 'Сеть сейчас не отвечает')),
         el('p', '', translateText(others.length ? 'Подожди минуту или выбери другую сеть. Если меняешь сеть, проверь, что адрес получателя работает и в ней.'
           : 'Вывод идёт в ту сеть, из которой пришло пополнение, а она сейчас не отвечает. Деньги остаются на балансе клуба. Попробуй через минуту.')),
@@ -821,7 +835,8 @@ export class CryptoWalletUI {
     for (const line of [
       tr`${token} выводится один к одному: сколько долларов спишется с баланса, столько ${token} придёт на адрес.`,
       translateText('Сумма уходит в резерв сразу после заявки. Пока перевод не отправлен, вывод можно отменить, и деньги вернутся на баланс.'),
-      ...networks.length < (chainPayouts.snapshot?.networks.length ?? 0) ? [tr`Вывод идёт в сеть, из которой пришло пополнение: ${networks.map(item => item.name).join(', ')}.`] : [],
+      ...this.smallPayoutNetworks().length ? [translateText('На балансе меньше, чем выводит сеть, из которой пришло пополнение, поэтому можно вывести через другую.')]
+        : networks.length < (chainPayouts.snapshot?.networks.length ?? 0) ? [tr`Вывод идёт в сеть, из которой пришло пополнение: ${networks.map(item => item.name).join(', ')}.`] : [],
       network.manualApproval ? translateText('Каждую заявку на вывод проверяет администратор.')
         : translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
     ]) rules.append(el('li', '', line));

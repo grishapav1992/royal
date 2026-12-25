@@ -182,6 +182,26 @@ test('a transfer left out of every block comes back to the owner after its end, 
   assert.deepEqual([(await f.row(asked.id)).state, await f.home(), await f.orders()], ['done', 123_450_000n, 1n], f.lines.join('\n'));
 });
 
+test('a transfer that failed in its block for want of energy: the owner hears that the network refused it, not that no block took it', async t => {
+  const f = await stand(t), asked = await f.ask(), release = f.node.hold();
+  await f.send(asked.id, f.signs(asked));
+  const first = String((await f.row(asked.id)).tx_hash);
+  // The price of energy rises before the block: the fee limit buys too little of it.
+  const price = f.node.energyPrice;
+  f.node.energyPrice = price * 10n;
+  release();
+  await f.tick();
+  assert.equal((await f.node.rpc('eth_getTransactionReceipt', [first]) as { status: string }).status, '0x0');
+  f.node.energyPrice = price;
+  await f.drive(12);
+  const row = await f.row(asked.id);
+  assert.deepEqual([row.state, row.note, row.failed_hash, await f.home(), await f.orders()], ['signing', 'reverted', first, 0n, 0n], f.lines.join('\n'));
+  // The number is still free: the kept signature sends the money.
+  await f.send(asked.id);
+  await f.drive(3);
+  assert.deepEqual([(await f.row(asked.id)).state, await f.home()], ['done', 123_450_000n], f.lines.join('\n'));
+});
+
 test('lost answers of both providers and a restart: the same bytes go again', async t => {
   const f = await stand(t), asked = await f.ask();
   await f.block();

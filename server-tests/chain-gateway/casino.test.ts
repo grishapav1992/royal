@@ -484,6 +484,19 @@ test('the same command twice at once is one request, a second press during a slo
   assert.equal((await f.rowOf(id)).sent_by, f.actor);
 });
 
+test('a node that hangs does not hold the tab: the network is said to be silent, and answers again later', async t => {
+  const f = await stand(t);
+  let hang = true;
+  f.nodes.answer = rpc => hang && rpc.role === 'primary' ? new Promise(() => {}) : rpc.real();
+  f.payouts.answerMs = 50;
+  const silent = await f.free();
+  assert.deepEqual([silent.block, silent.freeUnits, silent.sender], ['silent', null, { address: checksumAddress(f.spare.address), wei: null, needWei: null }]);
+  hang = false; f.payouts.answerMs = 8_000;
+  const back = await f.free();
+  assert.deepEqual([back.block, back.freeUnits], [null, String(FREE)]);
+  assert.ok(BigInt(back.sender!.wei!) > 0n);
+});
+
 test('cancelled while the signature is checked: nothing is sent', async t => {
   const f = await stand(t), asked = await f.ask();
   f.sign(asked.safeHash);

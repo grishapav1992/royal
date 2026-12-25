@@ -397,7 +397,7 @@ async function exportList(button:HTMLButtonElement){
     const cell=(v:unknown)=>'"'+String(v??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"',amount=(v:string)=>'"'+plain(v)+'"';
     const lines=[[...['Дата МСК','ID операции','ID игрока','Имя','Почта','Тип','Игра','ID партии','Противник','Статус','Сумма USDT','Изменение баланса USDT','Ставка USDT','Выплата USDT','Транзакция','Автор','Причина','Монета и сеть'].map(cell)],
       ...rows.map(r=>[...[date(r.createdAt),r.id,r.playerId,r.playerName,r.playerEmail,FINANCE_KINDS[r.kind],r.game,r.roundId,r.mode==='house'?'Казино':r.opponentId,FINANCE_STATUSES[r.status]].map(cell),
-        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId,r.actorId&&actorName(r.actorId,r.actorName),r.reason,r.network?operationCoin(r):''].map(cell)])];
+        ...[r.amountUnits,r.deltaUnits,r.stakeUnits,r.payoutUnits].map(amount),...[r.txId&&hashBeside(r.address??'',r.txId),r.actorId&&actorName(r.actorId,r.actorName),r.reason,r.network?operationCoin(r):''].map(cell)])];
     const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download=`royal-${which}-operations.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(total>EXPORT_PAGES*100)notice(`Скачаны первые ${count(rows.length)} операций из ${count(total)}. Сузь период, чтобы получить остальные.`,true);

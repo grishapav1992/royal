@@ -2,7 +2,7 @@ import { checksumAddress, normalizeAddress } from '../chain-gateway/address';
 import { MAINNET_TOKENS, networkOfChain, ZERO_ADDRESS } from '../chain-gateway/config';
 import { rlpDecode, type RlpDecoded } from '../chain-gateway/rlp';
 import { MODULE_SELECTORS, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PAY_WINDOW_SECONDS, SAFE_PROBE_CALL } from '../chain-gateway/safe';
-import { CANCEL_GAS, payoutGasCap, TRON_SKIP_ENERGY, TRON_SKIP_SELECTOR, unsignedTransaction, type SweepTxFields } from '../chain-gateway/transaction';
+import { CANCEL_GAS, gasCeiling, payoutGasCap, TRON_SKIP_ENERGY, TRON_SKIP_SELECTOR, unsignedTransaction, type SweepTxFields } from '../chain-gateway/transaction';
 import { isTronChain, readTronAddress, readTronRaw, SUN, TRON_TX_MS } from '../chain-gateway/tron';
 import { VAULT_PAY_SELECTOR, VAULT_PROBE_CALL } from '../chain-gateway/vault';
 
@@ -28,6 +28,8 @@ const CLOCK_ROOM_SECONDS = 600n;
 const WORD = 64;
 /** The gas one payout may use: Arbitrum needs its higher ceiling, every other chain the ordinary one. */
 const payoutGas = (chainId: number) => payoutGasCap({ id: networkOfChain(chainId) ?? '' });
+/** The same for the cancel and the pause. */
+const ownGas = (chainId: number, ordinary: bigint) => gasCeiling({ id: networkOfChain(chainId) ?? '' }, ordinary);
 
 /**
  * The settings file of the signing server: { "networks": [{ "chainId": 84532, "modules": ["0x..."], "maxFeeGwei": "1", "dailyFees": "0.005",
@@ -153,10 +155,10 @@ export function signingShape(networks: ReadonlyMap<number, SigningNetwork>, own:
   if (f.maxFee > network.maxFeeWei || f.tip > f.maxFee) return { refusal: 'price' };
   if (f.to === own) {
     if (f.data !== '0x') return { refusal: 'call' };
-    return f.gasLimit > CANCEL_GAS ? { refusal: 'gas' } : { shape: 'cancel' };
+    return f.gasLimit > ownGas(network.chainId, CANCEL_GAS) ? { refusal: 'gas' } : { shape: 'cancel' };
   }
   if (!network.modules.includes(f.to)) return { refusal: 'recipient' };
-  if (f.data === SAFE_PAUSE_CALL) return f.gasLimit > SAFE_PAUSE_GAS ? { refusal: 'gas' } : { shape: 'pause' };
+  if (f.data === SAFE_PAUSE_CALL) return f.gasLimit > ownGas(network.chainId, SAFE_PAUSE_GAS) ? { refusal: 'gas' } : { shape: 'pause' };
   if (!f.data.startsWith(MODULE_SELECTORS.pay) || f.data.length !== SAFE_PROBE_CALL.length) return { refusal: 'call' };
   if (f.gasLimit > payoutGas(network.chainId)) return { refusal: 'gas' };
   if (f.data === SAFE_PROBE_CALL) return { shape: 'probe' };

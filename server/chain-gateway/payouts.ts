@@ -33,7 +33,7 @@ import { BUDGET_STOP_PERCENT, feeCap, RPC_FEE_CAP_WEI, replaceAfter } from './sw
 import { tronReference } from './tron-rpc';
 import { tronEnd, tronTarget, VAULT_PAID, vaultCheckCause, vaultPayCall } from './vault';
 import {
-  CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, l1FeeCall, payoutGasCap,
+  CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, gasCeiling, l1FeeCall, payoutGasCap,
   signedRaw, signingDigest, transactionHash, transferCall, tronBandwidthFee, unsignedTransaction, word, type SweepTxFields, type TronPart,
 } from './transaction';
 
@@ -601,23 +601,29 @@ export class ChainPayouts {
   }
 
   /** A provider that hangs counts as silent, or it would hold back the networks that answered: the game server waits 17 seconds for all. */
-  private async inTime<T>(answer: Promise<T>): Promise<T> {
+  async inTime<T>(answer: Promise<T>): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new CryptoError(503, safeUnavailable)), this.answerMs); });
     try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
   }
 
-  /** Refuses a request for a network the money did not come in by while one it came in by pays in full. The form shows the same (player). */
-  private async refuseElsewhere(network: ChainNetwork, accountId: string, now: number, stops: Map<string, unknown>) {
+  /**
+   * Refuses a request for a network the money did not come in by while one it came in by pays in full. The form shows the same (player). A
+   * network does not hold a request below its own minimum: a balance smaller than that would never leave the club.
+   */
+  private async refuseElsewhere(network: ChainNetwork, accountId: string, units: bigint, now: number, stops: Map<string, unknown>) {
     const open = this.config.networks.filter(n => this.accepts(n, stops)), home = await this.homes(accountId, open);
     if (!home.size || home.has(network.id)) return;
     const own = open.filter(n => home.has(n.id));
-    const full = await Promise.all(own.map(n => this.reading(n, accountId, now).then(r => r.full, error => {
-      // Silent now: it may well pay in a minute.
-      if (error instanceof CryptoError && error.status === 503) return true;
-      throw error;
-    })));
-    if (full.includes(true)) fail(409, `Выбери сеть, из которой пришло пополнение: ${own.map(n => n.name).join(', ')}.`);
+    const held = await Promise.all(own.map(async n => {
+      if (units < (await this.store.limits.payout(n)).minUnits) return false;
+      return this.reading(n, accountId, now).then(r => r.full && units >= (r.room?.minimum ?? 0n), error => {
+        // Silent now: it may well pay in a minute.
+        if (error instanceof CryptoError && error.status === 503) return true;
+        throw error;
+      });
+    }));
+    if (held.includes(true)) fail(409, `Выбери сеть, из которой пришло пополнение: ${own.map(n => n.name).join(', ')}.`);
   }
 
   /** Payouts of the player and the networks open to the player, with what is left of the player's 24 hours. */
@@ -783,7 +789,7 @@ export class ChainPayouts {
     if (units < limits.minUnits) fail(400, `Минимальная сумма вывода ${payoutUsd(limits.minUnits, 'up')} USD.`);
     if (units > limits.maxUnits) fail(400, `Максимальная сумма одного вывода ${payoutUsd(limits.maxUnits, 'down')} USD.`);
     if (fundUnits < 0n || fundUnits % UNITS_PER_CENT || fundUnits >= units + UNITS_PER_CENT) fail(400, 'Некорректная заявка на вывод.');
-    await this.refuseElsewhere(network, accountId, now, stops);
+    await this.refuseElsewhere(network, accountId, units, now, stops);
     const raw = tokenUnits(units, token!.decimals);
     const key = JSON.stringify([accountId, 'chain-payout', network.id, token!.symbol, address, String(units)]);
     const createdBlock = await this.startBlock(network);
@@ -1403,6 +1409,7 @@ export class ChainPayouts {
         receipt: (hash, contract, logs, topics) => m(() => rpc.receipt(hash, contract, logs, topics)),
         blockNumber: () => m(() => rpc.blockNumber()), transfers: filter => m(() => rpc.transfers(filter)),
         ...(rpc.reference ? { reference: () => m(() => rpc.reference!()) } : {}), ...(rpc.energy ? { energy: (owner: string) => m(() => rpc.energy!(owner)) } : {}),
+        ...(rpc.failed ? { failed: (hash: string) => m(() => rpc.failed!(hash)) } : {}),
       };
     };
     return { primary: wrap('primary'), secondary: wrap('secondary') };
@@ -2277,6 +2284,12 @@ export class ChainPayouts {
     }
   }
 
+  /** The gas limit of the cancel or the pause (`ordinary`): on Arbitrum a third above the estimate, within its ceiling; elsewhere as it is. */
+  private async fixedGas(network: ChainNetwork, sender: string, to: string, data: string, ordinary: bigint) {
+    const most = gasCeiling(network, ordinary);
+    return most === ordinary ? ordinary : min(most, max(ordinary, ceilDiv(await this.rpc(network).primary.estimateGas(sender, to, data) * 13n, 10n)));
+  }
+
   /** TRON: the account that signs, the block the transaction refers to and its end; undefined elsewhere. */
   private async tronPart(network: ChainNetwork, owner: string): Promise<TronPart | undefined> {
     return isTron(network) ? { owner, ...await tronReference(this.rpc(network), this.now()) } : undefined;
@@ -2674,9 +2687,14 @@ export class ChainPayouts {
         const nonces = await Promise.all(ROLES.map(role => rpc[role].nonce(counterOn(network, key, module), 'pending')));
         if (nonces[0] !== nonces[1]) return failed('nonce');
         const tron = await this.tronPart(network, key), fees = await rpc.primary.fees(tron ? 'tron' : 'eip1559');
-        const maxFee = min(settings.maxFeeWei, tron ? fees.gasPrice! : RPC_FEE_CAP_WEI / SAFE_PAUSE_GAS);
+        // Without an estimate the ordinary limit goes: a pause that may run short is better than none.
+        const gasLimit = await this.fixedGas(network, key, module, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS).catch(error => {
+          if (!(error instanceof ChainRpcError)) throw error;
+          return SAFE_PAUSE_GAS;
+        });
+        const maxFee = min(settings.maxFeeWei, tron ? fees.gasPrice! : RPC_FEE_CAP_WEI / gasLimit);
         const tip = tron ? maxFee : min(max(fees.tip ?? 0n, settings.minTipWei), maxFee);
-        fields = { type: tron ? 41 : 2, chainId: BigInt(network.chainId), nonce: nonces[0], tip, maxFee, gasLimit: SAFE_PAUSE_GAS, to: module, data: SAFE_PAUSE_CALL,
+        fields = { type: tron ? 41 : 2, chainId: BigInt(network.chainId), nonce: nonces[0], tip, maxFee, gasLimit, to: module, data: SAFE_PAUSE_CALL,
           ...(tron ? { tron } : {}) };
       } catch (error) {
         if (!(error instanceof ChainRpcError)) throw error;
@@ -3221,7 +3239,8 @@ export class ChainPayouts {
     const token = this.token(network, row.token);
     if (!cancel && !token) return null;
     const txType = settings.txType, rpc = this.rpc(network), fees = await rpc.primary.fees(txType);
-    const oldTip = BigInt(String(newest.tip_wei)), oldMax = BigInt(String(newest.max_fee_wei)), gasLimit = cancel ? CANCEL_GAS : BigInt(row.gas_limit);
+    const oldTip = BigInt(String(newest.tip_wei)), oldMax = BigInt(String(newest.max_fee_wei)), own = this.nonceOwner(row);
+    const gasLimit = cancel ? await this.fixedGas(network, own, own, '0x', CANCEL_GAS) : BigInt(row.gas_limit);
     const cap = min(settings.maxFeeWei, RPC_FEE_CAP_WEI / gasLimit), forced = start || underpriced || rejected;
     let tip: bigint, maxFee: bigint;
     if (txType === 'eip1559') {
@@ -3248,8 +3267,8 @@ export class ChainPayouts {
     let fields: SweepTxFields;
     try {
       if (cancel) {
-        fields = buildCancelTransaction(network, String(row.treasury), BigInt(row.nonce), { tip, maxFee });
-        fields.to = this.nonceOwner(row);
+        fields = buildCancelTransaction(network, String(row.treasury), BigInt(row.nonce), { tip, maxFee }, undefined, gasLimit);
+        fields.to = own;
       } else {
         const call = this.paymentCall(network, row, Number(row.signed_at), BigInt(row.nonce));
         if (!call) return null;

@@ -24,6 +24,8 @@ NAME = 'cashier-networks-20261226-v1'
 LIVE = Path('/opt/royal')
 ROOT = Path(__file__).resolve().parent
 BACKUP = Path('/opt/royal-backups') / NAME
+# Written by deployment/cashier-live/switch.py while it works, and left behind when it is interrupted.
+CASHIER_SWITCH = Path('/opt/royal-backups/cashier-live/running.json')
 MINIMUM = 5 * 1024**3
 # The program of cashier-failover-20261225-v1, which runs now.
 BASE_BUNDLE = 'bb462a67f1c631b3f1facf6831437979de0d5da3cc03483b143c3368db57aac7'
@@ -361,6 +363,16 @@ def reviewed():
     return manifest
 
 
+def test_money(rows):
+    """The program of before the release knows test coins only: it is never started on the journal and the settings of real money."""
+    require(not (LIVE/'compose.cashier-live.yaml').exists() and not CASHIER_SWITCH.exists(),
+        'The cashier is on real money, or its switch was interrupted: deployment/cashier-live/switch.py goes back first')
+    for row in rows:
+        env = dict(item.split('=', 1) for item in row['Config']['Env'])
+        require(env.get('CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED') == 'false' and env.get('CHAIN_GATEWAY_TEST_NETWORK_ENABLED') == 'true',
+            'The cashier is not on the test coins: the program of before the release does not know its settings')
+
+
 def rollback():
     """The program and the sources of before the release. The database keeps what it accepted."""
     manifest = reviewed()
@@ -373,6 +385,7 @@ def rollback():
     require(run(['docker', 'image', 'inspect', 'royal-payments:latest', '--format', '{{.Id}}']) in ours, 'A later payment image is prepared')
     # An interrupted restart can leave no container at all.
     rows = json.loads(subprocess.run(['docker', 'inspect', 'royal-payments-1'], cwd=LIVE, text=True, capture_output=True, timeout=180).stdout or '[]')
+    test_money(rows)
     files = old['compose']
     for row in rows:
         # Settings that others added to the service since the release stay with it.

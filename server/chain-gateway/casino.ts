@@ -93,7 +93,7 @@ export class ChainCasino {
   private shown = new Map<string, { at: number; value: Promise<{ money: Money | null; sender: ChainCasinoNetwork['sender'] }> }>();
   private stopped = false;
 
-  constructor(private chain: ChainDepositStore, private wallet: CryptoStore, private payouts: Pick<ChainPayouts, 'rpc' | 'ownAddress' | 'walletUnits' | 'l1Fee' | 'mostCoin' | 'signerAddresses'>,
+  constructor(private chain: ChainDepositStore, private wallet: CryptoStore, private payouts: Pick<ChainPayouts, 'rpc' | 'ownAddress' | 'walletUnits' | 'l1Fee' | 'mostCoin' | 'signerAddresses' | 'inTime'>,
     private signer: GasSigner | null, private site: (network: ChainNetwork) => SafeSite | null = safeSite, private now: () => number = Date.now,
     private log: (message: string) => void = message => console.log(message)) {
     for (const network of this.networks) {
@@ -151,14 +151,15 @@ export class ChainCasino {
     try {
       if (isTron(network)) {
         const { maxFeeWei, treasury } = network.payout!, sample = sampleWithdrawal(network.chainId, treasury, this.signer.address, maxFeeWei);
-        const [wei, need] = await Promise.all([this.payouts.rpc(network).primary.balance(this.signer.address), this.payouts.mostCoin(network, this.signer.address, sample)]);
+        const [wei, need] = await this.payouts.inTime(Promise.all([this.payouts.rpc(network).primary.balance(this.signer.address), this.payouts.mostCoin(network, this.signer.address, sample)]));
         return { address, wei: String(wei), needWei: String(need) };
       }
       const fields = this.fields(network, 0n, transferCall(this.signer.address, 1n), '0x' + '11'.repeat(65), network.payout!.maxFeeWei, payoutGasCap(network) / 2n);
-      const [wei, data] = await Promise.all([this.payouts.rpc(network).primary.balance(this.signer.address), this.payouts.l1Fee(network, fields)]);
+      const [wei, data] = await this.payouts.inTime(Promise.all([this.payouts.rpc(network).primary.balance(this.signer.address), this.payouts.l1Fee(network, fields)]));
       return { address, wei: String(wei), needWei: String(fields.gasLimit * fields.maxFee + data * 2n) };
     } catch (error) {
-      if (!(error instanceof ChainRpcError)) throw error;
+      // inTime: a node that hangs is as good as silent.
+      if (!(error instanceof ChainRpcError) && !(error instanceof CryptoError && error.status === 503)) throw error;
       return { address, wei: null, needWei: null };
     }
   }
@@ -215,7 +216,7 @@ export class ChainCasino {
     // The winnings change with every round: they are counted in anew, while the networks are read once in SHOWN_MS whoever keeps the tab open.
     let last = this.shown.get(network.id);
     if (!last || this.now() - last.at >= SHOWN_MS) {
-      last = { at: this.now(), value: Promise.all([this.money(network, all()).catch(error => {
+      last = { at: this.now(), value: Promise.all([this.payouts.inTime(this.money(network, all())).catch(error => {
         this.log(`Chain gateway: the casino's own money on ${network.id} is not known now: ${error instanceof Error ? error.message : 'unknown'}`);
         return null;
       }), this.sender(network)]).then(([money, sender]) => ({ money, sender })) };
@@ -549,7 +550,10 @@ export class ChainCasino {
       if (isTron(network)) {
         // The final blocks of both providers are past its end: it is in one of them by now, or it never gets into any.
         const end = tronEnd(String(row.tx_raw)), heads = await Promise.all(ROLES.map(role => rpc[role].finalized()));
-        if (past(end, heads) && (await this.receipts(network, tx, safe)).every(r => r === null)) return back('lost');
+        if (past(end, heads) && (await this.receipts(network, tx, safe)).every(r => r === null)) {
+          // A block took it and it failed there: receipts() shows nothing of such a one either.
+          return back((await Promise.all(ROLES.map(role => rpc[role].failed!(tx)))).includes(true) ? 'reverted' : 'lost');
+        }
       } else {
         // Its number is used up in the final blocks of both providers and neither knows it: these bytes can never get into a block.
         const used = await Promise.all(ROLES.map(role => rpc[role].nonce(String(row.tx_from), 'finalized')));
