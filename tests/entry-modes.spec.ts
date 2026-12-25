@@ -522,7 +522,7 @@ test('desktop card switches the mode in place and asks only for the email', asyn
   await expect(page.locator('[data-entry-mode="casino"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#login-button')).toHaveText('Получить код');
   await expect(page.locator('#email')).toBeFocused();
-  await expect(page.locator('.entry-login input')).toHaveCount(1);
+  await expect(page.locator('.entry-login input:visible')).toHaveCount(1);
   await page.screenshot({ path: proof + '/login-desktop-casino.png' });
 
   await page.getByText('В клуб с персонажем', { exact: true }).click();

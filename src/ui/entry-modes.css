@@ -253,7 +253,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 }
 /* A choice, not a nudge: both answers look the same. */
 .entry-login .entry-letters { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin-top: 20px; }
-.entry-login .entry-letters button {
+.entry-login :is(.entry-letters button, .entry-secondary) {
   min-height: 50px;
   padding: 0 14px;
   border: 1px solid var(--entry-accent);
@@ -265,9 +265,9 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   transform: none;
   cursor: pointer;
 }
-.entry-login .entry-letters button:hover { background: #f1e7d6; }
-.entry-login .entry-letters button:disabled { opacity: .65; cursor: wait; }
-.entry-login :is(.entry-back, .entry-switch-account, #email-code-send) {
+.entry-login :is(.entry-letters button, .entry-secondary):hover { background: #f1e7d6; }
+.entry-login :is(.entry-letters button, .entry-secondary):disabled { opacity: .65; cursor: wait; }
+.entry-login :is(.entry-back, .entry-switch-account, .entry-promo-open, #email-code-send) {
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -279,7 +279,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   transform: none;
   cursor: pointer;
 }
-.entry-login :is(.entry-back, .entry-switch-account, #email-code-send):disabled { color: #9a8a7c; cursor: default; }
+.entry-login :is(.entry-back, .entry-switch-account, .entry-promo-open, #email-code-send):disabled { color: #9a8a7c; cursor: default; }
 .entry-login .entry-switch-account { margin-top: auto; align-self: center; padding-top: 12px; }
 .entry-account {
   display: flex;
@@ -305,6 +305,16 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 .entry-account-text { min-width: 0; display: flex; flex-direction: column; }
 .entry-account-text strong { font-size: 15px; overflow-wrap: anywhere; }
 .entry-account-text span { color: #6c5d63; font-size: 13px; overflow-wrap: anywhere; }
+
+/* A word from a letter: a quiet line that opens the field. */
+.entry-login .entry-promo-open { justify-self: start; margin-bottom: -12px; }
+.entry-login .entry-promo-field { display: grid; gap: 8px; margin-top: 6px; }
+.entry-login :is(.entry-promo-open, .entry-promo-field)[hidden] { display: none; }
+.entry-login #entry-promo { letter-spacing: 1px; text-transform: uppercase; }
+.entry-login .entry-secondary { width: 100%; margin-top: 10px; }
+.entry-login #entry-promo-form { display: grid; gap: 8px; }
+.entry-login #entry-promo-form .entry-primary { margin-top: 8px; }
+.entry-login #entry-promo-form .entry-secondary { margin-top: 2px; }
 
 /* The code step inside the panel. */
 .entry-code { display: flex; flex-direction: column; }
