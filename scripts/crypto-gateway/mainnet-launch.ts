@@ -302,9 +302,18 @@ async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, 
   if (code === '0x') return 'missing';
   if (step.name === 'safe') return code === release.proxy.code && await isReleaseSafe(read, release, step.address) ? 'ready' : 'other';
   if (step.name === 'module') return moduleMatches(code, plan.at.safe, s.network.token.contract, BigInt(s.delay), s.network.test) ? 'ready' : 'other';
-  return factoryBuild(code, step.address, plan.at.safe) === 'current'
-    && forwarderMatches(await read.code(forwarderImplementation(step.address)), step.address, plan.at.safe)
-    && sweeperAnswer(await read.view(step.address, SWEEPER_SELECTOR)) === s.gasPayer ? 'ready' : 'other';
+  return await factorySweeper(read, plan) === s.gasPayer ? 'ready' : 'other';
+}
+/** Who sweeps by the factory of the plan; null when something else stands there. */
+async function factorySweeper(read: PairReader, { at: { factory, safe } }: LaunchPlan) {
+  return factoryBuild(await read.code(factory), factory, safe) === 'current' && forwarderMatches(await read.code(forwarderImplementation(factory)), factory, safe)
+    ? sweeperAnswer(await read.view(factory, SWEEPER_SELECTOR)) : null;
+}
+/** Only the Safe can have named another one (safe-operation.ts, sweeper): the settings written here would name a key the factory no longer obeys. */
+async function otherSweeper(read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
+  const now = await factorySweeper(read, plan);
+  return now && `Собирать пополнения может ${label(now)}, а в файле настроек gasPayer ${label(s.gasPayer)}: ключ сбора сменили после развёртывания. Файл настроек не исправляй, по нему находятся контракты. `
+    + `Если ${s.network.prefix}-networks.json уже записан, поставь новый gasPayer в нём. Если ещё нет, верни прежний ключ командой sweeper (safe-operation.ts), закончи запуск и смени ключ снова. Ничего не отправлено.`;
 }
 
 /** The chain itself, before anything else is asked of it: its number, the Safe contracts, the coin, and accounts that are plain keys. */
@@ -383,7 +392,7 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   const states = new Map<StepName, 'missing' | 'ready'>();
   for (const step of plan.steps) {
     const state = await stepState(read, s, plan, step);
-    if (state === 'other') throw new Error(`По адресу ${label(step.address)} стоит не ${step.title} из этого файла. Ничего не отправлено.`);
+    if (state === 'other') throw new Error(step.name === 'factory' && await otherSweeper(read, s, plan) || `По адресу ${label(step.address)} стоит не ${step.title} из этого файла. Ничего не отправлено.`);
     states.set(step.name, state);
   }
   const missing = plan.steps.filter(step => states.get(step.name) === 'missing');

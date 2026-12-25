@@ -298,6 +298,7 @@ test('another key of the sweeps: the factory obeys it at once and the old one no
   // The same settings file still finds the contracts, and the new key may not become the payout key.
   assert.equal(await f.op('status'), 'status');
   assert.match(f.said(), new RegExp(`Собирает пополнения: ${at(next)}, его сменили после развёртывания`));
+  await assert.rejects(f.run(), new RegExp(`Собирать пополнения может ${at(next)}, а в файле настроек gasPayer ${at(keys.gas)}[^]*поставь новый gasPayer в нём`));
   await assert.rejects(f.op('payer', [at(next)]), /это ключ оплаты сбора: ключом выводов он быть не может/);
   f.fault.answer = (_role, method, params) => method === 'eth_call' && (params[0] as { data?: string }).data === SWEEPER_SELECTOR ? '0x' : undefined;
   await assert.rejects(f.op('sweeper', [at(keys.gas)]), /Фабрика адресов 0x.+ не читается\. Ничего не сделано/);
@@ -306,6 +307,7 @@ test('another key of the sweeps: the factory obeys it at once and the old one no
   f.fault.answer = null;
   await f.does('sweeper', [at(keys.gas)]);
   assert.deepEqual([await sweeps(keys.gas), await sweeps(next)], [true, false], 'and back');
+  assert.equal(await f.run(), 'done', 'the launch knows its factory again');
 });
 
 test('nothing is signed or sent when something does not fit: another file, key or network, no ETH, an operation the module would refuse', async t => {

@@ -482,7 +482,8 @@ test('what stands on chain is compared after the deployment too: the Safe build,
   await wrong(code(at.safe), /стоит не Safe из этого файла/);
   await wrong(call(at.safe, SAFE_VIEWS.masterCopy, '0x' + pad(safeRelease().l1Singleton.address)), /стоит не Safe из этого файла/);
   await wrong(code(at.factory), /стоит не Фабрика адресов из этого файла/);
-  await wrong(call(at.factory, SWEEPER_SELECTOR, '0x' + pad(f.keys.phone.address)), /стоит не Фабрика адресов из этого файла/);
+  await wrong(call(at.factory, SWEEPER_SELECTOR, '0x' + pad(f.keys.phone.address)), /Собирать пополнения может 0x.+: ключ сбора сменили после развёртывания/);
+  await wrong(call(at.factory, SWEEPER_SELECTOR, '0x'), /стоит не Фабрика адресов из этого файла/);
   await wrong(call(at.safe, SAFE_VIEWS.transactionHash, '0x' + '1'.repeat(64)), /Хеш транзакции Safe не совпал с расчётным. Ничего не подписывай/);
   f.fault.answer = null;
   for (const slot of GUARD_SLOTS) {
