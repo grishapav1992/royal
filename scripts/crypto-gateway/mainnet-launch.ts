@@ -255,13 +255,14 @@ const enableCall = (module: string) => selector('enableModule(address)') + word(
 export type LaunchPlan = ReturnType<typeof launchPlan>;
 /**
  * The plan for what stands in the network. The address of the module follows from its build, so after a new version of the contract the
- * same settings name another one. In a rehearsal the module already enabled in the Safe is kept while the payment service accepts it there
- * (moduleMatches). A production network has only the module of this build.
+ * same settings name another one. In a rehearsal a module of the previous version already enabled in the Safe is kept while the payment
+ * service accepts it there (moduleMatches). One of this build at another address means an edited file, and a production network has only this build.
  */
 export async function standingPlan(read: PairReader, s: LaunchSettings, plan: LaunchPlan): Promise<LaunchPlan> {
   if (!s.network.test || await read.code(plan.at.safe) !== release.proxy.code || await read.code(plan.at.module) !== '0x') return plan;
   for (const module of (await safeRights(read, plan.at.safe)).modules ?? []) {
-    if (!moduleMatches(await read.code(module), plan.at.safe, s.network.token.contract, BigInt(s.delay), true)) continue;
+    const code = await read.code(module), matches = (test: boolean) => moduleMatches(code, plan.at.safe, s.network.token.contract, BigInt(s.delay), test);
+    if (!matches(true) || matches(false)) continue;
     return { ...plan, at: { ...plan.at, module }, steps: plan.steps.map(step => step.name === 'module' ? { ...step, address: module } : step), enable: enableCall(module) };
   }
   return plan;

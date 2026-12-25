@@ -720,13 +720,20 @@ for (const width of [1440, 390]) test(`seven networks at ${width}px: the form of
 });
 
 for (const width of [1440, 390]) test(`a network that is gone at ${width}px: what was typed for it never moves to another one by itself`, async ({ page }, info) => {
+  // The list is read again every 15 seconds, and the test waits for it twice.
+  test.setTimeout(90000);
   await page.setViewportSize({ width, height: 844 });
-  const side = await payoutSide(page), made = (id: string, name: string, rest = {}) => ({ ...payoutNetworks[0], id, name, tokens: ['USDT'], ...rest });
+  const side = await payoutSide(page), made = (id: string, name: string) => ({ ...payoutNetworks[0], id, name, tokens: ['USDT'] });
   const polygon = made('polygon', 'Polygon'), bnb = made('bnb', 'BNB Chain');
-  side.networks = [polygon, bnb] as any;
-  await login(page); await openWithdraw(page);
   const pick = page.locator('[data-payout-pick=network] button'), body = page.locator('#cashier-withdraw-body');
-  const refresh = async () => { await english(page); await openWithdraw(page); };
+  // The network of the deposits is silent and the others are not for this money: said plainly, in both languages.
+  side.networks = [{ ...bnb, offered: false }] as any;
+  const tab = page.locator('.cashier-nav [data-tab="withdraw"]');
+  await login(page); await tab.click();
+  await expect(body).toContainText('Сеть сейчас не отвечает'); await expect(pick).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath(`network-silent-${width}.png`) });
+  side.networks = [polygon, bnb] as any;
+  await body.getByRole('button', { name: 'Проверить ещё раз' }).click();
   await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25');
   // The first network stops answering while the form is open: the list of the next refresh has only the other one.
   side.networks = [bnb] as any;
@@ -744,11 +751,8 @@ for (const width of [1440, 390]) test(`a network that is gone at ${width}px: wha
   await expect(pick).toHaveText(['BNB Chain'], { timeout: 25000 });
   await pick.click();
   await expect(body).toContainText('Адрес должен быть в сети BNB Chain.');
-  // The network of the deposits is silent and the others are not for this money: said plainly, in both languages.
-  side.networks = [made('bnb', 'BNB Chain', { offered: false })] as any;
-  await expect(body).toContainText('Сеть сейчас не отвечает', { timeout: 25000 }); await expect(pick).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath(`network-silent-${width}.png`) });
-  await refresh();
+  side.networks = [{ ...bnb, offered: false }] as any;
+  await english(page); await tab.click();
   await expect(body).toContainText('Withdrawals go out by the network your top-up came by, and it is not answering right now.');
   expect(side.posts).toEqual([]);
 });

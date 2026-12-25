@@ -492,6 +492,11 @@ test('a rehearsal Safe with the module of the previous version is still found by
   assert.equal(BigInt(await f.view(selector('paused()'), legacy)), 1n);
 });
 
+test('an edited rehearsal file does not take the module of the old numbers for its own', async t => {
+  const f = await launched(t, { rehearsal: true }), edited = f.settings(file => { file.module.reserve = '250'; });
+  await assert.rejects(f.op('status', [], undefined, edited), /нет Safe .* с модулем/);
+});
+
 test('the limits as typed: names of the settings file, one number each, nothing else', () => {
   assert.deepEqual(limitChanges(['minimum=1.5', 'casinoDay=3000', 'reserve=0,25', 'withdrawals=2', 'singlePercent=12.5', 'casinoPercent=100']),
     { minimum: 1_500_000n, casinoDay: 3000n * USD, reserve: 250_000n, withdrawals: 2, singleBps: 1250, casinoBps: 10_000 });

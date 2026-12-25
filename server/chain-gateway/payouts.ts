@@ -584,7 +584,7 @@ export class ChainPayouts {
   private async reading(network: ChainNetwork, accountId: string, now: number) {
     const [limits, used, casino, q, gas] = await Promise.all([this.store.limits.payout(network), this.used(network, now, accountId), this.used(network, now),
       this.inTime(this.safeSnapshot(network, accountId)),
-      this.db.prepare('SELECT gas_wei FROM chain_payout_networks WHERE network=? AND treasury=? AND gas_wei IS NOT NULL').get(network.id, network.payout!.treasury)]);
+      this.db.prepare('SELECT gas_wei FROM chain_payout_networks WHERE network=? AND gas_wei IS NOT NULL').get(network.id)]);
     const room = q ? await this.safeRoom(network, accountId, q, limits) : null, left = network.payout!.casinoDailyUnits - casino;
     return { limits, used, casino, q, room, full: min(left, room ? min(room.casino, room.maximum) : left) >= limits.maxUnits
       && (!gas || BigInt(String(gas.gas_wei)) >= network.payout!.lowGasWei) };
