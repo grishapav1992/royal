@@ -1,11 +1,11 @@
 import { locale, t, tr } from '../i18n/index';
+import { promoAnswer, promoDate, promoFormatHint } from '../network/PromoCode';
 import { formatNileUnits } from '../shared/nileWallet';
 import { normalizePromoCode, type PlayerPromo } from '../shared/promoContract';
 import { promoCodes, type PromoClient } from '../wallet/PromoClient';
 import './promo.css';
 
 const cents = (value: number) => (value / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const when = (at: number) => new Date(at).toLocaleString(locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 export function promoSummary(p: PlayerPromo): string {
   const parts: string[] = [];
@@ -15,10 +15,10 @@ export function promoSummary(p: PlayerPromo): string {
   return parts.join(' · ');
 }
 export function promoState(p: PlayerPromo): string {
-  if (p.status === 'activated') return tr`Ждёт пополнения до ${when(p.depositDeadline!)}`;
+  if (p.status === 'activated') return tr`Ждёт пополнения до ${promoDate(p.depositDeadline!)}`;
   if (p.status === 'rewarded') return p.bonusCents ? tr`Бонус ${cents(p.bonusCents)} USDT начислен` : t('Спины в «Моих наградах»');
   if (p.status === 'expired') return t('Срок истёк');
-  return tr`Введи код до ${when(p.validUntil)}`;
+  return tr`Введи код до ${promoDate(p.validUntil)}`;
 }
 
 /** A small form: the player types the word from the letter. Several copies can live in different dialogs. */
@@ -48,17 +48,15 @@ export class PromoCodeField {
     this.render();
   }
   refresh() { void this.client.refresh(); }
+  focus() { this.input.focus(); }
   private async submit() {
     const code = normalizePromoCode(this.input.value);
-    if (!code) { this.failed = true; this.message = t('Код: от 3 до 20 латинских букв и цифр.'); this.render(); return; }
+    if (!code) { this.failed = true; this.message = promoFormatHint(); this.render(); return; }
     this.message = ''; this.render();
     try {
       const result = await this.client.redeem(code);
       this.failed = false; this.input.value = '';
-      this.message = result.outcome === 'rewarded'
-        ? (result.promo.freeSpinCount ? tr`Готово: ${result.promo.freeSpinCount} спинов ждут в «Моих наградах».` : t('Готово: награда начислена.'))
-        : result.outcome === 'already_activated' ? t('Этот код уже активирован и ждёт пополнения.')
-          : tr`Код принят. Пополни игровой баланс до ${when(result.promo.depositDeadline!)}, и награда начислится автоматически.`;
+      this.message = promoAnswer(result);
     } catch (error) { this.failed = true; this.message = (error as Error).message; }
     this.render();
   }
