@@ -28,6 +28,7 @@ import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { AdminConfirmation } from './admin/confirmation';
+import { AdminAccess } from './admin/access';
 import { installSessionRefresh } from './sessionCookies';
 import { installClientRedirect } from './clientRedirect';
 import { installRiskLimits } from './risk/routes';
@@ -71,7 +72,7 @@ const server = defineServer({
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installSessionRefresh(app);
     installPaymentMethods(app);
-    const confirmation = new AdminConfirmation(accounts, codes);
+    const confirmation = new AdminConfirmation(accounts, codes, undefined, new AdminAccess(accounts));
     // The balance of the games is chosen before anything that reads, limits or fills it: the promo codes below too.
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);

@@ -345,6 +345,18 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
 .login-card form{display:grid;gap:14px;margin-top:8px}
 .login-card>p{color:var(--muted)}
 
+.entry-step,.key-form,.key-codes{display:grid;gap:14px}
+.entry-step>p,.key-form>p:not(.form-error){color:var(--muted)}
+.entry-card .text-button,.key-form .text-button{padding:0;justify-self:start;white-space:normal}
+.key-codes>p{color:var(--muted)}
+.key-codes ol{display:grid;gap:8px;list-style:none;padding:14px 16px;border-radius:10px;background:#f7f7fb}
+.key-codes code{font-size:14px;overflow-wrap:anywhere}
+.key-codes .actions{display:flex;flex-wrap:wrap;gap:10px}
+.key-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--line)}
+.key-row>div{min-width:0;overflow-wrap:anywhere}
+.access-codes{margin-top:18px}
+@media(max-width:900px){.key-row{padding-inline:16px}}
+
 .bottom-nav,.more-menu,.free-strip{display:none}
 
 @media(max-width:1240px){

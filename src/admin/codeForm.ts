@@ -40,20 +40,20 @@ export function mountCodeForm(host:HTMLElement,first:SentCode|undefined,{title,b
 }
 
 /** Thrown when the owner closes the confirmation: the action was not saved. */
-export class ConfirmationCancelled extends Error{status=403;constructor(){super('Действие не подтверждено. Введи код из письма, чтобы выполнить его.');}}
+export class ConfirmationCancelled extends Error{status=403;constructor(){super('Действие не подтверждено. Подтверди его, чтобы выполнить.');}}
 
 type Api=(path:string,body?:unknown)=>Promise<any>;
-let open:Promise<void>|undefined;
-/** Asks for the code over whatever is on the screen. Requests made together share one question. */
-export function confirmByCode(api:Api){
-  return open??=new Promise<void>((resolve,reject)=>{
+let open:Promise<any>|undefined;
+/** Asks for the code over whatever is on the screen and gives the answer of the server. Requests made together share one question. */
+export function confirmByCode(api:Api):Promise<any>{
+  return open??=new Promise<any>((resolve,reject)=>{
     const dialog=document.createElement('dialog');dialog.className='code-dialog';dialog.setAttribute('aria-labelledby','code-title');document.body.append(dialog);
-    let challenge:string|undefined,confirmed=false;
-    dialog.onclose=()=>{dialog.remove();open=undefined;if(confirmed)resolve();else reject(new ConfirmationCancelled());};
+    let challenge:string|undefined,confirmed:unknown;
+    dialog.onclose=()=>{dialog.remove();open=undefined;if(confirmed)resolve(confirmed);else reject(new ConfirmationCancelled());};
     dialog.showModal();
     mountCodeForm(dialog,undefined,{title:'Подтверди действие',button:'Подтвердить',cancel:'Отмена',
       send:async()=>{const sent=await api('confirm/code',{challenge});challenge=sent.challenge;return sent;},
-      submit:async code=>{await api('confirm',{challenge,code});confirmed=true;dialog.close();},
+      submit:async code=>{confirmed=await api('confirm',{challenge,code});dialog.close();},
       onCancel:()=>dialog.close()});
   });
 }

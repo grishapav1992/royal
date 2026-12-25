@@ -1167,7 +1167,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await send.click();await expect(open.locator('.form-error')).toContainText('Подписи пока нет');
   expect(await phone({sign:hash})).toBe('0');
   // The page cannot be read again right after: what the server answered is on the screen all the same.
-  let unread=1;await page.route('**/api/admin/chain/casino',route=>unread-->0?route.abort('failed'):route.fallback());
+  let unread=1;await page.route(/\/api\/admin\/chain\/casino(\?watch=1)?$/,route=>unread-->0?route.abort('failed'):route.fallback());
   await send.click();await expect(page.locator('#notice')).toContainText('перевод отправлен');
   await expect(open).toContainText('Отправляется');await expect(open.getByRole('button')).toHaveCount(0);expect(unread).toBeLessThan(1);
   expect(await phone({mine:true})).toBe('100500000');
@@ -1180,7 +1180,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await expect(history).toContainText('Выведено');await expect(history).toContainText('Orion');await expect(history).toContainText(wallet);await look('done');
   // A second request is dropped before the signature: the money stays.
   await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();await expect(modal.getByLabel(/Адрес твоего кошелька/)).toHaveValue(wallet);
-  let before:any,stale:any=null;await page.route('**/api/admin/chain/casino',async route=>{
+  let before:any,stale:any=null;await page.route(/\/api\/admin\/chain\/casino(\?watch=1)?$/,async route=>{
     // Taken when the request leaves: the quiet reload after the cancel must not show the old answer in place of the tab's own.
     const kept=stale,response=await route.fetch({url:apiUrl+'/api/admin/chain/casino'}),json=kept??await response.json();if(json.networks.some((n:any)=>n.open))before=json;await route.fulfill({response,json});
   });

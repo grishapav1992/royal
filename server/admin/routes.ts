@@ -14,6 +14,7 @@ import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
 import { FinanceCommandRejected } from './store';
 import { AdminConfirmation } from './confirmation';
+import { installAdminAccess } from './accessRoutes';
 
 const source=(value:unknown):FinanceSource=>{
   if(!['payments','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
@@ -37,6 +38,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}
       requireFinanceAdmin(session.account.id,ids);
       if(req.method!=='GET'&&(!req.get('origin')||req.get('x-royal-admin-account')!==session.account.id))throw new CryptoError(403,'Обнови финансовый кабинет и повтори действие.');
+      // The way in is open to an owner who has not entered yet; everything else is not.
+      if(!/^\/(?:access|confirm)(?:\/|$)/.test(req.path))await confirmation.entered(session.hash,req.query.watch==='1');
       res.locals.account=session.account;res.locals.session=session.hash;next();
     }catch(err){error(err,res);}
   },express.json({limit:'8kb',inflate:false}));
@@ -58,8 +61,9 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     return result.value;
   };
   const confirm=(res:express.Response)=>confirmation.require(res.locals.session);
-  app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge)));
-  app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body)));
+  app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge,res.locals.account.id)));
+  app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body,res.locals.account.id)));
+  if(confirmation.access)installAdminAccess(app,confirmation.access,handle);
   app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{

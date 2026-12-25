@@ -43,6 +43,9 @@ export class AdmittedStakes {
   }
 }
 
+/** The cabinet shows its entry screen or asks for a confirmation when it sees this code. */
+const errorCode = (error: unknown) => error instanceof AuthError ? { code: error.code } : {};
+
 export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv; cash?: CashGames; confirmation?: AdminConfirmation } = {}) {
   const store = options.store ?? accounts, confirmation = options.confirmation ?? new AdminConfirmation(store), env = options.env ?? process.env, db = store.progression.db;
   const risk = options.risk ?? new RiskStore(db, Promise.all([store.ready, store.progression.ready]));
@@ -112,8 +115,9 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
       requireFinanceAdmin(session.account.id, ids);
       if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id))
         throw new CryptoError(403, 'Обнови кабинет и повтори действие.');
+      await confirmation.entered(session.hash);
       res.locals.actorId = session.account.id; res.locals.session = session.hash; next();
-    } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.' }); }
+    } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.', ...errorCode(error) }); }
   }, express.json({ limit: '4kb', inflate: false }));
   app.use('/api/admin/risk', ((error, _req, res, next) => {
     if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) res.status(400).json({ error: 'Некорректный запрос кабинета.' });
@@ -121,7 +125,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   }) as ErrorRequestHandler);
   const admin = (fn: (actorId: string, req: express.Request) => Promise<unknown>): RequestHandler => async (req, res) => {
     try { res.json(await fn(res.locals.actorId, req)); }
-    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.', ...(error instanceof AuthError ? { code: error.code } : {}) }); }
+    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.', ...errorCode(error) }); }
   };
   const view = async (fresh = false) => {
     const state = await risk.state(fresh);

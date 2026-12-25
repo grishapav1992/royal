@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-const site = 'http://127.0.0.1:5196', api = 'http://127.0.0.1:25696';
+// A key of a device belongs to a name, never to an address.
+const site = 'http://localhost:5196', api = 'http://127.0.0.1:25696';
 export default defineConfig({
   testDir: './tests', testMatch: 'auth-mail.spec.ts', timeout: 45000, workers: 1,
   outputDir: 'artifacts/work/auth-mail/results',
