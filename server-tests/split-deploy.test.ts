@@ -198,6 +198,8 @@ test('a mirror serves the bundle and the backend answers under its own domain', 
   assert.ok(backend.includes('ROYAL_BACKEND_BIND'), 'The backend host publishes its ports on the private interface');
   assert.ok(backend.includes('PAYMENTS_GAME_EVENTS_URL'), 'The payment service must reach the game service for signed events');
   assert.ok(backend.includes('MIRA_PROVIDER'), 'The backend host must carry the provider of the lobby NPC');
+  for (const [name, text] of [['compose.yaml', await readFile(resolve('compose.yaml'), 'utf8')], ['compose.backend.yaml', backend]])
+    assert.match(text, /\n  game:\n(?: {4}.*\n|\n)*? {6}ROYAL_ADMIN_KEYS: \$\{ROYAL_ADMIN_KEYS:-\}\n/, name + ' must pass the setting of the keys to the game server');
   assert.ok(backend.includes('API_DOMAIN'), 'The backend host answers under its own public domain');
 
   const backendImage = await readFile(resolve('Dockerfile.backend'), 'utf8');

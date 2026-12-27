@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import express from 'express';
 import { accounts } from '../server/accounts';
-import { AdminAccess } from '../server/admin/access';
+import { AdminAccess, adminKeysRequired } from '../server/admin/access';
 import { CABINET_SITES } from '../server/admin/accessRoutes';
 import { AdminConfirmation } from '../server/admin/confirmation';
 import { installFinanceAdmin } from '../server/admin/routes';
@@ -14,8 +14,8 @@ import { installPromoCodes } from '../server/promo/routes';
 import { installRiskLimits } from '../server/risk/routes';
 
 const minute = 60_000, ORIGIN = 'http://localhost:5173';
-let now = Date.now(), url = '', mailUrl = '', letter = '';
-const codes = new AuthCodes(accounts.schema, accounts.ready, async sent => { letter = sent.code; });
+let now = Date.now(), url = '', mailUrl = '', letter = '', forMoney: boolean | undefined;
+const codes = new AuthCodes(accounts.schema, accounts.ready, async sent => { letter = sent.code; forMoney = sent.money; });
 const access = new AdminAccess(accounts, () => now, true), confirmation = new AdminConfirmation(accounts, codes, undefined, access);
 const db = accounts.financeAdmin.db;
 const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test'), mirrored = await accounts.login('key-mirror@example.test'), postal = await accounts.login('letter-owner@example.test');
@@ -234,7 +234,10 @@ test('behind the mirror, which replaces Origin, a key belongs to the site of the
 
 test('without keys a code from a letter opens the cabinet, and money needs a code of its own', async () => {
   now = Date.now(); const post = (signed: Signed) => caller(signed, () => mailUrl), call = post(postal), id = await session(postal);
-  const ask = async () => { await db.prepare('DELETE FROM auth_codes').run(); const { status, body } = await call('confirm/code', {}); assert.equal(status, 200); return { challenge: body.challenge, code: letter }; };
+  const ask = async (purpose?: string) => {
+    await db.prepare('DELETE FROM auth_codes').run(); const { status, body } = await call('confirm/code', { purpose });
+    assert.equal(status, 200); assert.equal(body.money, !!forMoney); return { challenge: body.challenge, code: letter };
+  };
   const old = () => db.prepare('UPDATE session_families SET rotated_at=? WHERE id=?').run(now - 6 * minute, id);
   const other = (code: string) => code === '000000' ? '000001' : '000000';
   await old();
@@ -243,7 +246,7 @@ test('without keys a code from a letter opens the cabinet, and money needs a cod
   assert.deepEqual([(await call('access/enter', {})).body.code, (await call('session')).status], ['confirm_required', 403], 'an old session of the club proves nothing');
   const block = { id: crypto.randomUUID(), source: 'payments', action: 'block', playerId: player.account.id, reason: 'Проверка письма' };
   assert.equal((await call('actions', block)).body.code, 'admin_locked');
-  const first = await ask();
+  const first = await ask(); assert.equal(forMoney, undefined, 'a page of the previous release enters by a sign-in letter');
   assert.equal((await call('confirm', first)).body.code, 'admin_locked', 'a closed cabinet confirms no money and does not spend the code');
   assert.equal((await call('access/enter', { ...first, code: other(first.code) })).body.code, 'signup_code_invalid');
   assert.equal((await post(second)('access/enter', first)).status, 400, 'a code belongs to its owner');
@@ -254,7 +257,17 @@ test('without keys a code from a letter opens the cabinet, and money needs a cod
   assert.equal((await call('access/enter', first)).status, 400, 'a code works once');
   // The entry confirms no money; the second code does, for ten minutes.
   assert.equal((await call('actions', block)).body.code, 'confirm_required');
-  assert.equal((await call('confirm', await ask())).status, 200); assert.equal((await call('actions', block)).status, 200);
+  // Each letter names its purpose and its code serves nothing else.
+  assert.equal((await call('confirm', await ask('enter'))).body.code, 'signup_code_invalid'); assert.equal(forMoney, undefined);
+  const money = await ask('confirm'); assert.equal(forMoney, true); assert.equal((await call('access/enter', money)).body.code, 'signup_code_invalid');
+  assert.equal((await call('actions', block)).body.code, 'confirm_required');
+  // Without a line in the journal the money stays closed, and the code is not spent.
+  const command = accounts.financeAdmin.command; accounts.financeAdmin.command = async () => { throw new Error('no journal'); };
+  try { assert.equal((await call('confirm', money)).status, 503); } finally { accounts.financeAdmin.command = command; }
+  assert.equal(await accounts.adminConfirmed(id), false);
+  assert.equal((await call('confirm', money)).status, 200); assert.equal((await call('actions', block)).status, 200);
+  await db.prepare('UPDATE session_families SET admin_until=0 WHERE id=?').run(id);
+  assert.equal((await call('confirm', await ask())).status, 200, 'a page of the previous release confirms money in an open cabinet'); assert.equal(forMoney, true);
   // Nobody adds a key here, so a stranger in the mailbox cannot lock the owner out.
   for (const path of ['access/question', 'access/keys', 'access/confirm', 'access/manage', 'access/codes']) assert.equal((await call(path, {})).status, 404, path);
   now += 31 * minute; assert.equal((await call('session')).body.code, 'admin_locked');
@@ -262,7 +275,25 @@ test('without keys a code from a letter opens the cabinet, and money needs a cod
   const journal = (await call('audit', { playerId: postal.account.id })).body; assert.equal(journal.code, 'admin_locked');
   assert.equal((await call('access/enter', await ask())).status, 200);
   const lines = (await call('audit', { playerId: postal.account.id })).body.rows.filter((row: any) => row.source === 'access').map((row: any) => row.reason).sort();
-  assert.deepEqual(lines, ['Вход по коду из письма', 'Вход по коду из письма', 'Денежные действия открыты на 10 минут кодом из письма']);
+  assert.deepEqual(lines, ['Вход по коду из письма', 'Вход по коду из письма',
+    'Денежные действия открыты на 10 минут кодом из письма', 'Денежные действия открыты на 10 минут кодом из письма']);
+});
+
+test('a wrong code leaves a line in the log without the code and the address', async () => {
+  now = Date.now(); const call = caller(postal, () => mailUrl), lines: string[] = [], warn = console.warn; console.warn = line => { lines.push(String(line)); };
+  try { assert.equal((await call('access/enter', { challenge: 'a'.repeat(64), code: '135790' })).status, 400); assert.equal((await call('confirm', { challenge: 'a'.repeat(64), code: '135790' })).status, 400); }
+  finally { console.warn = warn; }
+  assert.deepEqual(lines.map(line => JSON.parse(line)), ['enter', 'confirm'].map(purpose => ({ event: 'admin-access-refused', purpose, by: 'letter' })));
+});
+
+test('switching the keys on closes what letters have opened, and a slip in the setting stops the server', async () => {
+  const id = await session(postal); await accounts.confirmAdmin(id);
+  await new AdminAccess(accounts, () => now, false).ready;
+  assert.deepEqual([await mailAccess.entered(id), await accounts.adminConfirmed(id)], [true, true], 'a restart without the keys keeps the entry');
+  await new AdminAccess(accounts, () => now, true).ready;
+  assert.deepEqual([await mailAccess.entered(id), await accounts.adminConfirmed(id)], [false, false]);
+  assert.deepEqual([undefined, '', ' ', 'on'].map(ROYAL_ADMIN_KEYS => adminKeysRequired({ ROYAL_ADMIN_KEYS })), [false, false, false, true]);
+  for (const ROYAL_ADMIN_KEYS of ['true', '1', 'ON', 'off']) assert.throws(() => adminKeysRequired({ ROYAL_ADMIN_KEYS }), /ROYAL_ADMIN_KEYS/);
 });
 
 test('a sign-in by a code of a moment ago opens the cabinet without a second letter', async () => {

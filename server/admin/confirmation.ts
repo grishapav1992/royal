@@ -33,21 +33,37 @@ export class AdminConfirmation {
   private async lettersAllowed(accountId?: string) {
     if (this.access?.keysRequired && (!accountId || await this.access.hasKeys(accountId))) throw new AuthError(409, 'Кабинет открывается ключом. Обнови страницу.');
   }
-  async letter(email: string, challenge: unknown, accountId?: string) {
+  /**
+   * The letter says what its code is for, and the code serves nothing else. Where keys are used, letters only lead to the first of them.
+   * A page of the previous release does not name the purpose: a closed cabinet can only be entered.
+   */
+  private async letterPurpose(session: string, named: unknown) {
+    if (!this.access) return 'admin-money';
+    if (this.access.keysRequired) return 'admin';
+    return (named === undefined ? await this.access.entered(session) : named !== 'enter') ? 'admin-money' : 'admin';
+  }
+  async letter(email: string, challenge: unknown, session: string, accountId?: string, named?: unknown) {
     await this.lettersAllowed(accountId);
     if (!this.codes) throw new AuthError(503, 'Письма временно недоступны. Попробуй позже.', 'mail_unavailable');
-    const sent = await this.codes.request({ purpose: 'admin', email, challenge, allowance: 'admin' });
-    return { challenge: sent.challenge, retryIn: Math.max(1, Math.ceil((sent.retryAt - Date.now()) / 1000)), kept: sent.kept };
+    const purpose = await this.letterPurpose(session, named);
+    const sent = await this.codes.request({ purpose, email, challenge, allowance: 'admin' });
+    return { money: purpose === 'admin-money', challenge: sent.challenge, retryIn: Math.max(1, Math.ceil((sent.retryAt - Date.now()) / 1000)), kept: sent.kept };
   }
   /** Answers with what `done` gives once the code of the letter is right. */
-  private byLetter<T>(email: string, body: Letter | undefined, done: () => Promise<T>) {
+  private async byLetter<T>(purpose: 'admin' | 'admin-money', email: string, body: Letter | undefined, done: () => Promise<T>) {
     if (!this.codes) throw new AuthError(503, 'Письма временно недоступны. Попробуй позже.', 'mail_unavailable');
-    return this.codes.confirm({ purpose: 'admin', email, challenge: body?.challenge, code: body?.code }, done);
+    try { return await this.codes.confirm({ purpose, email, challenge: body?.challenge, code: body?.code }, done); }
+    catch (error) {
+      // Somebody may be guessing. Neither the code nor the address belongs in the log.
+      if (error instanceof AuthError && error.code === 'signup_code_invalid')
+        console.warn(JSON.stringify({ event: 'admin-access-refused', purpose: purpose === 'admin' ? 'enter' : 'confirm', by: 'letter' }));
+      throw error;
+    }
   }
   /** Opens the cabinet where no keys are used. An empty request asks whether the sign-in itself was recent enough. */
   async enter(account: { id: string; email: string }, session: string, body: Letter) {
     const access = this.access!, open = () => access.enterByLetter(account.id, session);
-    if (body.code !== undefined) await this.byLetter(account.email, body, open);
+    if (body.code !== undefined) await this.byLetter('admin', account.email, body, open);
     else if (await access.justSignedIn(session)) await open();
     else throw new AuthError(403, 'Подтверди вход кодом из письма.', 'confirm_required');
     return {};
@@ -56,9 +72,9 @@ export class AdminConfirmation {
     await this.lettersAllowed(accountId);
     const { access } = this;
     // Where keys are used, the letter serves the first of them and nothing else.
-    if (access?.keysRequired) return { grant: await this.byLetter(email, body, () => access.grant(session)) };
+    if (access?.keysRequired) return { grant: await this.byLetter('admin', email, body, () => access.grant(session)) };
     // A closed cabinet does not spend the code.
-    if (access) { await access.require(session); return { until: await this.byLetter(email, body, () => access.confirmByLetter(accountId!, session)) }; }
-    return { until: await this.byLetter(email, body, () => this.store.confirmAdmin(session)) };
+    if (access) { await access.require(session); return { until: await this.byLetter('admin-money', email, body, () => access.confirmByLetter(accountId!, session)) }; }
+    return { until: await this.byLetter('admin-money', email, body, () => this.store.confirmAdmin(session)) };
   }
 }

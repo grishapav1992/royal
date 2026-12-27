@@ -65,7 +65,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     return result.value;
   };
   const confirm=(res:express.Response)=>confirmation.require(res.locals.session);
-  app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge,res.locals.account.id)));
+  app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge,res.locals.session,res.locals.account.id,req.body?.purpose)));
   app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body,res.locals.account.id)));
   if(confirmation.access)installAdminAccess(app,confirmation,handle);
   app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,keys:!!confirmation.access?.keysRequired,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},

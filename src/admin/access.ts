@@ -1,4 +1,4 @@
-import { confirmByCode,ConfirmationCancelled,mountCodeForm } from './codeForm';
+import { confirmByCode,ConfirmationCancelled,letterOf,mountCodeForm,type SentCode } from './codeForm';
 import type { AdminAccessKey,AdminAccessState,AdminAssertion,AdminQuestion,AdminRegistration } from '../shared/adminAccess';
 
 // The entry of the cabinet: a code from a letter or, on a server that uses keys, the key of a device (Touch ID, Face ID, a phone).
@@ -103,16 +103,16 @@ function mountCodes(host:HTMLElement,codes:string[],done:()=>void){
 
 type EntryOptions={message:string;done:()=>void};
 /** A letter goes out only at a press: the page closes by itself every half an hour and must not write each time. */
-function mountMailEntry(host:HTMLElement,api:Api,{message,done}:EntryOptions){
-  host.innerHTML='<form class="key-form" novalidate><h2>Вход в кабинет</h2><p></p><p class="form-error" role="alert"></p><button class="primary" type="submit">Получить код</button></form>';
+function mountMailEntry(host:HTMLElement,api:Api,{message,done}:EntryOptions,returned=false){
+  const letter=letterOf(api,'enter'),earlier=letter.earlier();
+  const enterCode=(sent:SentCode)=>mountCodeForm(host,sent,{title:'Вход в кабинет',button:'Войти в кабинет',cancel:'Назад',send:letter.send,
+    submit:async code=>{await api('access/enter',{challenge:letter.challenge(),code});letter.used();done();},onCancel:()=>mountMailEntry(host,api,{message,done},true)});
+  if(earlier&&!returned){enterCode(earlier);return;}
+  host.innerHTML=`<form class="key-form" novalidate><h2>Вход в кабинет</h2><p></p><p class="form-error" role="alert"></p><button class="primary" type="submit">Получить код</button>${earlier?'<button type="button" class="text-button" data-have>У меня уже есть код</button>':''}</form>`;
   const form=host.querySelector('form')!,run=runner(form);
   form.querySelector('p')!.textContent=(message?message+' ':'')+'Пришлём код на твою почту.';form.querySelector('button')!.focus();
-  let challenge:string|undefined;
-  const send=async()=>{const sent=await api('confirm/code',{challenge});challenge=sent.challenge;return sent;};
-  form.onsubmit=event=>{event.preventDefault();void run(async()=>{
-    mountCodeForm(host,await send(),{title:'Вход в кабинет',button:'Войти в кабинет',cancel:'Назад',send,
-      submit:async code=>{await api('access/enter',{challenge,code});done();},onCancel:()=>mountMailEntry(host,api,{message,done})});
-  });};
+  form.querySelector<HTMLButtonElement>('[data-have]')?.addEventListener('click',()=>enterCode(letter.earlier()??earlier!));
+  form.onsubmit=event=>{event.preventDefault();void run(async()=>enterCode(await letter.send()));};
 }
 /** The step between the session of the club and the cabinet. */
 export function mountEntry(host:HTMLElement,state:AdminAccessState,api:Api,{message,done}:EntryOptions){
