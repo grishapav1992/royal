@@ -1,0 +1,131 @@
+{
+  "release": "admin-mail-only-20261227-v1",
+  "releasedAt": "2026-12-27T13:17:56Z",
+  "sourceCommit": "3c548f8f6ff9dfdc360e83f11e9f992f06eba064",
+  "baseCommit": "c7d558bb83fb0b82f568f5f587e0f87d013272d5",
+  "mergeCommits": {
+    "147": "3c548f8f6ff9dfdc360e83f11e9f992f06eba064"
+  },
+  "githubActions": {
+    "pullRequests": [
+      147
+    ],
+    "prChecks": [
+      52113608714
+    ],
+    "mainChecks": [
+      52114049292
+    ],
+    "conclusion": "success"
+  },
+  "scope": "backend",
+  "image": "sha256:bb931626247d554a6d7004a252512cca01791a224cbe396a55cc5d1f34b52d0b",
+  "rollbackImage": "sha256:778a1c7c15f69031c8aea2a831688c61b305839e63297db3915f13e2e3180521",
+  "rollbackTag": "royal-game:before-admin-mail-only-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/admin-mail-only-20261227-v1",
+  "sha256": {
+    "releaseManifest": "5e6930ebb1d028e35bc7e5ccb180b448eab629825a3e34e525100d6c4b68693b",
+    "backendProjection": "6ffc42f707e079727fa6c67995062b0552ae5d8568b5cd55bae522cc3f5549cf",
+    "distServer": {
+      "index.js": "39f1184cc51d33cf14a857e5d28a6cb901da5c41ce77cd59842236b821132bc7"
+    },
+    "sourceArchive": "a1318beaab7f669bca664e0b7c9b262f584761b0509f15869e63d2317efcbcbf",
+    "financialBackup": "bd80e090a591864eb9a089ad39f79c9ee2ed0d99316c0f7acf38ab311159b9ce"
+  },
+  "sources": {
+    "server/admin/access.ts": "21733f8a96430cf3edcb81d3565259ca864491a186f63a1e16b926bb7c755da9",
+    "server/admin/accessRoutes.ts": "0204b9456e87eafbde46ed88b097016b02f3157ee530d685dd4310348aa45fc6",
+    "server/admin/confirmation.ts": "85ce1a866c4a7ff8a354aedfe66006a200f13dfecdc4af0a277f819884e38f1e",
+    "server/admin/routes.ts": "8a4d8b7ed0a629807db19e26ecbe6b5ed89b70409467e49a301f4456847ca4a4",
+    "src/shared/adminAccess.ts": "2a723ab889b013fe0b4c57b0fbeea5cb34174ba6ddbdf22507b0693dd1d443e7"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "mirror": {
+    "commit": "3c548f8f6ff9dfdc360e83f11e9f992f06eba064",
+    "run": 52114537736,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "cabinetEntry": "13 of 13",
+    "signInBrowser": "19 of 19",
+    "adminBrowser": "18 of 18",
+    "split": "passed",
+    "releaseTools": "passed",
+    "serverSuites": "sign-in, cabinet, promo codes, limits: 48 of 49, the failure (old Nile games in the report) also happens without this release",
+    "behindMirror": "Chromium at https://royal-park.top through a proxy that replaces Origin as the mirror does: one letter opens the club and the cabinet, a closed cabinet opens by a new code, a money action without a code is refused"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cabinetWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "cabinetPage": "opens in Chromium and WebKit at 390 px with the new program, no script errors",
+    "retention": "completed",
+    "freeBytes": 19554832384
+  },
+  "notVerified": [
+    "entering the cabinet in production: it needs the mailbox of an owner"
+  ]
+}
