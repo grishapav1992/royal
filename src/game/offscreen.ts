@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { unparkTexture } from './phoneTextures';
 
 type Box = { left: number; top: number; right: number; bottom: number };
 type Placed = Phaser.GameObjects.Image & { lineWidth?: number; isStroked?: boolean };
@@ -95,6 +96,7 @@ function flatten(object: Placed) {
   if (found) (object as unknown as { commandBuffer: number[] }).commandBuffer = out;
 }
 function lighten(object: Placed) {
+  unparkTexture(object);
   if (object.type === 'Graphics') flatten(object);
   else if (object.type === 'Arc') {
     const arc = object as unknown as Phaser.GameObjects.Arc;

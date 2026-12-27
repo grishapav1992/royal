@@ -91,7 +91,7 @@ import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigati
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { cutName } from '../ui/tableTexts';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
-import { savePhoneMemory } from './phoneTextures';
+import { parkTextures, savePhoneMemory } from './phoneTextures';
 /** How high a jump lifts the drawn character above its shadow at the top of the arc. */
 const JUMP_HEIGHT = 28;
 export { CABINETS, type Cabinet };
@@ -409,6 +409,7 @@ export class RoomScene extends Phaser.Scene {
     this.add.zone(link.door.entry.x,166+HALL_WALL.doorOffset,116,158).setDepth(230).setInteractive({useHandCursor:true}).on('pointerdown',()=>{this.pendingCabinet=null;this.pendingLounge=null;this.goTo(link.door.entry);});
   }
   private showHall(hall:HallId){
+    parkTextures(this,()=>new Set([...this.hallObjects].filter(([id])=>id!==hall).flatMap(([,objects])=>objects)));
     this.buildHall(hall);
     this.roofClickTarget=undefined;
     this.clickTargets.reset();

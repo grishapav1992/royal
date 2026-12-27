@@ -5,6 +5,7 @@ import { rearWindowArt } from './rearWindowArt';
 import { REAR_WINDOW,RearWindowLife,rearWindowLayout,type RearWindow } from './rearWindowLife';
 import type { StreetView } from './streetView';
 import type { HallId } from '../shared/world';
+import { withTextures } from './phoneTextures';
 import { rearWindowInterior,type RearInteriorView } from './rearWindowInteriors';
 import {STAIR_WINDOW} from '../shared/stairWindow';
 
@@ -68,7 +69,7 @@ export class CasinoFacadeWindows {
     const texture=this.scene.make.renderTexture({width:g.w*2,height:g.h*2},false);
     texture.camera.setOrigin(0,0).setZoom(g.w*2/room.crop.w).setScroll(room.crop.x,room.crop.y);
     // Hidden hall objects are only exposed to this offscreen draw, then restored immediately.
-    try{objects.forEach(p=>p.setVisible(true));texture.draw(objects);}
+    try{objects.forEach(p=>p.setVisible(true));withTextures(this.scene,objects,()=>texture.draw(objects));}
     finally{objects.forEach((p,i)=>p.setVisible(visibility[i]));}
     texture.saveTexture('casino-'+this.side+'-interior-'+id);this.captures.set(id,texture);
     return texture.texture.key;
