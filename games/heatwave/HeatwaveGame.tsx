@@ -198,28 +198,27 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
   return <Dialog open={open} onClose={onClose} labelledBy={heading} className="hw-info">
     <form method="dialog"><button className="hw-close" autoFocus>{t('Закрыть')}</button></form>
     <h2 id={heading}>{t('Об игре')}</h2>
-    <p>{t('Поле 5×3, 20 постоянных линий входят в одну ставку. Выигрыш линии считается слева направо. Маска заменяет платящие символы, пять масок платят 30 ставок.')}</p>
+    <ul className="short-rules">
+      <li>{t('Три одинаковых символа слева на линии дают выигрыш. Маска заменяет любой из них.')}</li>
+      <li>{t('3 телефона запускают ограбление. Выбери двух напарников и собирай мешки с добычей.')}</li>
+      <li>{t('Каждая звезда розыска умножает добычу, до ×8. На пятой приходит облава и забирает часть.')}</li>
+      <li>{t('Ушёл без облавы: забирай добычу или рискни ещё раз, до ×12.')}</li>
+    </ul>
     <table className="hw-pays"><thead><tr><th>{t('Символ')}</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>
       {names.map((name, i) => <tr key={name}><td><img src={symbolArt(i)} alt="" />{t(name)}</td>{HW_PAYTABLE[i].map((p, j) => <td key={j}>×{p / 100}</td>)}</tr>)}
-      <tr><td><img src={symbolArt(HW_WILD)} alt="" />{t('Маска')}</td><td>–</td><td>–</td><td>×{HW_PAYTABLE[HW_WILD][2] / 100}</td></tr>
+      <tr><td><img src={symbolArt(HW_WILD)} alt="" />{t('Маска')}</td><td colSpan={3}>{t('заменяет любой символ')}</td></tr>
     </tbody></table>
-    <p>{t('Три и более телефонов с наводкой в любом месте запускают ограбление. Сирены на этом спине дают стартовые звёзды розыска.')}</p>
-    <h3>{t('Ограбление')}</h3>
-    <p>{tr`Перед делом выбираются двое из четырёх. Объекты идут подряд: ювелирный, яхта-казино, банк. Каждый новый мешок возвращает пересъёмы к ${HW_RESPINS}. Если цель объекта выполнена, добыча уходит в банк и начинается следующий объект.`}</p>
-    <p>{t('Звёзды розыска умножают добычу: ×1, ×2, ×3, ×5, ×8. Пятая звезда означает облаву: остаётся половина добычи при ×8, с водителем три четверти.')}</p>
-    <p>{t('После дела без облавы можно уйти с добычей или сделать ещё заход. Шанс захода подобран так, что средняя отдача у обоих вариантов одинакова: решение меняет только риск.')}</p>
-    <h3>{t('Режимы и цены')}</h3>
-    <ul>
-      <li>{t('Обычный спин: цена равна ставке.')}</li>
-      <li>{t('Горячий район: спин в 1,5 раза дороже ставки (с округлением вверх до цента), наводки вдвое чаще.')}</li>
-      <li>{t('Купить наводку: 70 ставок, полное дело с ювелирного.')}</li>
-      <li>{t('Сразу в банк: 40 ставок, только банк с 6 мешками и 3 звёздами.')}</li>
-    </ul>
-    <p>{t('Цена списывается один раз за весь раунд. Выбор банды и решения после дела бесплатны. Все шесть составов банды дают одинаковую среднюю отдачу, отличается только разброс.')}</p>
-    <p>{t('Теоретическая отдача 96% в каждом режиме. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
-    <h3>{t('Музыка и звуки')}</h3>
-    <p className="hw-credits">{t('Музыка')}: {MUSIC_TITLES} · Kevin MacLeod · <a href="https://incompetech.com" target="_blank" rel="noopener noreferrer">incompetech.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; {t('громкость выровнена, края треков сглажены.')}</p>
-    <p className="hw-credits">{t('Звуки')}: Kenney, Music Jingles, Casino Audio, Impact Sounds, Interface Sounds · <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">kenney.nl</a> · CC0; {t('сведены из нескольких записей.')}</p>
+    <details className="short-rules-more"><summary>{t('Подробнее')}</summary>
+      <p>{t('Выплаты в таблице умножаются на ставку.')}</p>
+      <p>{t('Цели идут подряд: ювелирный, яхта-казино, банк. Новый мешок возвращает все пересъёмы.')}</p>
+      <p>{t('При облаве остаётся половина добычи, с водителем три четверти.')}</p>
+      <p>{t('«Горячий район» стоит 1,5 ставки: ограбление начинается вдвое чаще.')}</p>
+      <p>{t('Ограбление можно купить за 70 ставок, сразу банк за 40.')}</p>
+      <p>{t('Максимальный выигрыш: 10 000 ставок. Средний возврат 96% при любом выборе.')}</p>
+      <p>{t('Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.')}</p>
+      <p className="hw-credits">{t('Музыка')}: {MUSIC_TITLES} · Kevin MacLeod · <a href="https://incompetech.com" target="_blank" rel="noopener noreferrer">incompetech.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; {t('громкость выровнена, края треков сглажены.')}</p>
+      <p className="hw-credits">{t('Звуки')}: Kenney, Music Jingles, Casino Audio, Impact Sounds, Interface Sounds · <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">kenney.nl</a> · CC0; {t('сведены из нескольких записей.')}</p>
+    </details>
   </Dialog>;
 }
 

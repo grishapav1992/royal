@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { t, tr } from '../../src/i18n/index';
+import { language, t, tr } from '../../src/i18n/index';
 import { DRAGON_PATH_PAYS, DRAGON_PATH_POINT_SCALE } from '../../src/shared/dragonPathMath';
 import { formatCents, type SlotRound } from '../../templates/slot-primitive/src/index.ts';
 import { paylineCells } from '../../templates/slot-primitive/src/paylines.ts';
@@ -8,6 +8,8 @@ import { symbolImages } from './assets';
 import { Icon } from './Icons';
 import { pandaMultiplier } from './roundStory';
 import type { PandaView } from './PandaView';
+
+const say = (ru: string, en: string) => language === 'en' ? en : ru;
 
 interface GamePanelProps {
   title: string;
@@ -34,15 +36,14 @@ function GamePanel({ title, icon, disabled, children }: GamePanelProps) {
 
 export function GameInfo({ disabled }: { disabled: boolean }) {
   return <GamePanel title={t('Об игре')} icon="info" disabled={disabled}>
-    <p>{tr`Поле 5×5, ${PANDA_LAYOUT.paylines.length} линий слева направо. Вертикаль: пять одинаковых символов в столбце. Три Свитка Дракона открывают бонус.`}</p>
-    <p>{t('Одна ставка покрывает весь раунд. Бонусные ходы бесплатны.')}</p>
-    <p>{t('Бесплатное вращение умножает выигрыш этого вращения на три. Талисман раунда не влияет на выплату: это печать мастера на раунд.')}</p>
-    <p>{t('Мастер отмечает выигрышные линии ударом посоха: сначала линии, затем вертикали. Счётчик свитков в углу показывает, сколько знаков не хватает до бонуса.')}</p>
-    <p>{t('После фриспина мастер протягивает лапу за талисманом, а выигрыш раунда считается счётчиком.')}</p>
-    <p>{t('Пояс мастера растёт вместе с сыгранными раундами: зелёный, синий, красный и чёрный. Новый пояс меняет облик мастера и открывает следующую ступень пути.')}</p>
+    <ul className="short-rules">
+      <li>{say('Три одинаковых символа слева на линии дают выигрыш.', 'Land 3 matching symbols on a line from the left to win.')}</li>
+      <li>{say('Пять одинаковых в столбце тоже платят.', '5 matching symbols in a column also win.')}</li>
+      <li>{say('3 свитка дают бесплатное вращение, выигрыш в нём умножается на 3.', '3 scrolls award a free spin, and its win is multiplied by 3.')}</li>
+    </ul>
     <details>
       <summary>{t('Таблица выплат')}</summary>
-      <p>{t('Коэффициенты указаны от полной ставки. Вертикали оплачиваются отдельно, без подстановки.')}</p>
+      <p>{say('Выплаты умножаются на ставку. В столбце замена символа не работает.', 'Paytable values are multiplied by your stake. Substitutes do not work in columns.')}</p>
       <table className="panda-paytable">
         <thead><tr><th scope="col">{t('Символ')}</th><th scope="col">3</th><th scope="col">4</th><th scope="col">5</th></tr></thead>
         <tbody>{SYMBOLS.map(symbol => <tr key={symbol.key}>
@@ -68,6 +69,11 @@ export function GameInfo({ disabled }: { disabled: boolean }) {
           ))}</div>
         </li>;
       })}</ol>
+    </details>
+    <details>
+      <summary>{say('Подробнее', 'More')}</summary>
+      <p>{say('Пояс мастера растёт с каждым сыгранным раундом и меняет его облик. На выигрыш не влияют ни пояс, ни талисман раунда.', 'The belt of the master grows with every round played and changes his look. Neither the belt nor the talisman of the round affects the win.')}</p>
+      <p>{say('Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.', 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.')}</p>
     </details>
   </GamePanel>;
 }

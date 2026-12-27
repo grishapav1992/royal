@@ -67,10 +67,10 @@ const cardDuelEnglish: Record<string, string> = {
   'Какую масть заказать сопернику?': 'Which suit must your opponent follow?',
   'Твои карты': 'Your cards',
   'Правила стола': 'Table rules',
-  'Сбрось все карты первым. Играй в масть или в ранг верхней карты. Восьмёрка меняет масть. За ход можно взять одну карту; если после этого есть допустимая карта, её нужно сыграть. Последняя карта объявляется автоматически.': 'Be the first to get rid of all your cards. Match the suit or the rank of the top card. An eight changes the suit. You can draw one card per turn; if you can then play a card, you must play it. The last card is announced automatically.',
-  'Колода 36 карт, по шесть карт в руке. Покрывай старшей картой той же масти или козырем. Подкидывать можно ранги со стола, не больше шести карт и не больше исходного числа карт защитника. После взятия нападающий может подкинуть ещё карты. {0} Обмена козырной шестёрки нет. Если оба избавились от карт одновременно, ничья.': 'A deck of 36 cards, six cards in each hand. Beat a card with a higher card of the same suit or with a trump. You can add cards of the ranks on the table: no more than six cards and no more than the defender held at the start. After the defender takes the cards, the attacker can add more. {0} The trump six cannot be exchanged. If both players run out of cards together, it is a draw.',
-  'Переводить можно только до первого покрытия, картой того же ранга, если у нового защитника хватает карт.': 'You can transfer the attack only before the first card is beaten, with a card of the same rank, if the new defender has enough cards.',
-  'На ход 60 секунд. При ничьей ставки возвращаются. Комиссия с выигранного банка: 5%.': '60 seconds per move. Stakes are returned after a draw. Fee on the pot won: 5%.',
+  'Сбрось все карты первым. Клади карту той же масти или того же ранга, восьмёрка меняет масть. Нечем ходить: возьми карту. Если теперь есть чем ходить, ходи.': 'Be the first to get rid of all your cards. Play the same suit or rank, an eight changes the suit. Nothing to play? Draw one card. If you can play now, you must.',
+  'Останься без карт первым. Отбивайся старшей картой той же масти или козырем. Подкидывать можно те же ранги, что на столе, не больше шести карт. {0}': 'Be the first to run out of cards. Beat an attack with a higher card of the same suit or with a trump. You can add cards of any rank already on the table, six at most. {0}',
+  'Переводи атаку картой того же ранга, пока не начал отбиваться.': 'Pass the attack on with a card of the same rank before you start defending.',
+  'На ход 60 секунд. При ничьей ставки возвращаются. Комиссия с выигранного банка: 5%.': 'You have 60 seconds per move. A draw returns both stakes. The winner pays a 5% fee on the pot.',
 };
 export const { t, tr } = moduleText(cardDuelEnglish);
 

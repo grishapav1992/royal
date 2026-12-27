@@ -3,6 +3,7 @@ import { HEATWAVE } from '../../src/modules/GameModuleCatalog';
 import { createHeatwaveServices } from './wallet-binding';
 import { mountHeatwave } from './mountHeatwave';
 import './heatwave.css';
+import '../../src/ui/short-rules.css';
 
 export const { gameId, apiVersion, rulesVersion, progressVersion } = HEATWAVE;
 
