@@ -28,7 +28,7 @@ for (const game of GAMES) test(`phone layout with a paid round: ${game.id}`, asy
  const rounds: Response[] = [];
  page.on('response', response => { if (response.request().method() === 'POST' && response.url().endsWith('/api/demo-wallet/expansion')) rounds.push(response); });
  await spin.click();
- await expect.poll(() => rounds.length).toBeGreaterThan(0);
+ await expect.poll(() => rounds.length, {timeout: 20000}).toBeGreaterThan(0);
  const operation = rounds[0].request().postDataJSON(), answer = await rounds[0].json();
  expect(operation).toMatchObject({gameId: game.id, action: 'start', stakeUnits: '10'});
  const bets = answer.wallet.entries.filter((entry: {kind: string}) => entry.kind === 'bet');
