@@ -1,0 +1,127 @@
+{
+  "published": true,
+  "release": "slots-mobile-20261227-v1",
+  "sourceCommit": "47c2e2c307e6b3138fee4dc034ea9f2e93bcbe94",
+  "baseCommit": "7501cec5b32d6b9466bbf1468bbf3e129963b747",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/slots-mobile-20261227-v1/source.tgz",
+    "sha256": "c5fd551d492f71c4312a5122af64a0919d3cf5d452ae61c6c9f92480bf7eef1a",
+    "bytes": 125026,
+    "oldVersions": {
+      "studio-thunder-hall": "0.1.1-a5fcecb3df5a",
+      "studio-mira-bar": "0.2.2-15230ca9bc28",
+      "studio-heatwave": "0.2.1-7caef55d81e8"
+    },
+    "imageTag": "royal-game:before-slots-mobile-20261227-v1",
+    "image": "sha256:5723304731368b82adfcec5e34aa8e6e6553956b7003e747b7a61744773048b9",
+    "oldPackagesHardlinked": true,
+    "createdSources": [
+      "src/ui/slotKit/SlotPhoneFit.ts"
+    ]
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "studio-thunder-hall",
+      "version": "0.1.2-d43300b7da13",
+      "bytes": 1827509,
+      "files": 24,
+      "beforeSha256": "8001a9c28bb7e13e68ada97bd02572e2b1cb7a1fb33d2b8e9c5d5a6f2ebe689d",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "a441c6c8ea6759197889670568a892ef6755fd4167aeb89c5758e2c1ad6cd96e",
+      "history": "/opt/royal-game-modules-state/history/20261227T151825-8a04dc7530a24bbba70e302b8de2971f.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-mira-bar",
+      "version": "0.2.3-7bee5500ca8a",
+      "bytes": 9366004,
+      "files": 173,
+      "beforeSha256": "cf22f0f5d5faf24cb4411beb1b915d55ca0a71a2be0d509ca5f8bfececabd975",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "0c2b6e6fa9d9c74998b34e0baa817217b8bac8349f8d57e8886b42c389751042",
+      "history": "/opt/royal-game-modules-state/history/20261227T151827-254b39fd82d14b43b457ee71e2c50264.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-heatwave",
+      "version": "0.2.2-e7c1e3cef85a",
+      "bytes": 28656922,
+      "files": 66,
+      "beforeSha256": "9997ff40f450490d2fd4366101c0c6727183a6e3d4003ae5b5c06686837dc3c4",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "a70a80caac90cbb8ad7b09e850f27db2fad3327bef11e07f4602a1719163c649",
+      "history": "/opt/royal-game-modules-state/history/20261227T151828-5b79233721b246fba1ddaff6a1b339ec.json"
+    }
+  ],
+  "freeBefore": 19479744512,
+  "freeAfter": 19439009792,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "rulesOrMathChanged": false,
+  "addedGames": [],
+  "restoredGames": [],
+  "pullRequests": [
+    154
+  ],
+  "changedExistingSources": [
+    "games/heatwave/heatwave.css",
+    "games/heatwave/mountHeatwave.tsx",
+    "games/heatwave/package.json",
+    "games/mira-bar/mira-bar.css",
+    "games/mira-bar/mountMiraBar.tsx",
+    "games/mira-bar/package.json",
+    "games/thunder-hall/mountThunderHall.tsx",
+    "games/thunder-hall/package.json",
+    "games/thunder-hall/thunder-hall.css"
+  ],
+  "changedMedia": [],
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Layout sweep of 16 window sizes in the real host with connected chat, Chrome and WebKit: no errors in the three games",
+      "Phone test with a paid 0.10 round, rotation, keyboard and a rotated tablet, Chrome and WebKit: 12 of 12 (one WebKit run repeated: the busy stand answered after the 5 s limit of the test)",
+      "Lost answer of the first request, game closed and reopened: one operation UUID and one debit of 0.10 in each game",
+      "Shared wallet tests 19 of 19, game wallet tests 7 of 7"
+    ],
+    "review": "independent review before the release: phone layout switched off in browsers without nested CSS (iOS before 16.5), bonus counters returned sideways, layout waits for the keyboard to close"
+  },
+  "publicChecks": {
+    "sites": [
+      "royal-park.top",
+      "www.royal-park.top",
+      "royal-club.online",
+      "www.royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "pointersManifestsScriptsStylesMatch": true,
+    "previousVersionsServed": true,
+    "container": "healthy, no restarts, no errors in the log"
+  },
+  "maintenance": {
+    "status": "completed",
+    "timer": "enabled, active",
+    "freeAfter": 19428306944
+  },
+  "notVerified": [
+    "A round on production: it needs the account of a player",
+    "Physical phones: the layouts were checked in Chrome and WebKit windows of phone size",
+    "iOS below 16.5 on a device: only the switch to the previous scrolling layout was checked"
+  ]
+}
