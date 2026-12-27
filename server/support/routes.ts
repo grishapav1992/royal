@@ -91,8 +91,15 @@ export function installSupport(app: Application, options: SupportOptions) {
   const owners = adminIds(env), settings = options.settings ?? new SupportSettings(store, support.limits, supportOperatorIds(env));
 
   // ---- The assistant ----
+  const handing = new Map<string, Promise<void>>();
+  /** The message itself and the news asked for beside it share one answer. */
+  const handOver = (accountId: string) => {
+    const work = handing.get(accountId) ?? makeTicket(accountId).finally(() => handing.delete(accountId));
+    handing.set(accountId, work); return work;
+  };
   /** The assistant is switched off: the question becomes a ticket. When the tickets of the day are used up, the button under the line says so. */
-  const handOver = async (accountId: string) => {
+  const makeTicket = async (accountId: string) => {
+    if (!await support.owed(accountId)) return;
     try { await support.callOperator(accountId, true); }
     catch (error) {
       if (!(error instanceof AuthError)) throw error;

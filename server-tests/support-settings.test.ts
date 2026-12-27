@@ -116,7 +116,10 @@ test('without the assistant the first question is a ticket at once and nothing i
 test('a player who has used up the tickets of the day is told so instead of waiting', async () => {
   await set('/assistant', { on: false }); const who = await signIn('many') as Signed;
   for (let i = 0; i < 5; i++) { now += 61_000; const { ticket } = await write(who, 'Вопрос ' + i); await support.setStatus(owner.account.id, ticket!.number, 'solved', Number.MAX_SAFE_INTEGER); assert.equal((await call(who, '/api/support/new', {})).status, 200); }
-  now += 61_000; const state = await write(who, 'Шестой');
+  now += 61_000; await support.post(who.account.id, { id: randomUUID(), text: 'Шестой', files: [] });
+  // Several open windows ask at the same time.
+  const [{ body: state }] = await Promise.all(Array.from({ length: 6 }, () => call(who, '/api/support')));
+  assert.equal((await call(who, '/api/support')).body.messages.filter((m: any) => m.note === 'unavailable').length, 1, 'said once');
   assert.deepEqual([state.ticket, state.thinking, state.messages.at(-1)!.note, state.messages.at(-1)!.offer], [null, false, 'unavailable', true]);
   assert.match((await call(who, '/api/support/operator', {})).body.error, /уже создано 5 заявок/);
   await set('/assistant', { on: true });

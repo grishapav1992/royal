@@ -51,10 +51,11 @@ export function createSupportSettings({ api, notice, active }: Deps) {
       if (name === 'hints') { draft = value; hintsSaved = false; }
       else if (name === 'question') question = value;
       else if (name === 'mail') mail = value;
-      else { limits = [$<HTMLInputElement>('[name=one]').value, $<HTMLInputElement>('[name=all]').value]; limitsSaved = false; }
+      else { limits = [$<HTMLInputElement>('[name=one]').value, $<HTMLInputElement>('[name=all]').value]; limitsSaved = false; if (limits[0] === String(data!.accountDaily) && limits[1] === String(data!.globalDaily)) limits = undefined; }
       render();
     };
     $<HTMLInputElement>('[name=question]').value = question; $<HTMLInputElement>('[name=mail]').value = mail;
+    if (limits) { $<HTMLInputElement>('[name=one]').value = limits[0]; $<HTMLInputElement>('[name=all]').value = limits[1]; }
   }
 
   async function press(target: HTMLElement) {

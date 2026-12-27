@@ -82,7 +82,9 @@ test('the owner changes the assistant, its hints, limits and operators', async (
   // Limits.
   const one = page.getByLabel('От одного игрока в сутки'), all = page.getByLabel('От всех игроков в сутки'), limits = page.locator('[data-limits]');
   await one.fill('2000'); await expect(limits.locator('.critical')).toBeVisible(); await expect(limits.locator('.primary')).toBeDisabled();
-  await one.fill('24'); await all.fill('900'); await expect(page.locator('[data-newcomers]')).toContainText('не больше 8'); await limits.locator('.primary').click(); await expect(limits.locator('.positive')).toHaveText('Сохранено, уже действует'); await expect(page.locator('.support-used')).toContainText('из 900');
+  // What is typed and not saved is still on the screen after another part of the cabinet.
+  await one.fill('24'); await all.fill('900'); await page.locator('.tabs [data-tab="support"]').click(); await expect(page.locator('.desk')).toBeVisible(); await page.locator('.tabs [data-tab="support-settings"]').click(); await expect(one).toHaveValue('24'); await expect(all).toHaveValue('900');
+  await expect(page.locator('[data-newcomers]')).toContainText('не больше 8'); await limits.locator('.primary').click(); await expect(limits.locator('.positive')).toHaveText('Сохранено, уже действует'); await expect(page.locator('.support-used')).toContainText('из 900');
   await one.fill('30'); await all.fill('1000'); await limits.locator('.primary').click(); await expect(page.locator('.support-used')).toContainText(/из 1\s000/);
   // Operators.
   await page.getByLabel('Почта сотрудника на сайте').fill('player1@support-stand.test'); await page.getByRole('button', { name: 'Добавить' }).click(); await expect(page.locator('.support-staff')).toContainText('player1@support-stand.test'); await expect(page.getByLabel('Почта сотрудника на сайте')).toHaveValue('');
