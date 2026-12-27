@@ -3,10 +3,12 @@ import { openSignIn } from '../authRoutes';
 import type { AuthCodes } from '../mail/authCodes';
 import type { AdminAccess } from './access';
 
+type Letter = { challenge?: unknown; code?: unknown };
+
 /**
- * Who may use the cabinet and its money actions. An owner with a key of a device enters and confirms by it (server/admin/access.ts);
- * the code from a letter only lets the first key in. One confirmation covers the actions of the next ten minutes in the same
- * session, so a cabinet left open or a copied access key alone moves no money.
+ * Who may use the cabinet and its money actions. The owner enters by a code from a letter and confirms money by another one; a server
+ * that asks for a key of a device takes the key for both (server/admin/access.ts). One confirmation covers the actions of the next ten
+ * minutes in the same session, so a cabinet left open or a copied access key alone moves no money.
  * Without the mail service a local or test server asks for nothing and a production server refuses.
  */
 export class AdminConfirmation {
@@ -24,12 +26,12 @@ export class AdminConfirmation {
   async require(session: string) {
     if (this.open) return;
     if (await this.store.adminConfirmed(session)) return;
-    if (this.access) throw new AuthError(403, 'Подтверди действие ключом.', 'confirm_key_required');
+    if (this.access?.keysRequired) throw new AuthError(403, 'Подтверди действие ключом.', 'confirm_key_required');
     throw new AuthError(403, 'Подтверди действие кодом из письма.', 'confirm_required');
   }
-  /** Letters stop with the first key: a stranger in the mailbox must not get around it. */
+  /** Where keys are used, letters stop with the first of them: a stranger in the mailbox must not get around it. */
   private async lettersAllowed(accountId?: string) {
-    if (this.access && (!accountId || await this.access.hasKeys(accountId))) throw new AuthError(409, 'Кабинет открывается ключом. Обнови страницу.');
+    if (this.access?.keysRequired && (!accountId || await this.access.hasKeys(accountId))) throw new AuthError(409, 'Кабинет открывается ключом. Обнови страницу.');
   }
   async letter(email: string, challenge: unknown, accountId?: string) {
     await this.lettersAllowed(accountId);
@@ -37,11 +39,26 @@ export class AdminConfirmation {
     const sent = await this.codes.request({ purpose: 'admin', email, challenge, allowance: 'admin' });
     return { challenge: sent.challenge, retryIn: Math.max(1, Math.ceil((sent.retryAt - Date.now()) / 1000)), kept: sent.kept };
   }
-  async confirm(session: string, email: string, body: { challenge?: unknown; code?: unknown } | undefined, accountId?: string) {
-    await this.lettersAllowed(accountId);
+  /** Answers with what `done` gives once the code of the letter is right. */
+  private byLetter<T>(email: string, body: Letter | undefined, done: () => Promise<T>) {
     if (!this.codes) throw new AuthError(503, 'Письма временно недоступны. Попробуй позже.', 'mail_unavailable');
-    const { access } = this, letter = { purpose: 'admin', email, challenge: body?.challenge, code: body?.code } as const;
+    return this.codes.confirm({ purpose: 'admin', email, challenge: body?.challenge, code: body?.code }, done);
+  }
+  /** Opens the cabinet where no keys are used. An empty request asks whether the sign-in itself was recent enough. */
+  async enter(account: { id: string; email: string }, session: string, body: Letter) {
+    const access = this.access!, open = () => access.enterByLetter(account.id, session);
+    if (body.code !== undefined) await this.byLetter(account.email, body, open);
+    else if (await access.justSignedIn(session)) await open();
+    else throw new AuthError(403, 'Подтверди вход кодом из письма.', 'confirm_required');
+    return {};
+  }
+  async confirm(session: string, email: string, body: Letter | undefined, accountId?: string) {
+    await this.lettersAllowed(accountId);
+    const { access } = this;
     // Where keys are used, the letter serves the first of them and nothing else.
-    return access ? { grant: await this.codes.confirm(letter, () => access.grant(session)) } : { until: await this.codes.confirm(letter, () => this.store.confirmAdmin(session)) };
+    if (access?.keysRequired) return { grant: await this.byLetter(email, body, () => access.grant(session)) };
+    // A closed cabinet does not spend the code.
+    if (access) { await access.require(session); return { until: await this.byLetter(email, body, () => access.confirmByLetter(accountId!, session)) }; }
+    return { until: await this.byLetter(email, body, () => this.store.confirmAdmin(session)) };
   }
 }

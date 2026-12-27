@@ -67,8 +67,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   const confirm=(res:express.Response)=>confirmation.require(res.locals.session);
   app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge,res.locals.account.id)));
   app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body,res.locals.account.id)));
-  if(confirmation.access)installAdminAccess(app,confirmation.access,handle);
-  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
+  if(confirmation.access)installAdminAccess(app,confirmation,handle);
+  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,keys:!!confirmation.access?.keysRequired,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
     if(!req.body||Object.keys(req.body).some(k=>!['source','filters','playerQuery','everyone'].includes(k))||![undefined,true].includes(req.body.everyone))throw new CryptoError(400,'Некорректный отчёт.');

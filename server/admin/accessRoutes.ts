@@ -1,6 +1,6 @@
 import type { Application, Request, RequestHandler, Response } from 'express';
 import { AuthError } from '../accounts';
-import type { AdminAccess } from './access';
+import type { AdminConfirmation } from './confirmation';
 
 type Handle = (fn: (req: Request, res: Response) => Promise<unknown>) => RequestHandler;
 
@@ -8,7 +8,8 @@ type Handle = (fn: (req: Request, res: Response) => Promise<unknown>) => Request
 export const CABINET_SITES = ['royal-park.top', 'www.royal-park.top', 'royal-club.online', 'www.royal-club.online', 'fresh-royal.xyz'];
 
 /** The owner check and the origin check of /api/admin have passed; whether the cabinet is open is decided by each step. */
-export function installAdminAccess(app: Application, access: AdminAccess, handle: Handle) {
+export function installAdminAccess(app: Application, confirmation: AdminConfirmation, handle: Handle) {
+  const access = confirmation.access!;
   const body = (req: Request, ...allowed: string[]) => {
     const value = req.body;
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new AuthError(400, 'Некорректный запрос.');
@@ -22,6 +23,10 @@ export function installAdminAccess(app: Application, access: AdminAccess, handle
   };
   const host = (req: Request) => new URL(origin(req)).hostname;
   app.get('/api/admin/access', handle((_req, res) => access.state(res.locals.account, res.locals.session)));
+  if (!access.keysRequired) {
+    app.post('/api/admin/access/enter', handle((req, res) => confirmation.enter(res.locals.account, res.locals.session, body(req, 'challenge', 'code'))));
+    return;
+  }
   app.post('/api/admin/access/question', handle((req, res) => {
     const { purpose, grant } = body(req, 'purpose', 'grant');
     return access.question(res.locals.account, res.locals.session, purpose, host(req), grant);

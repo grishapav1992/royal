@@ -14,23 +14,29 @@ import { installPromoCodes } from '../server/promo/routes';
 import { installRiskLimits } from '../server/risk/routes';
 
 const minute = 60_000, ORIGIN = 'http://localhost:5173';
-let now = Date.now(), url = '', letter = '';
+let now = Date.now(), url = '', mailUrl = '', letter = '';
 const codes = new AuthCodes(accounts.schema, accounts.ready, async sent => { letter = sent.code; });
-const access = new AdminAccess(accounts, () => now), confirmation = new AdminConfirmation(accounts, codes, undefined, access);
+const access = new AdminAccess(accounts, () => now, true), confirmation = new AdminConfirmation(accounts, codes, undefined, access);
 const db = accounts.financeAdmin.db;
-const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test'), mirrored = await accounts.login('key-mirror@example.test');
-const env = { FINANCE_ADMIN_ACCOUNT_IDS: [owner, second, mirrored].map(signed => signed.account.id).join(',') };
+const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test'), mirrored = await accounts.login('key-mirror@example.test'), postal = await accounts.login('letter-owner@example.test');
+const env = { FINANCE_ADMIN_ACCOUNT_IDS: [owner, second, mirrored, postal].map(signed => signed.account.id).join(',') };
 const app = express();
 installPromoCodes(app, { env, worker: false, confirmation });
 installRiskLimits(app, { env, confirmation });
 installFinanceAdmin(app, accounts, env, { confirmation });
 const server = app.listen(0, '127.0.0.1');
-before(async () => { if (!server.listening) await once(server, 'listening'); url = 'http://127.0.0.1:' + (server.address() as { port: number }).port; await codes.ready; });
-after(async () => { server.closeAllConnections(); server.close(); await Promise.all([codes.close(), accounts.close()]); });
+// The cabinet as it works now: codes from letters, no keys (ROYAL_ADMIN_KEYS is not set).
+const byMail = express(), mailAccess = new AdminAccess(accounts, () => now), mailConfirmation = new AdminConfirmation(accounts, codes, undefined, mailAccess);
+installPromoCodes(byMail, { env, worker: false, confirmation: mailConfirmation });
+installFinanceAdmin(byMail, accounts, env, { confirmation: mailConfirmation });
+const mailServer = byMail.listen(0, '127.0.0.1');
+before(async () => { if (!server.listening) await once(server, 'listening'); url = 'http://127.0.0.1:' + (server.address() as { port: number }).port; await codes.ready;
+  if (!mailServer.listening) await once(mailServer, 'listening'); mailUrl = 'http://127.0.0.1:' + (mailServer.address() as { port: number }).port; });
+after(async () => { for (const open of [server, mailServer]) { open.closeAllConnections(); open.close(); } await Promise.all([codes.close(), accounts.close()]); });
 
 type Signed = { token: string; account: { id: string } };
-const caller = ({ token, account }: Signed) => async (path: string, body?: unknown, origin = ORIGIN, site?: string) => {
-  const res = await fetch(url + '/api/admin/' + path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
+const caller = ({ token, account }: Signed, base = () => url) => async (path: string, body?: unknown, origin = ORIGIN, site?: string) => {
+  const res = await fetch(base() + '/api/admin/' + path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
     headers: { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: origin, 'x-royal-admin-account': account.id, ...(site ? { 'x-royal-site': site } : {}) } });
   return { status: res.status, body: await res.json() as any };
 };
@@ -68,7 +74,7 @@ test('without a key a session of the club opens no part of the cabinet', async (
   }
   for (const [path, body] of [['report', { source: 'payments', filters: {} }], ['search', { query: 'a' }], ['actions', {}], ['audit', {}], ['promo/campaigns', {}], ['risk', {}]] as const)
     assert.equal((await own(path, body)).body.code, 'admin_locked', path);
-  assert.deepEqual((await own('access')).body, { account: { id: owner.account.id, name: owner.account.name }, entered: false, hosts: [] });
+  assert.deepEqual((await own('access')).body, { account: { id: owner.account.id, name: owner.account.name }, entered: false, keys: true, hosts: [] });
   assert.equal((await caller(player)('access')).status, 403);
   assert.equal((await fetch(url + '/api/admin/access')).status, 401);
   assert.equal((await own('access/question', { purpose: 'enter' }, 'https://evil.example')).status, 403);
@@ -224,6 +230,49 @@ test('behind the mirror, which replaces Origin, a key belongs to the site of the
   for (const other of ['https://evil.example', 'http://royal-park.top', 'https://royal-park.top.evil.example', 'https://royal-park.top/', 'null'])
     assert.equal((await call('access/question', { purpose: 'enter' }, ORIGIN, other)).status, 403, other);
   assert.deepEqual(CABINET_SITES, readFileSync('deployment/mirror-proxy/domains.txt', 'utf8').split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')));
+});
+
+test('without keys a code from a letter opens the cabinet, and money needs a code of its own', async () => {
+  now = Date.now(); const post = (signed: Signed) => caller(signed, () => mailUrl), call = post(postal), id = await session(postal);
+  const ask = async () => { await db.prepare('DELETE FROM auth_codes').run(); const { status, body } = await call('confirm/code', {}); assert.equal(status, 200); return { challenge: body.challenge, code: letter }; };
+  const old = () => db.prepare('UPDATE session_families SET rotated_at=? WHERE id=?').run(now - 6 * minute, id);
+  const other = (code: string) => code === '000000' ? '000001' : '000000';
+  await old();
+  assert.deepEqual((await call('access')).body, { account: { id: postal.account.id, name: postal.account.name }, entered: false, keys: false, hosts: [] });
+  for (const path of ['session', 'promo/campaigns']) assert.equal((await call(path)).body.code, 'admin_locked', path);
+  assert.deepEqual([(await call('access/enter', {})).body.code, (await call('session')).status], ['confirm_required', 403], 'an old session of the club proves nothing');
+  const block = { id: crypto.randomUUID(), source: 'payments', action: 'block', playerId: player.account.id, reason: 'Проверка письма' };
+  assert.equal((await call('actions', block)).body.code, 'admin_locked');
+  const first = await ask();
+  assert.equal((await call('confirm', first)).body.code, 'admin_locked', 'a closed cabinet confirms no money and does not spend the code');
+  assert.equal((await call('access/enter', { ...first, code: other(first.code) })).body.code, 'signup_code_invalid');
+  assert.equal((await post(second)('access/enter', first)).status, 400, 'a code belongs to its owner');
+  assert.equal((await caller(player, () => mailUrl)('access/enter', first)).status, 403);
+  assert.equal((await call('access/enter', { ...first, extra: 1 })).status, 400);
+  assert.equal((await call('access/enter', first)).status, 200);
+  assert.deepEqual([(await call('session')).body.keys, (await call('promo/campaigns')).status], [false, 200]);
+  assert.equal((await call('access/enter', first)).status, 400, 'a code works once');
+  // The entry confirms no money; the second code does, for ten minutes.
+  assert.equal((await call('actions', block)).body.code, 'confirm_required');
+  assert.equal((await call('confirm', await ask())).status, 200); assert.equal((await call('actions', block)).status, 200);
+  // Nobody adds a key here, so a stranger in the mailbox cannot lock the owner out.
+  for (const path of ['access/question', 'access/keys', 'access/confirm', 'access/manage', 'access/codes']) assert.equal((await call(path, {})).status, 404, path);
+  now += 31 * minute; assert.equal((await call('session')).body.code, 'admin_locked');
+  assert.equal((await call('access/enter', {})).body.code, 'confirm_required');
+  const journal = (await call('audit', { playerId: postal.account.id })).body; assert.equal(journal.code, 'admin_locked');
+  assert.equal((await call('access/enter', await ask())).status, 200);
+  const lines = (await call('audit', { playerId: postal.account.id })).body.rows.filter((row: any) => row.source === 'access').map((row: any) => row.reason).sort();
+  assert.deepEqual(lines, ['Вход по коду из письма', 'Вход по коду из письма', 'Денежные действия открыты на 10 минут кодом из письма']);
+});
+
+test('a sign-in by a code of a moment ago opens the cabinet without a second letter', async () => {
+  now = Date.now(); const signed = await accounts.login('letter-owner@example.test'), call = caller(signed, () => mailUrl), id = await session(signed);
+  const refused = async (why: string) => assert.equal((await call('access/enter', {})).body.code, 'confirm_required', why);
+  await db.prepare('UPDATE session_families SET ends=expires WHERE id=?').run(id); await refused('a session carried over from the older sign-in');
+  await db.prepare("UPDATE session_families SET ends=NULL,previous_hash='renewed' WHERE id=?").run(id); await refused('a session with renewed keys');
+  await db.prepare('UPDATE session_families SET previous_hash=NULL WHERE id=?').run(id);
+  now += 6 * minute; await refused('five minutes later'); now -= 6 * minute;
+  assert.equal((await call('access/enter', {})).status, 200); assert.equal((await call('session')).status, 200);
 });
 
 test('signing out of the club closes the cabinet, and a production server without the keys refuses it', async () => {
