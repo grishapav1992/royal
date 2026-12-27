@@ -19,7 +19,8 @@ const isPicture = (value: unknown): value is Picture => value instanceof HTMLIma
 function smaller(image: Picture) {
   const [width, height] = sizeOf(image), copy = document.createElement('canvas');
   copy.width = Math.max(1, Math.round(width * SCALE)); copy.height = Math.max(1, Math.round(height * SCALE));
-  const context = copy.getContext('2d')!;
+  // Otherwise Safari keeps the copy on the graphics card as well.
+  const context = copy.getContext('2d', { willReadFrequently: true })!;
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, copy.width, copy.height);
   return copy;
@@ -49,6 +50,13 @@ export function savePhoneMemory(game: Phaser.Game) {
     upload(...args.slice(0, -1), copy);
     release(copy);
   }) as typeof gl.texImage2D;
+  let checked = 0;
+  game.events.on('poststep', () => {
+    const now = performance.now();
+    if (now - checked < CHECK) return;
+    checked = now;
+    trimTextures(game, now);
+  });
   // Reading a pixel or a frame of a resting canvas has to follow its smaller size.
   const textures = game.textures, pixelAlpha = textures.getPixelAlpha.bind(textures), base64 = textures.getBase64.bind(textures);
   const resting = (key: string, frame?: string | number) => {
@@ -91,12 +99,15 @@ export function wakeCanvas(texture: Phaser.Textures.CanvasTexture) {
   texture.canvas.width = texture.width; texture.canvas.height = texture.height;
 }
 
-type Card = { pixels: unknown; width: number; height: number; webGLTexture: WebGLTexture | null; _processTexture(): void };
+type Card = { pixels: unknown; width: number; height: number; webGLTexture: WebGLTexture | null; drawnAt?: number; _processTexture(): void };
 type Drawn = Phaser.GameObjects.GameObject & { frame?: Phaser.Textures.Frame | null; list?: Drawn[] };
-/** Textures of the floors out of sight, with what to upload when one of them is needed again. */
+/** Textures taken off the graphics card, with what to upload when one of them is needed again. */
 const parked = new Map<Card, { pixels: Picture; width: number; height: number }>();
 /** Smaller pictures are not worth a second upload. */
 const WORTH = 128 * 128;
+/** Bytes of pictures a phone may keep ready. Above it, those not drawn for a while leave the card, the oldest first. */
+const BUDGET = 96 * 1024 * 1024;
+const IDLE = 10_000, CHECK = 1000;
 
 function* cards(objects: Iterable<Phaser.GameObjects.GameObject>): Generator<Card> {
   for (const object of objects as Iterable<Drawn>) {
@@ -105,46 +116,62 @@ function* cards(objects: Iterable<Phaser.GameObjects.GameObject>): Generator<Car
     if (object.type === 'Container' && object.list) yield* cards(object.list);
   }
 }
-/**
- * Safari on a phone drops the whole picture when the graphics card holds too much, and every visited floor stayed there.
- * The pictures themselves stay in the page, so a floor comes back without loading anything.
- */
-export function parkTextures(scene: Phaser.Scene, outOfSight: () => ReadonlySet<Phaser.GameObjects.GameObject>) {
-  if (!saving.has(scene.game)) return;
-  hiddenIn.set(scene, outOfSight);
-  parkHidden(scene);
-}
-/** Draws objects of a floor out of sight into a picture and gives their memory back. */
-export function withTextures(scene: Phaser.Scene, objects: readonly Phaser.GameObjects.GameObject[], draw: () => void) {
-  for (const card of cards(objects)) unpark(card);
-  try { draw(); } finally { if (hiddenIn.has(scene)) parkHidden(scene); }
-}
-const hiddenIn = new WeakMap<Phaser.Scene, () => ReadonlySet<Phaser.GameObjects.GameObject>>();
-function parkHidden(scene: Phaser.Scene) {
-  const gl = (scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl as WebGLRenderingContext | null;
-  if (!gl || gl.isContextLost()) return;
-  const hidden = hiddenIn.get(scene)!();
-  const needed = new Set(cards(scene.children.list.filter(object => !hidden.has(object))));
-  for (const card of new Set(cards(hidden))) {
-    const { pixels, width, height } = card;
-    if (needed.has(card) || !isPicture(pixels) || width * height < WORTH) continue;
-    parked.set(card, { pixels, width, height });
-    card.pixels = null; card.width = card.height = 1;
-    card._processTexture();
+/** Every named picture on the graphics card. Safari on a phone drops the whole club when they are too many. */
+function* loaded(game: Phaser.Game): Generator<Card> {
+  for (const texture of Object.values(game.textures.list)) for (const source of texture.source) {
+    const card = source.glTexture as unknown as Card | null;
+    if (card && isPicture(card.pixels) && card.width * card.height >= WORTH) yield card;
   }
 }
-/** Call for everything about to be drawn: a parked texture is uploaded again first. */
-export function unparkTexture(object: Phaser.GameObjects.GameObject) {
-  const card = parked.size ? (object as Drawn).frame?.source?.glTexture as unknown as Card | undefined : undefined;
-  if (card) unpark(card);
+const bytes = ({ width, height }: Card) => width * height * 4 * (width * height > LARGE ? SCALE * SCALE : 1);
+const lost = (game: Phaser.Game) => ((game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl as WebGLRenderingContext).isContextLost();
+
+/** The picture itself stays in the page, so it comes back without loading anything. */
+function park(card: Card) {
+  const { pixels, width, height } = card;
+  if (!isPicture(pixels)) return;
+  parked.set(card, { pixels, width, height });
+  card.pixels = null; card.width = card.height = 1;
+  card._processTexture();
 }
+/** On a change of floor: only what the objects outside the given floors use stays on the graphics card. */
+export function parkTextures(scene: Phaser.Scene, outOfSight: ReadonlySet<Phaser.GameObjects.GameObject>) {
+  if (!saving.has(scene.game) || lost(scene.game)) return;
+  const needed = new Set(cards(scene.children.list.filter(object => !outOfSight.has(object))));
+  for (const card of new Set(loaded(scene.game))) if (!needed.has(card)) park(card);
+}
+export function trimTextures(game: Phaser.Game, now: number, budget = BUDGET) {
+  if (lost(game)) return;
+  const all = [...new Set(loaded(game))];
+  let total = all.reduce((sum, card) => sum + bytes(card), 0);
+  if (total <= budget) return;
+  for (const card of all.filter(card => now - (card.drawnAt ??= now) > IDLE).sort((a, b) => a.drawnAt! - b.drawnAt!)) {
+    if (total <= budget) return;
+    total -= bytes(card);
+    park(card);
+  }
+}
+/** Draws objects of a floor out of sight into a picture and gives their memory back. */
+export function withTextures(objects: readonly Phaser.GameObjects.GameObject[], draw: () => void) {
+  const back = [...new Set(cards(objects))].filter(unpark);
+  try { draw(); } finally { back.forEach(park); }
+}
+/** Call for everything about to be drawn: a parked texture is uploaded again first. */
+export function unparkTexture(object: Phaser.GameObjects.GameObject, now: number) {
+  const card = (object as Drawn).frame?.source?.glTexture as unknown as Card | undefined;
+  if (!card) return;
+  card.drawnAt = now;
+  if (parked.size) unpark(card);
+}
+/** Whether the picture had to be uploaded again. */
 function unpark(card: Card) {
   const kept = parked.get(card);
-  if (!kept) return;
+  if (!kept) return false;
   parked.delete(card);
   // Repainted meanwhile: the new picture is already there.
-  if (card.pixels) return;
+  if (card.pixels) return false;
   if (kept.pixels instanceof HTMLCanvasElement) drawnBefore.delete(kept.pixels);
   Object.assign(card, kept);
   card._processTexture();
+  return true;
 }

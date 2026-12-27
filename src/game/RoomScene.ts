@@ -409,7 +409,7 @@ export class RoomScene extends Phaser.Scene {
     this.add.zone(link.door.entry.x,166+HALL_WALL.doorOffset,116,158).setDepth(230).setInteractive({useHandCursor:true}).on('pointerdown',()=>{this.pendingCabinet=null;this.pendingLounge=null;this.goTo(link.door.entry);});
   }
   private showHall(hall:HallId){
-    parkTextures(this,()=>new Set([...this.hallObjects].filter(([id])=>id!==hall).flatMap(([,objects])=>objects)));
+    parkTextures(this,new Set([...this.hallObjects].filter(([id])=>id!==hall).flatMap(([,objects])=>objects)));
     this.buildHall(hall);
     this.roofClickTarget=undefined;
     this.clickTargets.reset();

@@ -6,6 +6,7 @@ import { REAR_WINDOW,RearWindowLife,rearWindowLayout,type RearWindow } from './r
 import type { StreetView } from './streetView';
 import type { HallId } from '../shared/world';
 import { withTextures } from './phoneTextures';
+import { mayTouch } from './offscreen';
 import { rearWindowInterior,type RearInteriorView } from './rearWindowInteriors';
 import {STAIR_WINDOW} from '../shared/stairWindow';
 
@@ -64,12 +65,13 @@ export class CasinoFacadeWindows {
   private capture(window:CasinoWindowPane){
     const room=window.room!,id=this.captureKey(window),existing=this.captures.get(id);if(existing)return existing.texture.key;
     const source=this.floorObjects(room.hall);if(!source?.length)return null;
-    const objects=source.filter(p=>p.type!=='Zone'&&'renderWebGL' in p).map(p=>p as Phaser.GameObjects.Image).sort((a,b)=>a.depth-b.depth);
+    // Only the furniture behind this window: the whole storey for every window was too much for a phone.
+    const objects=source.filter(p=>p.type!=='Zone'&&'renderWebGL' in p&&mayTouch(p,room.crop)).map(p=>p as Phaser.GameObjects.Image).sort((a,b)=>a.depth-b.depth);
     const visibility=objects.map(p=>p.visible),g=window.glass;
     const texture=this.scene.make.renderTexture({width:g.w*2,height:g.h*2},false);
     texture.camera.setOrigin(0,0).setZoom(g.w*2/room.crop.w).setScroll(room.crop.x,room.crop.y);
     // Hidden hall objects are only exposed to this offscreen draw, then restored immediately.
-    try{objects.forEach(p=>p.setVisible(true));withTextures(this.scene,objects,()=>texture.draw(objects));}
+    try{objects.forEach(p=>p.setVisible(true));withTextures(objects,()=>texture.draw(objects));}
     finally{objects.forEach((p,i)=>p.setVisible(visibility[i]));}
     texture.saveTexture('casino-'+this.side+'-interior-'+id);this.captures.set(id,texture);
     return texture.texture.key;

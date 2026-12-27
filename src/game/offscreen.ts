@@ -60,7 +60,8 @@ function reachOf(object: Placed): number {
 const commands = (object: Placed) => (object as unknown as { commandBuffer: number[] }).commandBuffer;
 const children = (object: Placed) => (object as unknown as Phaser.GameObjects.Container).list as Placed[];
 
-function outside(object: Placed, view: Phaser.Geom.Rectangle) {
+type View = { x: number; y: number; right: number; bottom: number };
+function outside(object: Placed, view: View) {
   if (object.scrollFactorX !== 1 || object.scrollFactorY !== 1) return false;
   const { x, y } = object;
   // Drawings of a whole room start at its corner, so their own box is much tighter than a circle.
@@ -72,6 +73,9 @@ function outside(object: Placed, view: Phaser.Geom.Rectangle) {
   const reach = reachOf(object) + MARGIN;
   return x + reach < view.x || x - reach > view.right || y + reach < view.y || y - reach > view.bottom;
 }
+
+/** False only for an object that surely has nothing inside the rectangle. */
+export const mayTouch = (object: Phaser.GameObjects.GameObject, { x, y, w, h }: { x: number; y: number; w: number; h: number }) => !outside(object as Placed, { x, y, right: x + w, bottom: y + h });
 
 /** Replaces the arcs of a drawing with as many lines as their size needs. A drawing without arcs stays as it is. */
 function flatten(object: Placed) {
@@ -95,13 +99,13 @@ function flatten(object: Placed) {
   }
   if (found) (object as unknown as { commandBuffer: number[] }).commandBuffer = out;
 }
-function lighten(object: Placed) {
-  unparkTexture(object);
+function lighten(object: Placed, now: number) {
+  unparkTexture(object, now);
   if (object.type === 'Graphics') flatten(object);
   else if (object.type === 'Arc') {
     const arc = object as unknown as Phaser.GameObjects.Arc;
     if (arc.iterations === STEP) arc.iterations = 1 / Math.min(99, Math.max(FEWEST, lines(arc.radius * Math.max(Math.abs(arc.scaleX), Math.abs(arc.scaleY)), TURN)));
-  } else if (object.type === 'Container') for (const child of children(object)) if (child.visible) lighten(child);
+  } else if (object.type === 'Container') for (const child of children(object)) if (child.visible) lighten(child, now);
 }
 
 /** A canvas that is repainted live is a new upload each time, so it rests outside the camera. Before its first frame the camera has no view, and everything counts as seen. */
@@ -119,10 +123,10 @@ export function skipOffscreen(scene: Phaser.Scene) {
     getVisibleChildren(children: Phaser.GameObjects.GameObject[], camera: Phaser.Cameras.Scene2D.Camera): Phaser.GameObjects.GameObject[];
   };
   cameras.getVisibleChildren = (children, camera) => {
-    const placed: Phaser.GameObjects.GameObject[] = [], turned = (camera as unknown as { rotation: number }).rotation !== 0, view = camera.worldView;
+    const placed: Phaser.GameObjects.GameObject[] = [], turned = (camera as unknown as { rotation: number }).rotation !== 0, view = camera.worldView, now = performance.now();
     for (const child of children) {
       if (!child.willRender(camera) || !turned && outside(child as Placed, view)) continue;
-      lighten(child as Placed);
+      lighten(child as Placed, now);
       placed.push(child);
     }
     return placed;
