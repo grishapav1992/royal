@@ -1,0 +1,134 @@
+{
+  "release": "support-scope-20261227-v2",
+  "sourceCommit": "903fa170e2240a333ee75cf16d49fc54049ad2f3",
+  "baseCommit": "7501cec5b32d6b9466bbf1468bbf3e129963b747",
+  "mergeCommits": {
+    "153": "429349c3d5ab38ecf82583a1b380684329f92fc9",
+    "157": "903fa170e2240a333ee75cf16d49fc54049ad2f3"
+  },
+  "scope": "backend",
+  "image": "sha256:effebcac214ae98086d9a9084c0f3d6ae9ea858cd371a84af10d09de2c11464f",
+  "rollbackImage": "sha256:5723304731368b82adfcec5e34aa8e6e6553956b7003e747b7a61744773048b9",
+  "rollbackTag": "royal-game:before-support-scope-20261227-v2",
+  "backupDirectory": "/opt/royal-backups/support-scope-20261227-v2",
+  "flatCopy": {
+    "image": "sha256:281af73a782071b340de4c7ec9639f909be3082ed06fc643b8373f5e82dab5e3",
+    "layersBefore": 297,
+    "layersOfTheRelease": 2,
+    "files": 19124,
+    "compared": "bytes, type, mode, owner, time, links and attributes of every file, and every setting of the image"
+  },
+  "stoppedAttempt": {
+    "release": "support-scope-20261227-v1",
+    "sourceCommit": "429349c3d5ab38ecf82583a1b380684329f92fc9",
+    "reason": "Docker refused the 298 layers of the candidate (mount options is too long); production was not changed"
+  },
+  "sha256": {
+    "releaseManifest": "39f79d296590dadd9ea0916ff0556d4d7f5428f9677ca598c016be50cea87f99",
+    "backendProjection": "7dfe0da643580f61c112d3ab3f14aa25666b59f67f364b88af0482625399d4b0",
+    "distServer": {
+      "index.js": "10e56269515d39fb42cc71854d95e8ef0c43ecd8352ae30fd036d422039d4db4"
+    },
+    "sourceArchive": "b31c45ba7a95255a92f37a40f2a7f0e9b32ff0324f933bdc32d8799f098aac48",
+    "financialBackup": "bd82345cadf3d23aabf3644077ca2840968a33cd033e2876deddd597ea2f5687"
+  },
+  "sources": {
+    "server/support/assistant.ts": "c0228be6281e26eee97886aa2c50c5c2f125109ce34eafbbeb06ba695f3be992"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "database": {
+    "addedTables": [],
+    "changedTables": []
+  },
+  "mirror": {
+    "commit": "2f4eb6eb9df8b44a59f79cf0a81636f495fbbb6f",
+    "run": 52131960711,
+    "conclusion": "success",
+    "without": "PR 155, which waits for its own server release"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "support": "24 of 24",
+    "split": "38 of 38",
+    "liveModel": "gpt-6-luna 58 of 58 answers on the final rules, codex.sale 8 of 8"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "supportWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "assistant": "three invented questions to each service from the running container: promo codes and odds without an operator, a refused promo code with the offer",
+    "retention": "completed at 16:00 UTC, after enter-here-20261227-v1 was installed on top",
+    "freeBytes": 16712142848,
+    "laterRelease": "enter-here-20261227-v1 runs now; this release is its verified rollback",
+    "removed": [
+      "the 297-layer images, by the retention service",
+      "the failed candidate support-scope-20261227-v1 and the spare tag flat-20261227, by hand after a check that nothing used them"
+    ]
+  },
+  "notVerified": [
+    "the chat under a real account in production",
+    "the cabinet browser tests were not repeated: the cabinet did not change"
+  ]
+}
