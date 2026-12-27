@@ -2,7 +2,8 @@
 # Принимает подготовленный бандл на зеркало и ставит его на место.
 #
 # Порядок работы:
-#   1. бандл распаковывается во временный каталог рядом с рабочим;
+#   1. бандл распаковывается во временный каталог рядом с рабочим, а файлы,
+#      которых в архиве нет, берутся из рабочего бандла;
 #   2. каждый файл сверяется с манифестом выпуска по SHA-256;
 #   3. каталог бандла меняется местами с рабочим, поэтому игрок никогда не
 #      видит наполовину обновлённый набор файлов;
@@ -28,6 +29,26 @@ trap cleanup EXIT
 
 printf 'распаковка бандла %s\n' "$commit"
 tar xzf "$archive" -C "$work"
+
+# Архив из workflow содержит только новые и изменённые файлы (pack-bundle.mjs).
+# Остальные копируются из рабочего бандла. Полный архив тоже подходит.
+# Верить копии не нужно: сверка ниже проверяет каждый файл.
+python3 - "$manifest" "$ROOT" "$work" <<'PY'
+import json, os, shutil, sys
+manifest, root, work = sys.argv[1], sys.argv[2], sys.argv[3]
+reused = 0
+for name in sorted(json.load(open(manifest)).get('files') or {}):
+    parts = name.split('/')
+    if parts[0] != 'dist' or '..' in parts:
+        continue
+    src, dst = os.path.join(root, name), os.path.join(work, name)
+    if os.path.lexists(dst) or os.path.islink(src) or not os.path.isfile(src):
+        continue
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(src, dst)
+    reused += 1
+print(f'взято без загрузки: {reused}')
+PY
 
 # Сверка каждого файла с манифестом: несовпадение останавливает публикацию.
 python3 - "$manifest" "$work" <<'PY'
