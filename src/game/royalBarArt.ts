@@ -6,7 +6,7 @@ import {MIRA_ATLASES} from './miraAnimation';
 import {ROYAL_BAR_DEPTH,ROYAL_BAR_PROPS} from './royalBarLayers';
 
 export const ROYAL_BAR_ART={
-  'royal-bar-assembly':'bar-assembly.png','royal-bar-stool':'bar-stool.png',
+  'royal-bar-assembly':'bar-assembly.webp','royal-bar-stool':'bar-stool.webp',
 } as const;
 export function preloadRoyalBarArt(scene:Phaser.Scene){
   for(const[key,file]of Object.entries(ROYAL_BAR_ART))scene.load.image(key,'/assets/royal-bar/v2/'+file);

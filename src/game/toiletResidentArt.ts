@@ -5,7 +5,7 @@ type Paint=CanvasRenderingContext2D;
 type Point={x:number;y:number};
 type Part={x:number;y:number;w:number;h:number;pivot:Point;hand:Point};
 export const TOILET_RESIDENT_RIG_KEY='toilet-visitor-reference-rig-v2';
-export const TOILET_RESIDENT_RIG_URL='/assets/toilet/visitor-rig-v2-161e9417f4a0.png';
+export const TOILET_RESIDENT_RIG_URL='/assets/toilet/visitor-rig-v2-0e616d5fbc3e.webp';
 const scale=102/1024,centerX=595,top=27;
 const seatedScale=2/3,seatAnchor={x:50,y:130},floorAnchor={x:50,y:126};
 export const toiletResidentBounds={
