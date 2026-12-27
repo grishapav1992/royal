@@ -43,6 +43,7 @@ import type { DrinkingState } from './intoxicationStore';
 import { STREET } from '../src/shared/street';
 import { atStreetKiosk, KIOSK_DRINK_IDS } from '../src/shared/streetPlay';
 import { StreetSnow } from './streetSnow';
+import { dropUnconfirmed } from './socketGuard';
 import { EMOTE_COOLDOWN_MS, emoteDuration, isEmote } from '../src/shared/emotes';
 import { DRYER_COOLDOWN_MS, TOILET_LINES, WASH_COOLDOWN_MS, WASH_SOBER_MS, nearDryer, nearSink, type ToiletActEvent } from '../src/shared/toiletPlay';
 
@@ -360,6 +361,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     accounts.events.on('progression-level', this.levelListener);
     this.clock.setInterval(() => { void this.refreshAccess().catch(() => console.error('Room access refresh failed')); }, 60000);
     this.clock.setInterval(()=>this.pvp.tick(),1000);
+    this.clock.setInterval(() => dropUnconfirmed([...this.clients]), 1000);
     this.setPatchRate(50);
     let hallElapsed=0;
     this.setSimulationInterval(delta => {

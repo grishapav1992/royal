@@ -43,6 +43,8 @@ const { accounts } = await import('../../server/accounts');
 const { CashGames } = await import('../../server/cash/store');
 const { cashGamesEnabled } = await import('../../server/cash');
 const { cashierWithGames, installCashWallet, installPlayOnly } = await import('../../server/cash/routes');
+const { AuthCodes } = await import('../../server/mail/authCodes');
+const { PayoutConfirmation } = await import('../../server/payoutConfirmation');
 const { installRiskLimits } = await import('../../server/risk/routes');
 const { RiskStore } = await import('../../server/risk/store');
 const { installDemoWallet } = await import('../../server/demoWalletRoutes');
@@ -96,7 +98,7 @@ const gamesConfig = (payout: Partial<NonNullable<ChainNetwork['payout']>> = {}):
     payout: { enabled: true, treasury: TREASURY, minUnits: USD, maxUnits: 100n * USD, playerDailyUnits: 200n * USD, casinoDailyUnits: 1000n * USD, autoApproveUnits: 0n, riskReviewScore: 70,
       risk: 'testnet-skip', txType: 'eip1559', maxFeeWei: 10n ** 9n, minTipWei: 10n ** 6n, lowGasWei: 10n ** 15n, symbol: 'ETH', ...payout } }] });
 
-async function fixture(elsewhere?: Elsewhere) {
+async function fixture(elsewhere?: Elsewhere, confirmation?: (payments: PaymentClient) => InstanceType<typeof PayoutConfirmation>) {
   const db = new PostgresDatabase(':memory:'), cashDb = new PostgresDatabase(':memory:');
   open.push(async () => { await db.dropSchema().catch(() => {}); await db.close(); }, async () => { await cashDb.dropSchema().catch(() => {}); await cashDb.close(); });
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
@@ -133,7 +135,7 @@ async function fixture(elsewhere?: Elsewhere) {
   installDemoWallet(app); installClubFineRoutes(app);
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
   for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
-  installCryptoWallet(app, cashierWithGames(client, cash));
+  installCryptoWallet(app, cashierWithGames(client, cash), undefined, confirmation?.(client));
   // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
   const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test');
   process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner.account.id;
@@ -362,6 +364,66 @@ test('a refused payout request returns its money before the refusal is answered,
   f.clock.offset += 91_000; await f.cash.resolve();
   assert.equal(await p.games(), 20n * USD);
   await f.audit();
+});
+
+test('a withdrawal to a wallet the casino does not know needs the code of a letter for that very wallet, and no money moves before it', async () => {
+  const letters: { email: string; code: string; money?: boolean }[] = [], mail = { down: false };
+  const codes = new AuthCodes(accounts.schema, accounts.ready, async letter => { if (mail.down) throw new Error('outage'); letters.push(letter); });
+  open.push(() => codes.close()); await codes.ready;
+  const f = await fixture(undefined, payments => new PayoutConfirmation(payments, codes)), p = await f.player(20n * USD), thief = await f.player(20n * USD);
+  const OTHER = '0x' + '77'.repeat(20), id = randomUUID();
+  const body = (id: string, address: string, letter: object = {}) => ({ id, network: 'base-sepolia', token: 'USDC', address, amountUnits: String(5n * USD), ...letter });
+  const ask = (who: typeof p, body: object) => who.call('/api/crypto-wallet/chain/payouts', body);
+  const letter = (who: typeof p, id: string, address: string, more: object = {}) => who.call('/api/crypto-wallet/chain/payouts/letter', { id, network: 'base-sepolia', address, ...more });
+  const untouched = async () => assert.deepEqual([await p.games(), await p.transfers()], [20n * USD, []]);
+
+  const first = await ask(p, body(id, PLAYER_WALLET));
+  assert.deepEqual([first.status, first.body.code], [403, 'confirm_address'], JSON.stringify(first.body));
+  await untouched();
+  // A wrong address is refused before a letter leaves, and a letter that did not leave says so.
+  assert.equal((await letter(p, id, '0x123')).status, 400);
+  assert.equal((await letter(p, id, PLAYER_WALLET, { amountUnits: '1' })).status, 400);
+  mail.down = true;
+  const lost = await letter(p, id, PLAYER_WALLET);
+  assert.deepEqual([lost.status, lost.body.code, letters.length], [503, 'mail_failed', 0]);
+  mail.down = false;
+  const sent = await letter(p, id, PLAYER_WALLET);
+  assert.deepEqual([sent.status, sent.body.known, letters.length, letters[0].money], [200, false, 1, true]);
+  assert.ok(sent.body.retryIn > 0 && sent.body.retryIn <= 60);
+  const { challenge } = sent.body, { code } = letters[0], wrong = code === '000000' ? '000001' : '000000';
+  // Another code, another wallet, another player: refused each time, and nothing has left the games.
+  for (const [who, request] of [[p, body(id, PLAYER_WALLET, { challenge, code: wrong })], [p, body(id, OTHER, { challenge, code })], [p, body(id, PLAYER_WALLET, { code })],
+    [thief, body(randomUUID(), PLAYER_WALLET, { challenge, code })]] as const) {
+    const refused = await ask(who, request);
+    assert.deepEqual([refused.status, refused.body.code], [400, 'signup_code_invalid'], JSON.stringify(refused.body));
+  }
+  await untouched();
+  // The payment service does not answer: the code is not used up.
+  f.cut.payments = async (path, send) => { if (path.endsWith('/address/confirm')) throw new Error('down'); return send(); };
+  assert.equal((await ask(p, body(id, PLAYER_WALLET, { challenge, code }))).status, 503);
+  f.cut.payments = undefined;
+  await untouched();
+  const made = await ask(p, body(id, PLAYER_WALLET, { challenge, code }));
+  assert.deepEqual([made.status, made.body.id], [200, id], JSON.stringify(made.body));
+  assert.equal(await p.games(), 15n * USD);
+  // The same request again is its payout; the wallet is known from now on, on every network of its kind, for this player only.
+  assert.equal((await ask(p, body(id, PLAYER_WALLET))).body.id, id);
+  assert.deepEqual((await letter(p, randomUUID(), PLAYER_WALLET)).body, { known: true });
+  await f.move();
+  const next = await ask(p, body(randomUUID(), PLAYER_WALLET));
+  assert.equal(next.status, 200, JSON.stringify(next.body));
+  assert.equal((await ask(p, body(randomUUID(), OTHER))).body.code, 'confirm_address');
+  assert.equal((await ask(thief, body(randomUUID(), PLAYER_WALLET))).body.code, 'confirm_address');
+  assert.equal(letters.length, 1);
+  await f.audit();
+});
+
+test('without the mail service a production server refuses a withdrawal to an unknown wallet, and pays to a known one', async () => {
+  const f = await fixture(undefined, payments => new PayoutConfirmation(payments, undefined, false)), p = await f.player(20n * USD);
+  const refused = await p.payout(5n * USD);
+  assert.deepEqual([refused.status, refused.body.code, await p.games()], [503, 'mail_unavailable', 20n * USD]);
+  await f.payouts.confirmAddress(p.id, { network: 'base-sepolia', address: PLAYER_WALLET });
+  assert.equal((await p.payout(5n * USD)).status, 200);
 });
 
 test('a lost answer: the payout that was made is found, also after the void was lost too', async () => {

@@ -82,7 +82,11 @@ export class ChatMedia {
       }
     }, true);
     this.panel.addEventListener('pointerdown', event => event.stopPropagation());
-    chat.addEventListener('focusin', () => typing(true));
+    // Text fields, the open panel and keyboard navigation hold the character; a chat button pressed with the mouse does not.
+    chat.addEventListener('focusin', event => {
+      const target = event.target as HTMLElement;
+      typing(target.matches('input,textarea,:focus-visible') || this.panel.contains(target));
+    });
     chat.addEventListener('focusout', event => { if (!chat.contains(event.relatedTarget as Node | null)) typing(false); });
     document.addEventListener('pointerdown', event => { if (!this.panel.hidden && !this.panel.contains(event.target as Node) && event.target !== this.toggle) this.close(false); });
     this.reduced.addEventListener('change', () => this.refreshAnimations());
@@ -90,13 +94,15 @@ export class ChatMedia {
   }
 
   setDisabled(disabled: boolean) {
+    if (disabled) this.close(false);
     this.toggle.disabled = disabled;
     this.search.disabled = disabled;
     for (const button of Array.from(this.grid.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = disabled;
-    if (disabled) this.close(false);
   }
 
   close(focus: boolean) {
+    // Hiding a focused control may skip its blur event and leave the character waiting for the end of typing.
+    if (this.panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     this.panel.hidden = true; this.toggle.setAttribute('aria-expanded', 'false');
     if (focus && !this.input.disabled) this.input.focus({ preventScroll: true });
   }

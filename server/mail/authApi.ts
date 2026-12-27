@@ -1,6 +1,6 @@
 import { emailApiFromEnv } from './emailApi';
 
-/** money: the code confirms money actions of the cabinet and opens nothing. */
+/** money: the code confirms money actions of the cabinet or a player's withdrawal and opens nothing. */
 export type AuthCodeLetter = { email: string; code: string; money?: boolean };
 export type SendAuthCode = (letter: AuthCodeLetter) => Promise<void>;
 

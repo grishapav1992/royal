@@ -201,7 +201,12 @@ export class SocialUI {
     this.input.addEventListener('focus', () => this.scene.setTyping(true));
     this.input.addEventListener('blur', () => this.scene.setTyping(false));
     this.input.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') { this.input.blur(); document.querySelector<HTMLElement>('#game')!.focus(); } });
-    document.querySelector('#game')!.addEventListener('pointerdown', () => this.input.blur());
+    // Phaser keeps the browser from moving focus on a canvas click, so any focused chat control is released here.
+    document.querySelector('#game')!.addEventListener('pointerdown', () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && chat.contains(active)) active.blur();
+      this.scene.setTyping(false);
+    });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.scene.finishMovement(() => this.client.send('stop')); });
     // Page teardown closes the socket; keep its recovery token for a reload.
     window.addEventListener('pagehide', () => this.client.send('stop'));
@@ -256,6 +261,8 @@ export class SocialUI {
   }
   private chatAvailability() {
     const disabled = this.client.status !== 'connected' || !this.chatReady || this.sanctioned || !this.chatVisit;
+    // A field disabled while focused may skip its blur event.
+    if (disabled && document.activeElement === this.input) this.input.blur();
     this.input.disabled = disabled;
     this.media?.setDisabled(disabled);
     this.input.placeholder = this.sanctioned ? translateText('Подожди, охранник обращается к тебе') : this.casino?.placeholder() ?? translateText('Напиши что-нибудь…');

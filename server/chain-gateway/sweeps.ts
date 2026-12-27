@@ -111,6 +111,12 @@ const LASTING_GAP_MS = 3 * RETRY_MS;
 export const WAIT_GRACE_MS = 15_000 + 5_000;
 const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
 /**
+ * Small transfers nobody is asked about yet (chain_deposit_checks.waits) do not hold an address back while they are below 5 dollars together:
+ * otherwise a cent sent to every address in use would keep the casino from collecting its money. They are still never credited unchecked,
+ * and one that turns out bad after the sweep is held like any other the sweep had already moved.
+ */
+const SMALL_SWEPT_UNITS = 5_000_000, waitsSmall = "(k.state='checking' AND k.waits IS NOT NULL)";
+/**
  * A transfer to an address and token that is not settled yet and still lies on the address: found and waiting in the confirmation queue
  * (chain_pending; once confirmed it goes to the risk check), or held by the risk check (checking, waiting for the owner or frozen by the
  * owner). A sweep moves the whole balance, so such an address is not swept for that token. Only transfers above the address's sweep mark
@@ -119,8 +125,10 @@ const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
  * as a decimal string and the log index. network, contract and address are SQL expressions of the query.
  */
 const held = (network: string, contract: string, address: string) => `(EXISTS (SELECT 1 FROM chain_deposit_checks k WHERE k.network=${network}
-    AND k.contract=${contract} AND k.address=${address} AND k.state<>'released'
+    AND k.contract=${contract} AND k.address=${address} AND k.state<>'released' AND NOT ${waitsSmall}
     AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))
+  OR (SELECT coalesce(sum(k.units),0) FROM chain_deposit_checks k WHERE k.network=${network} AND k.contract=${contract} AND k.address=${address} AND ${waitsSmall}
+    AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))>=${SMALL_SWEPT_UNITS}
   OR EXISTS (SELECT 1 FROM chain_pending p WHERE p.network=${network} AND (p.log_json::jsonb->>'address')=${contract}
     AND (p.log_json::jsonb->'topics'->>2)=('0x'||repeat('0',24)||substr(${address},3))
     AND (m.swept_block IS NULL OR ((p.log_json::jsonb->>'blockNumber')::numeric,(p.log_json::jsonb->>'logIndex')::numeric)

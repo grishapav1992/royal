@@ -164,6 +164,10 @@ const refusalOf = (reason: string) => {
 };
 export const RECEIPT_ALERT_CHECKS = 10;
 const BALANCE_REFRESH_MS = 10 * MINUTE, ROWS = 50, RECEIPT_LOGS = 20;
+/** How often a casino wallet and its key are looked at for what the service did not do, also while nobody asks for a payout. */
+export const WALLET_WATCH_MS = 5 * MINUTE;
+/** eth_getLogs requests of one look; after a long stop of the service the rest waits for the next one. */
+export const WALLET_WATCH_QUERIES = 10;
 /**
  * eth_getLogs requests per provider that a check with someone waiting for the answer (a cancel, the owner's rejection, a check hit) may
  * spend on the final blocks still to search, after the block already proven free of the payout. More are not asked: the check answers 503
@@ -222,7 +226,7 @@ type Role = typeof ROLES[number];
 type SendOutcome = 'accepted' | 'nonce-low' | 'underpriced' | 'funds' | 'rejected' | 'failed';
 interface NetworkState {
   wait: { reason: ChainPayoutWait; since: number; until: number } | null;
-  retryAt: number; verifiedSeq: number | null; balancesAt: number;
+  retryAt: number; verifiedSeq: number | null; balancesAt: number; watchAt: number;
   budgetSince?: number;
   /** Since when approved payouts wait while the network sends nothing (slowQueue). */
   queueSince?: number;
@@ -777,13 +781,7 @@ export class ChainPayouts {
     if (this.block(network, stops.has(network.id)) || this.atBudget(network)) fail(503, 'Вывод в этой сети сейчас недоступен.');
     const settings = network.payout!, limits = await this.store.limits.payout(network), token = payoutTokens(network).find(t => t.symbol === v.token);
     if (!token) fail(400, 'Эта монета не выводится в выбранной сети.');
-    const destination = typedAddress(network, v.address);
-    if ('fault' in destination) {
-      fail(400, destination.fault === 'checksum' ? 'В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.'
-        : isTron(network) ? 'Адрес в сети TRON начинается с T и содержит 34 символа. Скопируй его из своего кошелька.'
-          : 'Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
-    }
-    const address = (destination as { address: string }).address;
+    const address = this.recipient(network, v.address);
     if (await this.forbidden(network, address, accountId)) fail(400, 'На этот адрес вывести нельзя. Укажи адрес своего кошелька.');
     const units = BigInt(v.amountUnits as string);
     if (units < limits.minUnits) fail(400, `Минимальная сумма вывода ${payoutUsd(limits.minUnits, 'up')} USD.`);
@@ -834,6 +832,49 @@ export class ChainPayouts {
     if (!created) return this.replay(accountId, row, v);
     this.log(`Chain gateway payout ${id} on ${network.id}: accepted, ${units} units reserved`);
     return this.playerView(row);
+  }
+
+  /** The typed address of a withdrawal in the form the service keeps, or the refusal that says what is wrong with it. */
+  private recipient(network: ChainNetwork, typed: unknown): string {
+    const destination = typedAddress(network, typed);
+    if ('fault' in destination) {
+      return fail(400, destination.fault === 'checksum' ? 'В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.'
+        : isTron(network) ? 'Адрес в сети TRON начинается с T и содержит 34 символа. Скопируй его из своего кошелька.'
+          : 'Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+    }
+    return destination.address;
+  }
+
+  /**
+   * Whether the player's money may go to this wallet without a code from a letter (server/payoutConfirmation.ts): the player confirmed it before,
+   * or the request has already made its payout (a repeat after a lost answer). The wallet the deposits came from is no exception: whoever holds
+   * a stolen session can pay a little from their own wallet first, and the money of the player need not come from deposits (a credit of the owner).
+   */
+  async addressKnown(accountId: string, value: unknown): Promise<{ known: boolean }> {
+    await this.store.ready;
+    const v = value as Record<string, unknown>;
+    if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
+    if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'address,id,network' || !gameAccountId(v.id)
+      || typeof v.network !== 'string') fail(400, 'Некорректная заявка на вывод.');
+    const network = this.network(v.network), address = this.recipient(network, v.address);
+    if (await this.db.prepare(`SELECT 1 FROM chain_payouts WHERE id=? AND account_id=? AND network=? AND address=?
+      UNION ALL SELECT 1 FROM chain_payout_addresses WHERE account_id=? AND tron=? AND address=? LIMIT 1`)
+      .get(v.id, accountId, network.id, address, accountId, isTron(network), address)) return { known: true };
+    return { known: false };
+  }
+
+  /** The player confirmed the wallet with a code from a letter: from now on addressKnown answers yes for it. */
+  async confirmAddress(accountId: string, value: unknown): Promise<{ known: true }> {
+    await this.store.ready;
+    const v = value as Record<string, unknown>;
+    if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
+    if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'address,network' || typeof v.network !== 'string') {
+      fail(400, 'Некорректная заявка на вывод.');
+    }
+    const network = this.network(v.network), address = this.recipient(network, v.address);
+    await this.db.prepare('INSERT INTO chain_payout_addresses(account_id,tron,address,confirmed_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING')
+      .run(accountId, isTron(network), address, this.now());
+    return { known: true };
   }
 
   /** What the payout `id` took from the games: the game server closes its own side of the transfer by this, not by what it asked for. */
@@ -1364,7 +1405,7 @@ export class ChainPayouts {
     const id = typeof network === 'string' ? network : network.id;
     let state = this.states.get(id);
     if (!state) {
-      state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, scanAt: 0, tokenRetry: new Map(), legacy: null,
+      state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, watchAt: 0, scanAt: 0, tokenRetry: new Map(), legacy: null,
         safe: { status: 'unchecked', cause: null, at: null, nextAt: 0, alertAt: 0, view: null } };
       this.states.set(id, state);
     }
@@ -1555,6 +1596,7 @@ export class ChainPayouts {
         && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
     }
     if (!this.atBudget(network) && this.now() - state.balancesAt >= BALANCE_REFRESH_MS) await this.refreshBalances(network);
+    if (!this.atBudget(network) && this.now() - state.watchAt >= WALLET_WATCH_MS) await this.watch(network);
   }
 
   /**
@@ -2641,6 +2683,84 @@ export class ChainPayouts {
     if (!use || !chainSignerDailyNear(use) || !this.onceToday(network, 'payout-signer-daily-near')) return;
     this.alert(network, 'payout-signer-daily-near', use,
       `Chain gateway payouts on ${network.id}: the signing server has used ${use.transactions} of ${use.maxTransactions} transactions and ${use.feeWei} of ${use.maxFeeWei} wei of its allowance of 24 hours`, false);
+  }
+
+  /**
+   * A thief is found also while nobody asks for a payout: a stolen payout key by its count of transactions, and any money that left the
+   * casino wallet without this service by the transfers of the wallet itself, whoever signed them (the Safe's owner too). The key stops the
+   * network as before a payout; of the money the owner hears, one alert for each transfer. Only the primary provider is asked about it: it
+   * is an alarm, no money is decided by it.
+   */
+  private async watch(network: ChainNetwork) {
+    const state = this.state(network);
+    state.watchAt = this.now();
+    try {
+      await this.watchKey(network);
+      // After a long stop the look goes on with the next step instead of the next five minutes.
+      if (!await this.watchMoney(network)) state.watchAt = 0;
+    } catch (error) {
+      // A look that failed comes again with the next one and holds up no payout.
+      const detail = error instanceof ChainRpcError ? error.message : 'internal error';
+      this.alert(network, 'payout-step', { detail }, `Chain gateway did not look at the casino wallet on ${network.id}: ${detail}`, true);
+    }
+  }
+
+  /** The saved count of the payout key against the chain, while no payout is in flight (follow looks after those). */
+  private async watchKey(network: ChainNetwork) {
+    const sender = this.sending(network), { treasury } = network.payout!;
+    if (!sender) return;
+    const saved = await this.db.prepare(`SELECT next_nonce FROM chain_payout_networks n WHERE network=? AND treasury=? AND coalesce(sender,treasury)=?
+      AND next_nonce IS NOT NULL AND stopped_reason IS NULL
+      AND NOT EXISTS (SELECT 1 FROM chain_payouts p WHERE p.network=n.network AND p.state IN ('sending','sent'))`).get(network.id, treasury, sender);
+    if (!saved) return;
+    const rpc = this.rpc(network), counter = counterOn(network, sender, treasury), next = BigInt(saved.next_nonce);
+    for (const role of ROLES) if (await rpc[role].nonce(counter, 'latest') <= next) return;
+    await this.stopNetwork(network, next, sender);
+  }
+
+  /**
+   * Transfers of the casino wallet up to the newest block; those after the final one are read again, so a reorganisation hides none. Every
+   * range is saved with its alarms, so neither a failure nor a restart loses one. false: older blocks are still to be read.
+   */
+  private async watchMoney(network: ChainNetwork): Promise<boolean> {
+    const { treasury } = network.payout!, rpc = this.rpc(network).primary, range = BigInt(network.maxBlockRange);
+    const row = await this.db.prepare('SELECT block FROM chain_wallet_watch WHERE network=? AND treasury=?').get(network.id, treasury);
+    const [head, final] = [await rpc.blockNumber(), (await rpc.finalized()).number];
+    // The first look at a wallet starts here: what happened before the service watched it is no news.
+    let read = row ? BigInt(row.block) : final;
+    for (let i = 0; i < WALLET_WATCH_QUERIES && read < head; i++) {
+      const fromBlock = read + 1n, toBlock = min(read + range, head);
+      const logs = await rpc.transfers({ fromBlock, toBlock, contracts: network.tokens.map(t => t.contract), recipients: [], senders: [treasury] });
+      read = toBlock;
+      await this.db.transaction(async () => {
+        for (const log of logs) await this.outflow(network, treasury, log);
+        await this.watched(network, treasury, min(read, final));
+      }, { lockKey: 'chain-wallet-watch:' + network.id });
+    }
+    if (!row) await this.watched(network, treasury, min(read, final));
+    return read >= final;
+  }
+  private async watched(network: ChainNetwork, treasury: string, block: bigint) {
+    await this.db.prepare(`INSERT INTO chain_wallet_watch(network,treasury,block,updated_at) VALUES (?,?,?,?) ON CONFLICT (network) DO UPDATE
+      SET block=CASE WHEN chain_wallet_watch.treasury=excluded.treasury THEN greatest(chain_wallet_watch.block,excluded.block) ELSE excluded.block END,
+        treasury=excluded.treasury,updated_at=excluded.updated_at`).run(network.id, treasury, String(block), this.now());
+  }
+
+  /** One transfer out of the casino wallet: ours, one the owner asked for in the cabinet (also when it was carried out on the site of Safe), or an alarm. */
+  private async outflow(network: ChainNetwork, treasury: string, log: ChainLog) {
+    const token = network.tokens.find(t => t.contract === log.address);
+    if (!token || log.removed || log.topics.length !== 3 || log.topics[0] !== TRANSFER_TOPIC || log.topics[1] !== addressTopic(treasury)) return;
+    const raw = word256(log.data), address = '0x' + log.topics[2].slice(26), units = this.units(raw, token.decimals);
+    // Anybody can write a transfer of nothing in the name of the wallet: the bait of poisoned addresses. It takes no money.
+    if (raw === 0n) return;
+    const subject = log.transactionHash + ':' + log.logIndex;
+    if (await this.db.prepare(`SELECT 1 FROM chain_payout_txs WHERE hash=? UNION ALL SELECT 1 FROM chain_payouts WHERE final_hash=?
+      UNION ALL SELECT 1 FROM chain_casino_withdrawals WHERE network=? AND safe=? AND token=? AND address=? AND units=? AND state<>'cancelled'
+      UNION ALL SELECT 1 FROM chain_alerts WHERE network=? AND alert_key=? LIMIT 1`)
+      .get(log.transactionHash, log.transactionHash, network.id, treasury, token.contract, address, String(units), network.id, 'casino-outflow:' + subject)) return;
+    await this.store.recordAlert({ network: network.id, code: 'casino-outflow', subject,
+      params: { units: String(units), token: token.symbol, address: showAddress(network.id, address), tx: log.transactionHash } },
+    `Chain gateway: ${units} units of ${token.symbol} left the casino wallet on ${network.id} without this service, transaction ${log.transactionHash}`);
   }
 
   /**
