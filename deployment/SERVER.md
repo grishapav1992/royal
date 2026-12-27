@@ -6430,3 +6430,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 9db156aeb90c3d2acfaeb1a8316fcad4050f11ca
+
+- Коммит: 9db156aeb90c3d2acfaeb1a8316fcad4050f11ca
+- Основа: 24e54d7eab9e2a1c7194820f3b2d29e5f4d2a471
+- Причина: Вкладка настроек поддержки в кабинете (PR 161), после сервера support-settings-20261227-v1; первая загрузка только изменившихся файлов (PR 164)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
