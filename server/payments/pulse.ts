@@ -7,7 +7,7 @@ type Loop = { step(): Promise<void>; stop(): void };
 /**
  * Whether the loops of the payment service still work: when each of them last finished a step without an error. The service writes to the
  * owner by itself about everything it sees, so only somebody outside can tell that it stopped seeing: GET /healthz/loops answers this to
- * the game server, and the watchman on the other host asks there (deployment/cashier-watch).
+ * the game server, which says it at GET /healthz/cashier.
  */
 export class ServicePulse {
   private last = new Map<string, number>();

@@ -119,7 +119,7 @@ const server = defineServer({
       try { await accounts.health(); res.json({ ok: true, service: 'royal-arcade' }); }
       catch { res.status(503).json({ ok: false, service: 'royal-arcade' }); }
     });
-    // For the watchman on the other host (deployment/cashier-watch): only whether the cashier works, nothing about it.
+    // Only whether the cashier works, nothing about it.
     app.get('/healthz/cashier', async (_req, res) => {
       const state = await accounts.cryptoWallet.works();
       res.setHeader('Cache-Control', 'no-store'); res.status(state === 'ok' ? 200 : 503).json({ ok: state === 'ok', state, service: 'royal-cashier' });
