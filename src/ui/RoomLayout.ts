@@ -1,6 +1,7 @@
 import { t as translateText } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { installPortraitClub } from './PortraitClub';
+import { HOLIDAY_FOYER } from '../game/holidayLayout';
 
 export class RoomLayout {
   private scene?:RoomScene;
@@ -26,7 +27,14 @@ export class RoomLayout {
     newZone.id='luelon-zone-shortcut';newZone.type='button';newZone.textContent=translateText('Новые игры');
     newZone.setAttribute('aria-label',translateText('Подойти к новым играм на первом этаже'));
     newZone.onclick=()=>{this.setPanel('',false);scene.approachLuelonZone();};
-    document.querySelector('.lounge-controls')!.append(newZone);
+    const controls = document.querySelector('.lounge-controls')!;
+    controls.append(newZone);
+    if (HOLIDAY_FOYER) {
+      const tree = document.createElement('button');
+      tree.id = 'holiday-tree-shortcut'; tree.type = 'button'; tree.textContent = translateText('К ёлке');
+      tree.onclick = () => { this.closePanels(); scene.approachTree(); };
+      controls.append(tree);
+    }
     if(!this.tabs.children.length)this.tabs.innerHTML=translateText('<button id="games-tab" type="button" aria-expanded="false" aria-controls="room-sidebar">Игры</button>');
     this.tabs.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','room-sidebar');});
     const overview=document.querySelector<HTMLButtonElement>('#room-overview')!;

@@ -6,6 +6,7 @@ import { AdminConfirmation } from '../admin/confirmation';
 import { logFailure } from '../admin/failure';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
+import { HOLIDAY_FOYER } from '../../src/shared/floorDecor';
 import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
 import { addRecipients, mailingStats, pauseMailing, prepareMailings, startMailing } from './mailing';
 import { PromoError, PromoStore } from './store';
@@ -72,6 +73,15 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Промокод не проверен. Повтори через минуту.' }); }
   };
   app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId), grantCodes: await promo.grantCodes(accountId) })));
+  app.post('/api/promo/chest', player(async (accountId, req) => {
+    if (!HOLIDAY_FOYER) throw new PromoError(404, 'Сундуки сейчас недоступны.');
+    const keys = Object.keys(req.body ?? {}).sort().join(',');
+    const check = keys === 'action' && req.body.action === 'check';
+    const open = keys === 'action,dayStartedAt' && req.body.action === 'open' && Number.isSafeInteger(req.body.dayStartedAt);
+    if (!check && !open) throw new PromoError(400, 'Проверь условия открытия сундука.');
+    await store.financeAdmin.assertAllowed(accountId);
+    return promo.dailyChest(accountId, open ? req.body.dayStartedAt : undefined);
+  }));
   app.post('/api/promo/activate', player(async (accountId, req) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'token') throw new PromoError(400, 'Проверь ссылку.');
     await store.financeAdmin.assertAllowed(accountId);

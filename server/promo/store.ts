@@ -1,4 +1,5 @@
 import { LEVEL_BONUS_VERSION } from '../../src/shared/levelBonuses';
+import { moscowDayStart } from '../../src/shared/riskLimits';
 import { randomUUID, createHash } from 'node:crypto';
 import type { PostgresDatabase, DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
@@ -8,7 +9,7 @@ import { PROGRESSION_CURRENCY, PROGRESSION_LOCATION } from '../../src/shared/pro
 import {
   normalizePromoCode, promoBonusCents, promoTermsError, promoUuid, PROMO_LIVE_STATUSES, PROMO_MAX_ISSUE_PLAYERS, PROMO_POLICY_VERSION,
   PROMO_SPIN_POOL, PROMO_STATUSES,
-  type AdminPromoCode, type AdminPromoEvent, type PlayerPromo, type PromoCampaign, type PromoCampaignRequest, type PromoEvent,
+  type AdminPromoCode, type AdminPromoEvent, type DailyChest, type PlayerPromo, type PromoCampaign, type PromoCampaignRequest, type PromoEvent,
   type PromoIssueResult, type PromoRedeemResult, type PromoStatus,
 } from '../../src/shared/promoContract';
 
@@ -70,7 +71,14 @@ export class PromoStore {
       `CREATE TABLE IF NOT EXISTS promo_code_events(id TEXT PRIMARY KEY,seq BIGINT GENERATED ALWAYS AS IDENTITY,promo_code_id TEXT NOT NULL REFERENCES promo_codes(id),account_id TEXT NOT NULL,
         event TEXT NOT NULL CHECK(event IN ('created','sent','send_failed','activated','rewarded','expired','cancelled')),details JSONB NOT NULL,created_at BIGINT NOT NULL)`,
       'CREATE INDEX IF NOT EXISTS promo_code_events_code_v1 ON promo_code_events(promo_code_id,seq)',
-    ] })).then(() => prepareInvitations(db)).then(() => prepareMailingTables(db));
+    ] })).then(() => prepareInvitations(db)).then(() => prepareMailingTables(db))
+      .then(() => applySchemaMigration(db, { id: 'promo-daily-chests-v1', statements: [
+        `CREATE TABLE promo_daily_chests(
+          account_id TEXT NOT NULL REFERENCES accounts(id), day_started_at BIGINT NOT NULL,
+          promo_id TEXT NOT NULL REFERENCES promo_codes(id), opened_at BIGINT NOT NULL,
+          PRIMARY KEY(account_id, day_started_at))`,
+        'CREATE INDEX promo_daily_chests_code ON promo_daily_chests(promo_id)',
+      ] }));
     this.ready.catch(() => {});
   }
   private now() { return (this.options.now ?? Date.now)(); }
@@ -233,11 +241,39 @@ export class PromoStore {
 
   // ---- Player ----
 
+  /** One reveal per account and Moscow day, shared by all the chests. Opening never redeems a code. */
+  async dailyChest(accountId: string, openDay?: number): Promise<DailyChest> {
+    await this.ready;
+    return this.db.transaction<DailyChest>(async () => {
+      const now = this.now(), dayStartedAt = moscowDayStart(now);
+      if (openDay !== undefined && openDay !== dayStartedAt) fail(409, 'Начался новый день. Проверь сундук ещё раз.');
+      const previous = await this.db.prepare('SELECT promo_id FROM promo_daily_chests WHERE account_id=? AND day_started_at=?')
+        .get(accountId, dayStartedAt);
+      if (previous) {
+        const row = await this.db.prepare(this.select(`p.id=? AND p.account_id=? AND (p.status IN ('activated','rewarded')
+          OR (p.status IN (${enterable}) AND c.state='active' AND p.expires_at>? AND c.valid_until>?))`))
+          .get(previous.promo_id, accountId, now, now);
+        return { dayStartedAt, state: 'opened', promo: row ? this.playerPromo(row) : null };
+      }
+      const row = await this.db.prepare(this.select(`p.account_id=? AND p.status IN (${enterable}) AND c.state='active'
+        AND p.expires_at>? AND c.valid_until>? ORDER BY p.expires_at, p.created_at, p.id LIMIT 1 FOR SHARE OF p,c`))
+        .get(accountId, now, now);
+      if (!row) return { dayStartedAt, state: 'empty', promo: null };
+      if (openDay === undefined) return { dayStartedAt, state: 'available', promo: null };
+      await this.db.prepare('INSERT INTO promo_daily_chests(account_id,day_started_at,promo_id,opened_at) VALUES (?,?,?,?)')
+        .run(accountId, dayStartedAt, row.id, now);
+      return { dayStartedAt, state: 'opened', promo: this.playerPromo(row) };
+    }, { lockKey: 'account:' + accountId });
+  }
+
   async list(accountId: string): Promise<PlayerPromo[]> {
     await this.ready;
-    const rows = await this.db.prepare(this.select(`p.account_id=? AND (p.status IN (${live}) OR p.updated_at>?)
-      AND p.status<>'cancelled' ORDER BY p.created_at DESC LIMIT 50`)).all(accountId, this.now() - 30 * 86400000);
-    return rows.map(row => this.playerPromo(row));
+    const now = this.now();
+    const rows = await this.db.prepare(`SELECT codes.*, status IN (${enterable}) AND expires_at>? AND campaign_state='active'
+      AND EXISTS (SELECT 1 FROM promo_daily_chests d WHERE d.promo_id=codes.id AND d.account_id=codes.account_id) AS from_chest
+      FROM (${this.select(`p.account_id=? AND (p.status IN (${live}) OR p.updated_at>?) AND p.status<>'cancelled'`)}) codes
+      ORDER BY from_chest DESC, created_at DESC LIMIT 50`).all(now, accountId, now - 30 * 86400000);
+    return rows.map(row => row.from_chest ? { ...this.playerPromo(row), fromChest: true } : this.playerPromo(row));
   }
 
   /** Promo origin of every spin package of the player, so old packages keep their label after they leave the promo list. */

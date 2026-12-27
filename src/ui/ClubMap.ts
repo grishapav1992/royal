@@ -6,6 +6,7 @@ import { BAR_SOLID } from '../shared/furniture';
 import { ACTIVITIES } from '../shared/activities';
 import { HALLS, hallLinks, hallLinkToward, isCasinoFloor } from '../shared/world';
 import { ATELIER } from '../shared/atelier';
+import { HOLIDAY_FOYER, TREE } from '../game/holidayLayout';
 import { elevatorDock } from '../shared/elevator';
 import { cabinetsInHall } from '../shared/cabinets';
 import { isCardGame } from '../shared/cardTables';
@@ -65,6 +66,14 @@ export class ClubMap {
     if(state.hall==='arcade'){
       ctx.fillStyle='#d0b47b';ctx.fillRect(BAR_SOLID.x,BAR_SOLID.y,BAR_SOLID.w,BAR_SOLID.h);
       const piano=ACTIVITIES.piano.bounds;ctx.fillStyle='#252a30';ctx.fillRect(piano.x,piano.y,piano.w,piano.h);
+      if (HOLIDAY_FOYER) {
+        ctx.save(); ctx.translate(TREE.x, TREE.y);
+        ctx.fillStyle = '#20684f'; ctx.strokeStyle = '#97e5ad'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(0, -180); ctx.lineTo(-92, -38); ctx.lineTo(-48, -38);
+        ctx.lineTo(-113, 48); ctx.lineTo(113, 48); ctx.lineTo(48, -38); ctx.lineTo(92, -38);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffd36e'; ctx.beginPath(); ctx.arc(0, -172, 25, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
     }
     for(const cabinet of cabinetsInHall(state.hall)){
       if(isCardGame(cabinet.id)){

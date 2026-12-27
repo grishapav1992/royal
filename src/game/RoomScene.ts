@@ -83,6 +83,8 @@ import {drawCardStairWindow,stairWindowFrame} from './StairWindowRenderer';
 import { CardTablesRenderer } from './CardTablesRenderer';
 import { isCardGame, type DealerAction } from '../shared/cardTables';
 import { DECOR_SEATS } from '../shared/floorDecor';
+import { HolidayFoyer } from './HolidayFoyer';
+import { CHESTS, HOLIDAY_FOYER, TREE_VIEW, nearbyChest, type HolidayChest } from './holidayLayout';
 import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, HALLS, hallLinks, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isExteriorHall, isCasinoFloor, type HallLink, activityHall, type HallId, SEATS, BAR_APPROACH, DRINKS, atBar, type PlayerAction, type PlayerView, type NetworkCommands } from '../shared/world';
 import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigation';
 
@@ -114,6 +116,7 @@ export class RoomScene extends Phaser.Scene {
   obstacles: Obstacle[] = hallObstacles('arcade');
   private hallObjects = new Map<HallId, Phaser.GameObjects.GameObject[]>();
   private hallDetails = new Map<HallId, RoomDetails>();
+  private holiday?: HolidayFoyer;
   private floorLife = new Map<HallId, FloorLife>();
   private street?: StreetRenderer;
   private streetPlay?: StreetPlay;
@@ -198,8 +201,10 @@ export class RoomScene extends Phaser.Scene {
   private streetApproach?:{id:StreetResidentId;point:Point};
   private streetApproachCompleting=false;
   private elevatorApproachAt = 0;
+  private followZoom = 1;
   private overview=false;
   private phoneZoom?: number;
+  onHolidayChest: (chest: HolidayChest) => void = () => this.onNotice(translateText('Войди в аккаунт, чтобы открыть сундук.'));
   onBar: () => void = () => {};
   onToiletMerchant:()=>void=()=>{this.onNotice('Войди в аккаунт, чтобы заказать образ у Жоры.');};
   onAtelier: () => void = () => { this.onNotice('Войди в аккаунт, чтобы заказать образ в ателье.'); };
@@ -470,6 +475,7 @@ export class RoomScene extends Phaser.Scene {
     if (this.overview) return 'follow';
     if (this.player.path.length) return 'stop';
     if (this.player.seat) return 'stand';
+    if (this.nearbyHolidayChest()) return 'chest';
     if (this.hall === 'arcade' && atBar(this.player)) return 'talk';
     if (this.near) return 'play';
     if (atElevator(this.player)) return 'lift';
@@ -483,6 +489,7 @@ export class RoomScene extends Phaser.Scene {
         this.finishMovement(() => this.network?.stop());
         break;
       case 'stand': this.stand(); break;
+      case 'chest': this.interact(); break;
       case 'bar': case 'talk': this.approachBar(); break;
       case 'lift': this.openElevator(); break;
       case 'play':
@@ -500,7 +507,8 @@ export class RoomScene extends Phaser.Scene {
     const viewTop=this.hall==='toilet'?TOILET.viewTop:HALL_WALL.viewTop;
     const fit=Math.min(width/(frame.width-40),height/(frame.height-viewTop-50));
     const followZoom=Phaser.Math.Clamp(Math.min(width*displayZoom/1000,height*displayZoom/760),.8,1.3)/displayZoom;
-    const zoom=this.overview?fit:Math.max(fit,this.phoneZoom ? this.phoneZoom / displayZoom : followZoom);
+    this.followZoom = this.overview ? fit : Math.max(fit, this.phoneZoom ? this.phoneZoom / displayZoom : followZoom);
+    const zoom = this.followZoom;
     const viewWidth=width/zoom,viewHeight=height/zoom;
     const top=this.hall==='street'&&!this.overview&&this.streetView.side==='rear'?Math.min(HALL_WALL.viewTop,this.streetView.roofEdge-320):viewTop;
     const camera=this.cameras.main.setSize(width,height).setZoom(zoom).setBounds(
@@ -543,6 +551,7 @@ export class RoomScene extends Phaser.Scene {
     r(casino?0x271921:0x332e29,35,1320,W-69,17);r(casino?0xd7aa58:0x8f7958,35,1320,W-69,3);
     drawHallIdentity(this,this.hall);
     drawClubFloor(this,this.hall,id=>this.approachSeat(id),()=>this.approachLuelonZone());
+    if (casino && HOLIDAY_FOYER) this.holiday = new HolidayFoyer(this, chest => this.approachTree(chest));
     const cardTables = cabinetsInHall(this.hall).filter(cabinet=>isCardGame(cabinet.id));
     if (cardTables.length) {
       this.cardTables = new CardTablesRenderer(this, cardTables, id=>this.approach(id));
@@ -745,8 +754,33 @@ export class RoomScene extends Phaser.Scene {
     this.pendingLeap = kind;
     return true;
   }
+  private nearbyHolidayChest() {
+    if (!this.holiday || this.hall !== 'arcade' || this.isHuggingCat() || this.securityLocked) return;
+    return nearbyChest(this.player);
+  }
+  approachTree(chest?: HolidayChest) {
+    if (!this.holiday || this.hall !== 'arcade' || this.locked || this.typing || this.switching || this.isHuggingCat() || this.securityLocked) return;
+    if (this.overview) document.querySelector<HTMLButtonElement>('#room-overview')?.click();
+    this.pendingCabinet = null;
+    this.pendingLounge = chest?.id ?? null;
+    if (chest && this.nearbyHolidayChest() === chest) this.inspectChest(chest);
+    else this.goTo(chest?.entry ?? TREE_VIEW);
+  }
+  private inspectChest(chest: HolidayChest) {
+    this.pendingLounge = null;
+    this.marker.setVisible(false);
+    this.finishMovement(() => {
+      this.network?.stop();
+      if (this.nearbyHolidayChest() !== chest || this.locked || this.switching) return;
+      this.player.facing = 'up';
+      this.holiday?.inspect(chest, this.time.now);
+      this.onHolidayChest(chest);
+    });
+  }
   interact() {
     if (this.locked || this.typing || this.switching) return;
+    const chest = this.nearbyHolidayChest();
+    if (chest) { this.inspectChest(chest); return; }
     if(this.hall==='roof'&&Math.hypot(this.player.x-ROOF_TOILET.entry.x,this.player.y-ROOF_TOILET.entry.y)<110){this.approachFloor('toilet');return;}
     if(this.hall==='roof'&&!this.isHuggingCat()&&this.roofPlay?.interact()){this.pendingLounge=null;return;}
     if(this.hall==='toilet'&&Math.hypot(this.player.x-TOILET_WINDOW.entry.x,this.player.y-TOILET_WINDOW.entry.y)<110){this.approachFloor('roof');return;}
@@ -1409,6 +1443,12 @@ export class RoomScene extends Phaser.Scene {
           const [,name,at]=this.pendingLounge.split(':'),id=name as ActivityId,table=gameTable(at),entry=table?tableEntry(table):ACTIVITIES[id].entry;
           if(Math.hypot(this.player.x-entry.x,this.player.y-entry.y)<20){this.pendingLounge=null;this.player.path=[];this.network?.stop();this.onActivity(id,false,table);}
         }
+        else if (this.pendingLounge.startsWith('holiday-chest-')) {
+          const chest = CHESTS.find(item => item.id === this.pendingLounge);
+          if (!chest || this.hall !== 'arcade') this.pendingLounge = null;
+          else if (Math.hypot(this.player.x - chest.entry.x, this.player.y - chest.entry.y) < 10) this.inspectChest(chest);
+          else if (!this.player.path.length) this.pendingLounge = null;
+        }
         else if(this.pendingLounge==='atelier') {
           if(Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<20){this.pendingLounge=null;this.player.path=[];this.player.facing='up';this.network?.stop();this.atelierGuide=false;this.onAtelier();}
         }
@@ -1462,6 +1502,10 @@ export class RoomScene extends Phaser.Scene {
     const pianoBusy=this.networkSelf?.activity==='piano'||[...this.remotePlayers.values()].some(p=>p.target.hall==='arcade'&&p.target.activity==='piano');
     this.updateReferee(delta);
     this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews,this.player);
+    if (this.hall === 'arcade' && this.holiday) {
+      if (!this.overview) this.holiday.frame(this.cameras.main, this.player, this.followZoom);
+      this.holiday.update(time, this.reducedMotion);
+    }
     this.updateEmotes();
   }
   private updateEmotes() {

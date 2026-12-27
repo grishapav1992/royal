@@ -338,7 +338,7 @@ export class FloorLife {
     for (const [i, skin] of [[0, 7], [1, 9]] as const) {
       const visitor = new Route([
         { at: door, wait: 24000, facing: 'up', tag: 'outside' },
-        { at: { x: 2250 + i * 100, y: 905 }, wait: 12000, facing: 'up', tag: 'fountain' },
+        { at: { x: FOYER.fountain.x + (i ? 1 : -1) * (this.decor.fountains.length ? 50 : 145), y: 905 }, wait: 12000, facing: 'up', tag: 'fountain' },
         { at: { x: 1380 + i * 160, y: 1150 }, wait: 8000, facing: 'up', tag: 'machines' },
         { at: { x: 900 + i * 60, y: 760 }, wait: 5000, facing: 'up', tag: 'look' },
       ], 64, 'arcade');
@@ -975,6 +975,7 @@ export class FloorLife {
   private wish(id: string, from: Point, anchor: () => Anchor | undefined, time: number, still: boolean) {
     this.stats.wishes++;
     this.say(id, time, FLOOR_LINES.wish, anchor);
+    if (!this.decor.fountains.length) return;
     const f = FOYER.fountain, to = { x: f.x + (from.x - f.x) * .4 + (Math.random() - .5) * 16, y: f.y - 12 + (Math.random() - .5) * 8 };
     if (still) return;
     this.throwCoin({ x: from.x, y: from.y - 58 }, to, f.y + 29, 620, () => this.ripples.push({ ...to, start: this.scene.time.now }));

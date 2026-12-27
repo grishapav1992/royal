@@ -1,0 +1,36 @@
+#holiday-chest {
+  width: min(370px, calc(100vw - 28px)); max-height: calc(100dvh - 28px);
+  margin: auto; padding: 22px 26px; border: 2px solid #e8bb66; border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 0, #255442, transparent 62%), #102e2a;
+  box-shadow: inset 0 0 0 5px #0f2925, inset 0 0 0 6px #b998515c, 0 18px 70px #100719aa;
+  text-align: center; color: #fff3d4; font: 15px/1.45 'Trebuchet MS', Arial, sans-serif;
+}
+#holiday-chest::backdrop { background: #120d20a6; }
+#holiday-chest [data-close] {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; background: none;
+  color: #ffe4ae; font: 26px/1 Arial, sans-serif; border: none; box-shadow: none;
+}
+#holiday-chest canvas { width: 92px; height: auto; display: block; margin: 0 auto; filter: drop-shadow(0 0 16px #f4bb474d); }
+#holiday-chest h2 { margin: 8px 0; color: #ffda8b; font: bold 25px/1.16 Georgia, serif; }
+#holiday-chest p { margin: 9px 0 12px; color: #fff4e0; }
+#holiday-chest strong {
+  display: block; margin: 12px 0; padding: 9px 6px; border: 1px dashed #dfae60; border-radius: 6px;
+  background: #0a201f; color: #ffe498; font: bold 22px/1.2 monospace; letter-spacing: 1px; overflow-wrap: anywhere; user-select: all;
+}
+#holiday-chest .primary-button {
+  display: block; width: 100%; min-height: 46px; margin: 16px 0 8px; padding: 9px; border-radius: 8px;
+  background: #ffda86; color: #312121; font-weight: bold; border: 1px solid #ffeab3; box-shadow: 0 3px #a46b2d;
+}
+#holiday-chest button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#holiday-chest small { display: block; margin-top: 13px; font-size: 13px; color: #c6dbca; }
+#holiday-chest :is(strong,p,small):empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #holiday-chest[data-opened=true] strong { animation: holiday-ticket .35s ease-out; }
+  @keyframes holiday-ticket { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+}
+@media (max-height: 500px) {
+  #holiday-chest { padding: 14px 22px; width: min(480px, calc(100vw - 24px)); }
+  #holiday-chest canvas { display: none; }
+  #holiday-chest h2 { margin: 3px 22px; font-size: 20px; }
+  #holiday-chest p, #holiday-chest small, #holiday-chest strong { margin: 6px 0; }
+}

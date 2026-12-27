@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { state, overview, login, walk, screenPoint } from './play-helpers';
 import { selectEntryMode } from './entry-mode';
+import { HOLIDAY_FOYER } from '../src/game/holidayLayout';
 // Living floors: furniture, staff, Moscow-time windows and clocks in the connected host.
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
 test.use({ deviceScaleFactor: 2 });
@@ -34,7 +35,14 @@ test('floor 1 life', async ({ page }, info) => {
     await overview(page, false);
     await walk(page, 1300, 1230, 30); await walk(page, 2300, 1010, 30);
     await page.waitForTimeout(1500);
-    expect((await life(page)).drops).toBeGreaterThan(0);
+    if (HOLIDAY_FOYER) {
+      expect((await life(page)).drops).toBe(0);
+      await page.keyboard.press('e');
+      const chest = page.locator('#holiday-chest');
+      await expect(chest).toBeVisible();
+      await expect(chest).toContainText('Бесплатная попытка сохранена.');
+      await chest.locator('[data-close]').click();
+    } else expect((await life(page)).drops).toBeGreaterThan(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${p}-f1-foyer.png` });
     await reopen(page, 'street-time=evening');
     await overview(page, true); await page.waitForTimeout(2500);

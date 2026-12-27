@@ -16,6 +16,7 @@ import { ViceDealerStage } from './ui/ViceDealerStage';
 import { isCardGame, dealerForGame } from './shared/cardTables';
 import './ui/floor-navigation.css';
 import { ElevatorUI } from './ui/ElevatorUI';
+import { HolidayChestUI } from './ui/HolidayChestUI';
 import { isStudioGame } from './shared/studioGames';
 import { isVariantGame } from './shared/casinoVariants';
 import { collectionGames, isRetiredArcadeGame } from './shared/arcadeCatalog';
@@ -326,7 +327,9 @@ function ensureWorld() {
     room.attach(scene);
     await social?.attachWorld(scene);
     new ClubMap(scene);
-    elevator = new ElevatorUI(scene, () => room.setLocked(Boolean(document.querySelector('dialog[open]')) || Boolean(social && social.client.status !== 'connected')));
+    const unlock = () => room.setLocked(Boolean(document.querySelector('dialog[open]')) || Boolean(social && social.client.status !== 'connected'));
+    elevator = new ElevatorUI(scene, unlock);
+    if (!offline) new HolidayChestUI(scene, unlock);
     if (!offline) new FlagToteAnnouncement($('.room-panel'), () => {
       if (openingCabinet || document.querySelector('dialog[open]')) return;
       const cabinet = GAME_CABINETS.find(c => c.id === 'flag-tote');

@@ -4127,6 +4127,8 @@ export const english: Record<string, string> = {
   "Партия завершена. Новые ставки в этой игре закрыты.": "Game finished. New bets in this game are disabled.",
   "Новые ставки в этой игре закрыты": "New bets in this game are disabled",
   "Новые игры": "New games",
+  "К ёлке": "Visit tree",
+  "Войди в аккаунт, чтобы открыть сундук.": "Sign in to open a chest.",
   "Подойти к новым играм на первом этаже": "Approach new games on the first floor",
   "Охрана проверяет сообщение…": "Security is checking the message…",
   "20 линий · Три космические миссии": "20 paylines · Three space missions",
