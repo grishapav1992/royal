@@ -4,12 +4,13 @@ const probe = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style
 import Phaser from '/node_modules/.vite/deps/phaser.js';
 import {CABINETS} from '/src/shared/cabinets.ts';
 import {CARD_GAMES,dealerForGame,isCardGame} from '/src/shared/cardTables.ts';
-import {createDetailedArt} from '/src/game/materials.ts';
+import {ART_RESOLUTION,createDetailedArt} from '/src/game/materials.ts';
+import {createHallArt} from '/src/game/interiorArt.ts';
 import {CardTablesRenderer} from '/src/game/CardTablesRenderer.ts';
 import {drawDealer,DEALER_SIZE} from '/src/game/dealerArt.ts';
 class ProbeScene extends Phaser.Scene{
   create(){
-    createDetailedArt(this);this.cameras.main.setBackgroundColor('#25383d');
+    createDetailedArt(this);createHallArt(this,'github',ART_RESOLUTION);this.cameras.main.setBackgroundColor('#25383d');
     this.cameras.main.setScroll(950,155);this.add.image(55,174,'club-floor-github').setOrigin(0).setDepth(-1);
     const cabinets=CABINETS.filter(c=>isCardGame(c.id));this.renderer=new CardTablesRenderer(this,cabinets,id=>this.clicked=id);
     window.cardRenderProbe={scene:this,cabinets,allCabinets:CABINETS,profiles:CARD_GAMES.map(dealerForGame),drawDealer,DEALER_SIZE};
