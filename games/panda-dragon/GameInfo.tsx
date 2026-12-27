@@ -37,9 +37,9 @@ function GamePanel({ title, icon, disabled, children }: GamePanelProps) {
 export function GameInfo({ disabled }: { disabled: boolean }) {
   return <GamePanel title={t('Об игре')} icon="info" disabled={disabled}>
     <ul className="short-rules">
-      <li>{say('Три одинаковых символа слева на линии дают выигрыш.', 'Three matching symbols from the left on a line pay.')}</li>
-      <li>{say('Пять одинаковых в столбце тоже платят.', 'Five matching symbols in a column pay too.')}</li>
-      <li>{say('3 свитка дают бесплатное вращение, выигрыш в нём умножается на 3.', '3 scrolls give a free spin, and its win is multiplied by 3.')}</li>
+      <li>{say('Три одинаковых символа слева на линии дают выигрыш.', 'Land 3 matching symbols on a line from the left to win.')}</li>
+      <li>{say('Пять одинаковых в столбце тоже платят.', '5 matching symbols in a column also win.')}</li>
+      <li>{say('3 свитка дают бесплатное вращение, выигрыш в нём умножается на 3.', '3 scrolls award a free spin, and its win is multiplied by 3.')}</li>
     </ul>
     <details>
       <summary>{t('Таблица выплат')}</summary>
@@ -73,7 +73,7 @@ export function GameInfo({ disabled }: { disabled: boolean }) {
     <details>
       <summary>{say('Подробнее', 'More')}</summary>
       <p>{say('Пояс мастера растёт с каждым сыгранным раундом и меняет его облик. На выигрыш это не влияет.', 'The belt of the master grows with every round played and changes his look. It does not affect wins.')}</p>
-      <p>{say('Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.', 'A stake from 0.10 USDT pays for the whole round. Lost connection? Your round is saved.')}</p>
+      <p>{say('Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.', 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.')}</p>
     </details>
   </GamePanel>;
 }

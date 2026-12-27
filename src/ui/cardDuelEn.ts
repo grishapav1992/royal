@@ -67,10 +67,10 @@ const cardDuelEnglish: Record<string, string> = {
   'Какую масть заказать сопернику?': 'Which suit must your opponent follow?',
   'Твои карты': 'Your cards',
   'Правила стола': 'Table rules',
-  'Сбрось все карты первым. Клади карту той же масти или того же ранга, восьмёрка меняет масть. Нечем ходить: возьми карту. Если теперь есть чем ходить, ходи.': 'Be the first to get rid of all your cards. Play the same suit or rank, an eight changes the suit. Nothing to play? Draw a card. If you can play now, you must.',
-  'Останься без карт первым. Отбивайся старшей картой той же масти или козырем. Подкидывать можно те же ранги, что на столе, не больше шести карт. {0}': 'Be the first to run out of cards. Beat a card with a higher one of the same suit or a trump. Add cards of the ranks on the table, six at most. {0}',
+  'Сбрось все карты первым. Клади карту той же масти или того же ранга, восьмёрка меняет масть. Нечем ходить: возьми карту. Если теперь есть чем ходить, ходи.': 'Be the first to get rid of all your cards. Play the same suit or rank, an eight changes the suit. Nothing to play? Draw one card. If you can play now, you must.',
+  'Останься без карт первым. Отбивайся старшей картой той же масти или козырем. Подкидывать можно те же ранги, что на столе, не больше шести карт. {0}': 'Be the first to run out of cards. Beat an attack with a higher card of the same suit or with a trump. You can add cards of any rank already on the table, six at most. {0}',
   'Переводи атаку картой того же ранга, пока не начал отбиваться.': 'Pass the attack on with a card of the same rank before you start defending.',
-  'На ход 60 секунд. При ничьей ставки возвращаются. Комиссия с выигранного банка: 5%.': '60 seconds per move. Stakes are returned after a draw. Fee on the pot won: 5%.',
+  'На ход 60 секунд. При ничьей ставки возвращаются. Комиссия с выигранного банка: 5%.': 'You have 60 seconds per move. A draw returns both stakes. The winner pays a 5% fee on the pot.',
 };
 export const { t, tr } = moduleText(cardDuelEnglish);
 

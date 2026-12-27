@@ -14,6 +14,6 @@ export function rulesHtml() {
   ['На ×100 выигрыш забирается сам.', 'At ×100 the win is taken automatically.'],
   ['Момент аварии определён ещё на старте. По погоне и трюкам его не угадать.', 'The crash point is set at the start. The chase and stunts do not hint at it.'],
   ['Если связь пропала, авария не откладывается.', 'A lost connection does not postpone the crash.'],
-  ['Средний возврат около 96%.', 'Average return is approximately 96%.'],
+  ['Средний возврат около 96%.', 'RTP is approximately 96%.'],
  ] });
 }

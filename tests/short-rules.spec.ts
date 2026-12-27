@@ -29,8 +29,12 @@ async function check(page: Page, id: string) {
  if (card) {
   await expect.poll(async () => { if (await page.locator('#mini-dialog').isVisible()) await page.locator('#mini-dialog .mini-top [data-close]').click({timeout: 3000}).catch(() => {}); return page.locator('#mini-dialog').isVisible(); }, {timeout: 20000}).toBe(false);
   if (await page.evaluate(() => (window as any).royalDemo.getState().hall) !== 'github') for (const floor of ['tables', 'github']) {
-   await page.locator(`[data-floor-target="${floor}"]`).click();
-   await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getState().hall), {timeout: 45000}).toBe(floor);
+   // A lift call can get lost right after a game closes: press again.
+   await expect(async () => {
+    const at = () => page.evaluate(() => (window as any).royalDemo.getState().hall);
+    if (await at() !== floor) await page.locator(`[data-floor-target="${floor}"]`).click({timeout: 3000});
+    await expect.poll(at, {timeout: 15000}).toBe(floor);
+   }).toPass({timeout: 60000});
   }
   if (!await page.locator('#card-tables-catalog').isVisible()) await page.locator('#games-tab').click();
   await page.locator(`[data-card-table="${id}"]`).click();
@@ -66,7 +70,7 @@ async function check(page: Page, id: string) {
  for (const [width, height] of [[1440, 900], [393, 660]]) {
   await page.setViewportSize({width, height}); await page.waitForTimeout(400);
   await shown(); // the phone layout can fold the panel that holds the rules
-  const box = (await steps.boundingBox())!;
+  const box = (await steps.boundingBox({timeout: 3000}).catch(async () => { await shown(); return steps.boundingBox(); }))!;
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
   await page.screenshot({path: `${out}/${id}-${width}.jpg`, type: 'jpeg', quality: 70});
  }
@@ -83,7 +87,7 @@ async function check(page: Page, id: string) {
 
 
 // One sign-in serves a whole group: entering the hall takes longer than reading the rules.
-const GROUPS = 4;
+const GROUPS = Number(process.env.LAYOUT_GROUPS || 4);
 test.describe.configure({mode: 'parallel'});
 for (let group = 0; group < GROUPS; group++) {
  const own = games.filter((_, index) => index % GROUPS === group)

@@ -92,14 +92,14 @@ export const THUNDER_EN: Readonly<Record<string, string>> = {
 
   // About the game
   'Символ': 'Symbol',
-  '8 одинаковых символов в любом месте поля дают выигрыш. Они исчезают, сверху падают новые.': '8 matching symbols anywhere on the board pay. They vanish and new ones drop in.',
+  '8 одинаковых символов в любом месте поля дают выигрыш. Они исчезают, сверху падают новые.': 'Land 8 matching symbols anywhere on the board to win. They vanish and new ones drop in.',
   'Руны на поле складываются и умножают выигрыш. Каждая даёт от ×2 до ×500.': 'Runes on the board add up and multiply the win. Each one gives from ×2 to ×500.',
-  '4 Иггдрасиля дают 15 бесплатных вращений. Множитель рун в них копится до конца бонуса.': '4 Yggdrasil give 15 free spins, where the rune multiplier keeps growing until the bonus ends.',
+  '4 Иггдрасиля дают 15 бесплатных вращений. Множитель рун в них копится до конца бонуса.': '4 Yggdrasil symbols award 15 free spins, where the rune multiplier keeps growing until the bonus ends.',
   'Выплаты в таблице умножаются на ставку. Руна без выигрыша не срабатывает.': 'Paytable values are multiplied by your stake. A rune without a win does nothing.',
-  '4, 5 и 6 Иггдрасилей сразу платят 3, 5 и 100 ставок.': '4, 5 and 6 Yggdrasil also pay 3, 5 and 100 stakes at once.',
-  '3 Иггдрасиля в бонусе дают ещё 5 вращений, всего до 75.': '3 Yggdrasil in the bonus add 5 spins, up to 75 in total.',
+  '4, 5 и 6 Иггдрасилей сразу платят 3, 5 и 100 ставок.': '4, 5 or 6 Yggdrasil symbols also pay 3, 5 and 100 stakes at once.',
+  '3 Иггдрасиля в бонусе дают ещё 5 вращений, всего до 75.': '3 Yggdrasil symbols in the bonus add 5 spins, up to 75 in total.',
   '«Двойной шанс» стоит 1,25 ставки: Иггдрасиль выпадает чаще. Бонус можно купить за 100 ставок.': 'Double chance costs 1.25 stakes: Yggdrasil lands more often. You can buy the bonus for 100 stakes.',
-  'Максимальный выигрыш: 5 000 ставок. Средний возврат 96%.': 'Maximum win: 5,000 stakes. Average return is 96%.',
-  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'A stake from 0.10 USDT pays for the whole round. Lost connection? Your round is saved.',
+  'Максимальный выигрыш: 5 000 ставок. Средний возврат 96%.': 'Maximum win: 5,000 stakes. RTP is 96%.',
+  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.',
   'Подробнее': 'More',
 };

@@ -101,14 +101,14 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
 
   // Mira's prepared lines live with both languages in src/shared/miraBarLines.ts.
   ...MIRA_BAR_LINES_EN,
-  'Одинаковые символы на трёх соседних барабанах слева дают выигрыш. Строка не важна.': 'Matching symbols on three reels in a row from the left pay. The row does not matter.',
+  'Одинаковые символы на трёх соседних барабанах слева дают выигрыш. Строка не важна.': 'Land matching symbols on 3 or more reels in a row from the left to win, in any position.',
   'Все шейкеры открываются одним и тем же символом.': 'All shakers open as the same symbol.',
-  '3, 4 или 5 колокольчиков дают 8, 10 или 12 бесплатных вращений.': '3, 4 or 5 bells give 8, 10 or 12 free spins.',
+  '3, 4 или 5 колокольчиков дают 8, 10 или 12 бесплатных вращений.': '3, 4 or 5 bells award 8, 10 or 12 free spins.',
   'В бонусе собирай коктейли для гостей: каждый готовый заказ платит.': 'In the bonus, mix drinks for the guests: every finished order pays.',
   'Выплаты в таблице умножаются на ставку.': 'Paytable values are multiplied by your stake.',
   'Средний и фирменный заказ дают ещё одно вращение, всего до 20.': 'A medium or a signature order adds one spin, up to 20 in total.',
   'После 3, 6 и 8 заказов награды за следующие растут до ×2, ×3 и ×5.': 'After 3, 6 and 8 orders the prizes for the next ones grow to ×2, ×3 and ×5.',
-  'Максимальный выигрыш: 10 000 ставок. Средний возврат 96%.': 'Maximum win: 10,000 stakes. Average return is 96%.',
-  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'A stake from 0.10 USDT pays for the whole round. Lost connection? Your round is saved.',
+  'Максимальный выигрыш: 10 000 ставок. Средний возврат 96%.': 'Maximum win: 10,000 stakes. RTP is 96%.',
+  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.',
   'Подробнее': 'More',
 };

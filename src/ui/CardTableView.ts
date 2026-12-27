@@ -36,7 +36,7 @@ const RULES: Record<DealerTableGameId, readonly RuleText[]> = {
     ['Картинки стоят 10. Туз стоит 11, а при переборе 1.', 'Face cards count as 10. An ace is 11, or 1 if the total goes over 21.'],
   ],
   'variant-triple-poker': [
-    ['Выбери, что выпадет в трёх картах: пара, одна масть или три подряд.', 'Pick what three cards will make: a pair, one suit or three in a row.'],
+    ['Выбери, что выпадет в трёх картах: пара, одна масть или три подряд.', 'Pick what the three cards will form: a pair, a flush or a straight.'],
     ['Раздай карты. Совпало: ты выиграл.', 'Deal the cards. A match wins.'],
     ['Тройка тоже считается парой. Туз подходит и к А-2-3, и к Д-К-А.', 'Three of a kind counts as a pair. An ace fits both A-2-3 and Q-K-A.'],
   ],
@@ -209,7 +209,7 @@ export class CardTableView {
         ${client.pending ? `<button type="button" class="rc-tool" data-retry data-focus="retry" ${client.busy ? 'disabled' : ''}>${translateText('Проверить ход')}</button>` : ''}
         <button type="button" class="rc-tool round" data-refresh data-focus="refresh" aria-label="${translateText('Обновить')}" title="${translateText('Обновить')}" ${client.busy || client.loading ? 'disabled' : ''}>↻</button>
         <p class="rc-error" role="alert">${escape(this.error || client.error)}</p>
-        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><ul class="short-rules">${RULES[this.game].map(([ru, en]) => `<li>${language === 'en' ? en : ru}</li>`).join('')}</ul><p>${language === 'en' ? 'The payout includes your stake. Average return is about 98%.' : 'Выплата уже включает ставку. Средний возврат около 98%.'}</p></details></div></section>`;
+        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><ul class="short-rules">${RULES[this.game].map(([ru, en]) => `<li>${language === 'en' ? en : ru}</li>`).join('')}</ul><p>${language === 'en' ? 'The payout includes your stake. RTP is about 98%.' : 'Выплата уже включает ставку. Средний возврат около 98%.'}</p></details></div></section>`;
     emitExpansionDealer(this.host, this.game, session, client.accountId, client.busy, !!client.pending);
 
     this.host.querySelectorAll<HTMLButtonElement>('[data-stake]').forEach(button => button.onclick = () => {
