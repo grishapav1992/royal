@@ -19,7 +19,8 @@ const invalidCode = () => new AuthError(400, 'Код неверный или у�
  */
 const allowances = { common: [10, 24], network: [5, 15], device: [5, 15], admin: [12, 60] } as const;
 export type LetterAllowance = Exclude<keyof typeof allowances, 'network'>;
-export type CodeRequest = { purpose: 'sign-in' | 'admin'; email: unknown; challenge?: unknown; allowance: LetterAllowance; network?: string };
+/** admin opens the cabinet, admin-money confirms its money actions: a code of one never serves the other. */
+export type CodeRequest = { purpose: 'sign-in' | 'admin' | 'admin-money'; email: unknown; challenge?: unknown; allowance: LetterAllowance; network?: string };
 
 function address(value: unknown) {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -100,12 +101,12 @@ export class AuthCodes {
       return { challenge, retryAt: now + minute, kept: false, code };
     }, { lockKey: 'auth-code:' + key });
     const { code, ...answer } = issued;
-    if (code) await this.deliver(email, code, answer.challenge);
+    if (code) await this.deliver(email, code, answer.challenge, purpose === 'admin-money');
     return answer;
   }
 
-  private async deliver(email: string, code: string, challenge: string) {
-    try { await this.send({ email, code }); }
+  private async deliver(email: string, code: string, challenge: string, money: boolean) {
+    try { await this.send({ email, code, ...(money ? { money } : {}) }); }
     catch {
       console.error(JSON.stringify({ event: 'auth-mail-failed' }));
       // A late failure cannot cancel a newer letter.

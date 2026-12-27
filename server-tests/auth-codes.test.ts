@@ -84,6 +84,9 @@ test('the letter uses the strict HTTPS template and the UUID of the provider rec
   await send({ email, code: '048213' });
   await send({ email, code: '000007' });
   assert.equal(ids.size, 2);
+  assert.deepEqual(messages.map(m => [m.emailType, m.templateData.loginCode]), [['twoFactorAuth', '048213'], ['twoFactorAuth', '000007']]);
+  await send({ email, code: '048213', money: true }); const money = messages.pop();
+  assert.deepEqual([money.emailType, money.templateData.confirmationCode, money.templateData.loginCode], ['withdrawalConfirmation', '048213', undefined]);
   for (const message of messages) {
     assert.deepEqual(Object.keys(message).sort(), ['emailType', 'recipientEmail', 'sendAt', 'templateData']);
     assert.equal(message.recipientEmail, email);

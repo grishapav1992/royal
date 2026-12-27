@@ -5,12 +5,12 @@ let visitor = 0;
 test.beforeEach(({ page }) => page.setExtraHTTPHeaders({ 'X-Forwarded-For': '198.51.100.' + ++visitor }));
 const owner = async (page: Page) => { expect((await page.request.post('/api/test-owner')).status()).toBe(204); };
 const codeFor = async (page: Page, email: string): Promise<string> => {
-  const letter = await page.request.get('/api/test-message/' + email); return (await letter.json()).loginCode;
+  const letter = await page.request.get('/api/test-message/' + email); const { loginCode, confirmationCode } = await letter.json(); return loginCode ?? confirmationCode;
 };
 /** A money action of the cabinet waits for the code of a letter. */
 async function confirmAction(page: Page, shot?: string) {
   const dialog = page.locator('dialog.code-dialog'), field = dialog.getByLabel('Код из письма');
-  await expect(dialog.getByRole('status')).toContainText('Код отправлен на твою почту');
+  await expect(dialog.getByRole('status')).toContainText(/Код (уже )?отправлен на твою почту/);
   await expect(field).toBeFocused();
   if (shot) await page.screenshot({ path: shot });
   const code = await codeFor(page, 'owner@example.test');
@@ -489,6 +489,10 @@ test('owner uploads a list, starts the scheduled mailing and pauses it', async (
   await start.locator('button').click();
   const dialog = page.locator('dialog.code-dialog');
   await expect(dialog.getByRole('heading', { name: 'Подтверди действие' })).toBeVisible();
+  // The letter about money has a subject of its own, and a closed question keeps the code that came.
+  await expect(dialog.getByRole('status')).toContainText('Код отправлен на твою почту'); await expect(dialog.getByRole('status')).toContainText('Тема письма: withdrawal confirmation code.');
+  await dialog.getByRole('button', { name: 'Отмена' }).click(); await expect(dialog).toHaveCount(0);
+  await start.locator('button').click(); await expect(dialog.getByRole('status')).toContainText('Код уже отправлен на твою почту.');
   await confirmAction(page, info.outputPath('cabinet-money.png'));
   await expect(dialog).toHaveCount(0);
   await expect(row).toContainText('Рассылка идёт, ждут 2, сегодня 0 из 5');
@@ -524,6 +528,16 @@ test('the owner enters the cabinet by a code from a letter', async ({ page }, in
   await expect(page.getByRole('alert')).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
   expect(await fits()).toBe(true); await typeCode(page, shot('mail-code-phone.png'));
   await expect(page.locator('#results')).toContainText('Вход в кабинет');
+  await page.request.post('/api/test-idle'); await page.request.post('/api/test-old-session'); await page.locator('#refresh').click();
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  // A phone reloads the page while its owner reads the letter, or the owner steps back: the code that came still fits.
+  await expect(page.getByLabel('Код из письма')).toBeFocused(); await page.reload();
+  await expect(page.getByRole('status')).toHaveText('Код уже отправлен на твою почту. Введи его или запроси новый.');
+  await expect(page.getByRole('button', { name: /^Новый код через 0:/ })).toBeDisabled(); await page.screenshot({ path: shot('mail-return-phone.png') });
+  await page.getByRole('button', { name: 'Назад' }).click(); await page.screenshot({ path: shot('mail-back-phone.png') });
+  await page.getByRole('button', { name: 'У меня уже есть код' }).click(); await typeCode(page);
+  await expect(page.locator('.layout')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0); expect(letters).toHaveLength(2);
 });
 
 test.describe('a server that asks for keys', () => {

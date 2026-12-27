@@ -48,10 +48,17 @@ function publicKey(spki: Buffer, algorithm: unknown) {
   return key;
 }
 
+/** A slip in the setting must not leave the cabinet with letters only while the owner believes that the keys are on. */
+export function adminKeysRequired(env: NodeJS.ProcessEnv = process.env) {
+  const value = env.ROYAL_ADMIN_KEYS?.trim() ?? '';
+  if (value && value !== 'on') throw new Error('ROYAL_ADMIN_KEYS must be "on" or empty');
+  return value === 'on';
+}
+
 export class AdminAccess {
   private db;
   readonly ready: Promise<void>;
-  constructor(private store: AccountStore = accounts, private now = () => Date.now(), readonly keysRequired = process.env.ROYAL_ADMIN_KEYS === 'on') {
+  constructor(private store: AccountStore = accounts, private now = () => Date.now(), readonly keysRequired = adminKeysRequired()) {
     this.db = store.financeAdmin.db;
     this.ready = store.ready.then(() => applySchemaMigration(this.db, { id: 'admin-access-v1', statements: [
       `CREATE TABLE admin_access_keys(
@@ -66,10 +73,17 @@ export class AdminAccess {
       `CREATE TABLE admin_access_questions(
         id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES session_families(id) ON DELETE CASCADE, purpose TEXT NOT NULL, created_at BIGINT NOT NULL)`,
       'CREATE INDEX admin_access_questions_session_v1 ON admin_access_questions(session_id)',
-    ] }));
+    ] })).then(() => this.closeOpened());
     this.ready.catch(() => {});
   }
 
+  /** A server that asks for keys starts with every cabinet closed: whatever a letter opened before the switch does not outlive it. */
+  private async closeOpened() {
+    if (!this.keysRequired) return;
+    await this.db.prepare('DELETE FROM admin_access_entries').run();
+    await this.db.prepare('UPDATE session_families SET admin_until=0 WHERE admin_until>0').run();
+  }
+  async entered(session: string) { return !!await this.entry(session); }
   private async entry(session: string) {
     await this.ready; const now = this.now();
     return this.db.prepare('SELECT seen_at FROM admin_access_entries WHERE session_id=? AND seen_at>? AND entered_at>?').get(session, now - ADMIN_IDLE_MS, now - LONGEST_ENTRY);
@@ -185,9 +199,9 @@ export class AdminAccess {
   }
   async confirmByLetter(accountId: string, session: string) {
     await this.require(session);
-    const until = await this.store.confirmAdmin(session);
+    // The journal first: without its line the money stays closed.
     await this.record(accountId, 'access-confirm', 'Денежные действия открыты на 10 минут кодом из письма');
-    return until;
+    return this.store.confirmAdmin(session);
   }
   async enter(accountId: string, session: string, origin: string, body: { key?: AdminAssertion; code?: unknown }) {
     const { by, name } = await this.prove(accountId, session, 'enter', origin, body);
