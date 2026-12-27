@@ -27,8 +27,8 @@ async function withKey(page: Page) {
     hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   return { recognise: (isUserVerified: boolean) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }) };
 }
-/** The owner is signed in to the club, adds the first key and enters; returns the recovery codes. */
-async function enterCabinet(page: Page, shot?: (name: string) => string) {
+/** On a server with keys: the owner is signed in to the club, adds the first key and enters; returns the recovery codes. */
+async function enterByKey(page: Page, shot?: (name: string) => string) {
   await owner(page); await page.request.post('/api/test-no-keys');
   await page.goto('/admin.html');
   await expect(page.getByRole('heading', { name: 'Защити кабинет' })).toBeVisible();
@@ -45,6 +45,22 @@ async function enterCabinet(page: Page, shot?: (name: string) => string) {
   await page.getByRole('button', { name: 'Я сохранил коды' }).click();
   await expect(page.locator('.layout')).toBeVisible();
   return codes;
+}
+/** The owner is signed in to the club and enters by a code from a letter. */
+async function enterCabinet(page: Page, shot?: (name: string) => string) {
+  await owner(page); await page.request.post('/api/test-old-session');
+  await page.goto('/admin.html');
+  await expect(page.getByRole('heading', { name: 'Вход в кабинет' })).toBeVisible();
+  await expect(page.locator('.sidebar [data-tab=promo]')).toHaveCount(0);
+  await page.screenshot({ path: shot?.('mail-start.png') });
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  await typeCode(page);
+  await expect(page.locator('.layout')).toBeVisible();
+}
+async function typeCode(page: Page, shot?: string) {
+  const field = page.getByLabel('Код из письма');
+  await expect(field).toBeFocused(); if (shot) await page.screenshot({ path: shot });
+  await field.fill(await codeFor(page, 'owner@example.test')); await page.getByRole('button', { name: 'Войти в кабинет' }).click();
 }
 for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
   test('sign up and sign in by code at ' + width, async ({ page }, info) => {
@@ -144,14 +160,14 @@ test('the sign-in dialog inside the club asks for the code too', async ({ page }
 });
 
 async function sendInvitation(page: Page, email: string) {
-  await withKey(page); await enterCabinet(page);
+  await enterCabinet(page);
   await page.locator('.sidebar [data-tab=promo]').click();
   await page.locator('details.menu summary').click(); await page.locator('[data-invite]').click();
   const form = page.locator('#issue-form');
   await form.locator('textarea').fill(email);
   await form.locator('[name=adultsOnly]').check();
   await form.locator('button').click();
-  await page.getByRole('button', { name: 'Подтвердить ключом' }).click();
+  await confirmAction(page);
   await expect(page.locator('#issue-result')).toContainText('В очереди 1');
   expect((await page.request.post('/api/test-dispatch')).status()).toBe(204);
   await page.request.post('/api/auth/logout', { data: {} });
@@ -452,7 +468,7 @@ test('previewing the opt-out link does not unsubscribe', async ({ page }) => {
 });
 
 test('owner uploads a list, starts the scheduled mailing and pauses it', async ({ page }, info) => {
-  await withKey(page); await enterCabinet(page, name => info.outputPath(name));
+  await enterCabinet(page, name => info.outputPath(name));
   await page.locator('.sidebar [data-tab=promo]').click();
   const open = async () => { await page.locator('details.menu summary').click(); await page.locator('[data-mailing]').click(); }, row = page.locator('[data-campaign-row]');
   await open();
@@ -473,8 +489,7 @@ test('owner uploads a list, starts the scheduled mailing and pauses it', async (
   await start.locator('button').click();
   const dialog = page.locator('dialog.code-dialog');
   await expect(dialog.getByRole('heading', { name: 'Подтверди действие' })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('cabinet-key.png') });
-  await dialog.getByRole('button', { name: 'Подтвердить ключом' }).click();
+  await confirmAction(page, info.outputPath('cabinet-money.png'));
   await expect(dialog).toHaveCount(0);
   await expect(row).toContainText('Рассылка идёт, ждут 2, сегодня 0 из 5');
   await open();
@@ -482,71 +497,104 @@ test('owner uploads a list, starts the scheduled mailing and pauses it', async (
   await expect(row).toContainText('Рассылка на паузе');
 });
 
-test('a session of the club is not enough for the cabinet: the owner enters by a key', async ({ page }, info) => {
-  const shot = (name: string) => info.outputPath(name), device = await withKey(page);
-  const codes = await enterCabinet(page, shot);
-  // The key is on this device: a new visit in the same session goes straight in, a new session asks for the key.
-  await page.reload(); await expect(page.locator('.sidebar [data-tab=promo]')).toBeVisible();
-  await page.request.post('/api/auth/logout', { data: {} });
+test('the owner enters the cabinet by a code from a letter', async ({ page }, info) => {
+  const shot = (name: string) => info.outputPath(name), menu = page.locator('.sidebar [data-tab=promo]');
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  // Signed out: one letter opens both the club and the cabinet.
   await page.goto('/admin.html');
-  await page.getByLabel('Почта').fill('owner@example.test');
-  await page.getByRole('button', { name: 'Получить код' }).click();
-  await expect(page.getByLabel('Код из письма')).toBeFocused();
-  await page.getByLabel('Код из письма').fill(await codeFor(page, 'owner@example.test'));
-  await page.getByRole('button', { name: 'Войти в кабинет' }).click();
-  const enter = page.getByRole('button', { name: 'Войти по ключу' });
-  await expect(enter).toBeVisible(); await expect(page.locator('.sidebar [data-tab=promo]')).toHaveCount(0);
-  await page.screenshot({ path: shot('access-enter.png') });
-  await device.recognise(false); await enter.click();
-  await expect(page.getByRole('alert')).toHaveText('Не получилось: запрос отменён или время вышло. Попробуй ещё раз.');
-  await device.recognise(true); await enter.click();
-  await expect(page.locator('.sidebar [data-tab=promo]')).toBeVisible();
-  // Half an hour without a request closes the cabinet and brings the owner back to the same section.
-  await page.locator('.sidebar [data-section=settings]').click(); await page.locator('#tabs [data-tab=access]').click();
-  await expect(page.locator('.key-row')).toHaveCount(1); await expect(page.locator('.access-codes')).toContainText('Осталось 10 из 10');
-  await page.screenshot({ path: shot('access-settings.png') });
-  await page.request.post('/api/test-idle');
+  await page.getByLabel('Почта').fill('owner@example.test'); await page.getByRole('button', { name: 'Получить код' }).click();
+  await typeCode(page);
+  await expect(menu).toBeVisible();
+  // There is nothing about keys to set up, and an old link to that tab opens the first page.
+  await page.locator('.sidebar [data-section=settings]').click();
+  await expect(page.locator('#tabs button')).toHaveText(['Лимиты', 'Сети', 'Журнал действий']);
+  await page.goto('/admin.html#access'); await page.reload(); await expect(page.locator('.topbar h1')).toHaveText('Главная');
+  // Half an hour without a request closes it. No letter goes out before the press, and the code brings back the same section.
+  await page.locator('.sidebar [data-section=settings]').click(); await page.locator('#tabs [data-tab=audit]').click();
+  await expect(page.locator('#results')).toContainText('Вход по коду из письма');
+  await page.request.post('/api/test-idle'); await page.request.post('/api/test-old-session');
+  const letters: string[] = []; page.on('request', request => { if (request.url().endsWith('/confirm/code')) letters.push(request.url()); });
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.locator('#refresh').click();
-  await expect(page.locator('.entry-step')).toContainText('30 минут не было действий');
-  await expect(page.locator('.key-row')).toHaveCount(0);
-  await enter.click(); await expect(page.locator('.key-row')).toHaveCount(1);
-  // Without the device one recovery code opens the cabinet once.
-  await page.request.post('/api/test-idle'); await page.locator('#refresh').click();
-  for (const spent of [false, true]) {
-    await page.getByRole('button', { name: 'Ввести запасной код' }).click();
-    await page.getByLabel('Запасной код').fill(codes[0].toLowerCase());
-    if (!spent) await page.screenshot({ path: shot('access-recovery.png') });
-    await page.getByRole('button', { name: 'Продолжить' }).click();
-    if (spent) { await expect(page.getByRole('alert')).toHaveText('Запасной код не подошёл. Каждый код работает один раз.'); break; }
-    await page.getByRole('button', { name: 'Позже' }).click();
-    await expect(page.locator('.access-codes')).toContainText('Осталось 9 из 10');
-    await page.request.post('/api/test-idle'); await page.locator('#refresh').click();
-  }
-  await page.getByRole('button', { name: 'Войти по ключу' }).click(); await enter.click();
-  // New codes need a proof of their own, and the journal keeps every change.
-  await page.getByRole('button', { name: 'Создать новые' }).click();
-  await page.getByRole('button', { name: 'Подтвердить ключом' }).click();
-  await expect(page.locator('#modal .key-codes li')).toHaveCount(10);
-  expect(await page.locator('#modal .key-codes li').allInnerTexts()).not.toContain(codes[1]);
-  await page.locator('#modal').getByRole('button', { name: 'Я сохранил коды' }).click();
-  await expect(page.locator('.access-codes')).toContainText('Осталось 10 из 10');
-  await page.locator('#tabs [data-tab=audit]').click();
-  for (const action of ['Добавлен ключ входа', 'Вход по запасному коду', 'Новые запасные коды']) await expect(page.locator('#results')).toContainText(action);
+  await expect(page.locator('.entry-step')).toContainText('30 минут не было действий. Пришлём код на твою почту.');
+  await expect(page.locator('#results')).toHaveCount(0); expect(letters).toHaveLength(0); expect(await fits()).toBe(true);
+  await page.screenshot({ path: shot('mail-idle-phone.png') });
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  await page.getByLabel('Код из письма').fill('000000'); await page.getByLabel('Код из письма').press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
+  expect(await fits()).toBe(true); await typeCode(page, shot('mail-code-phone.png'));
+  await expect(page.locator('#results')).toContainText('Вход в кабинет');
 });
 
-test('the entry of the cabinet fits a phone', async ({ page }, info) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await withKey(page); await enterCabinet(page, name => info.outputPath(name));
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  await page.locator('[data-more-menu]').click(); await page.locator('#more [data-section=settings]').click();
-  await page.locator('#tabs [data-tab=access]').click();
-  await expect(page.locator('.key-row')).toHaveCount(1); expect(await fits()).toBe(true);
-  await page.screenshot({ path: info.outputPath('access-settings.png'), fullPage: true });
-  // Half an hour later without a connection the figures leave the screen too.
-  await page.route('**/api/admin/access', route => route.abort());
-  await page.evaluate(() => { const later = Date.now() + 31 * 60000; Date.now = () => later; document.dispatchEvent(new Event('visibilitychange')); });
-  await expect(page.locator('.key-row')).toHaveCount(0); await expect(page.getByRole('alert')).toContainText('Ответ сервера не получен');
-  await page.unroute('**/api/admin/access'); await page.request.post('/api/test-idle'); await page.reload();
-  await expect(page.getByRole('button', { name: 'Войти по ключу' })).toBeVisible(); expect(await fits()).toBe(true);
-  await page.screenshot({ path: info.outputPath('access-enter.png') });
+test.describe('a server that asks for keys', () => {
+  test.use({ baseURL: 'http://localhost:5197' });
+
+  test('a session of the club is not enough for the cabinet: the owner enters by a key', async ({ page }, info) => {
+    const shot = (name: string) => info.outputPath(name), device = await withKey(page);
+    const codes = await enterByKey(page, shot);
+    // The key is on this device: a new visit in the same session goes straight in, a new session asks for the key.
+    await page.reload(); await expect(page.locator('.sidebar [data-tab=promo]')).toBeVisible();
+    await page.request.post('/api/auth/logout', { data: {} });
+    await page.goto('/admin.html');
+    await page.getByLabel('Почта').fill('owner@example.test');
+    await page.getByRole('button', { name: 'Получить код' }).click();
+    await expect(page.getByLabel('Код из письма')).toBeFocused();
+    await page.getByLabel('Код из письма').fill(await codeFor(page, 'owner@example.test'));
+    await page.getByRole('button', { name: 'Войти в кабинет' }).click();
+    const enter = page.getByRole('button', { name: 'Войти по ключу' });
+    await expect(enter).toBeVisible(); await expect(page.locator('.sidebar [data-tab=promo]')).toHaveCount(0);
+    await page.screenshot({ path: shot('access-enter.png') });
+    await device.recognise(false); await enter.click();
+    await expect(page.getByRole('alert')).toHaveText('Не получилось: запрос отменён или время вышло. Попробуй ещё раз.');
+    await device.recognise(true); await enter.click();
+    await expect(page.locator('.sidebar [data-tab=promo]')).toBeVisible();
+    // Half an hour without a request closes the cabinet and brings the owner back to the same section.
+    await page.locator('.sidebar [data-section=settings]').click(); await page.locator('#tabs [data-tab=access]').click();
+    await expect(page.locator('.key-row')).toHaveCount(1); await expect(page.locator('.access-codes')).toContainText('Осталось 10 из 10');
+    await page.screenshot({ path: shot('access-settings.png') });
+    await page.request.post('/api/test-idle');
+    await page.locator('#refresh').click();
+    await expect(page.locator('.entry-step')).toContainText('30 минут не было действий');
+    await expect(page.locator('.key-row')).toHaveCount(0);
+    await enter.click(); await expect(page.locator('.key-row')).toHaveCount(1);
+    // Without the device one recovery code opens the cabinet once.
+    await page.request.post('/api/test-idle'); await page.locator('#refresh').click();
+    for (const spent of [false, true]) {
+      await page.getByRole('button', { name: 'Ввести запасной код' }).click();
+      await page.getByLabel('Запасной код').fill(codes[0].toLowerCase());
+      if (!spent) await page.screenshot({ path: shot('access-recovery.png') });
+      await page.getByRole('button', { name: 'Продолжить' }).click();
+      if (spent) { await expect(page.getByRole('alert')).toHaveText('Запасной код не подошёл. Каждый код работает один раз.'); break; }
+      await page.getByRole('button', { name: 'Позже' }).click();
+      await expect(page.locator('.access-codes')).toContainText('Осталось 9 из 10');
+      await page.request.post('/api/test-idle'); await page.locator('#refresh').click();
+    }
+    await page.getByRole('button', { name: 'Войти по ключу' }).click(); await enter.click();
+    // New codes need a proof of their own, and the journal keeps every change.
+    await page.getByRole('button', { name: 'Создать новые' }).click();
+    await page.getByRole('button', { name: 'Подтвердить ключом' }).click();
+    await expect(page.locator('#modal .key-codes li')).toHaveCount(10);
+    expect(await page.locator('#modal .key-codes li').allInnerTexts()).not.toContain(codes[1]);
+    await page.locator('#modal').getByRole('button', { name: 'Я сохранил коды' }).click();
+    await expect(page.locator('.access-codes')).toContainText('Осталось 10 из 10');
+    await page.locator('#tabs [data-tab=audit]').click();
+    for (const action of ['Добавлен ключ входа', 'Вход по запасному коду', 'Новые запасные коды']) await expect(page.locator('#results')).toContainText(action);
+  });
+
+  test('the entry of the cabinet fits a phone', async ({ page }, info) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await withKey(page); await enterByKey(page, name => info.outputPath(name));
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    await page.locator('[data-more-menu]').click(); await page.locator('#more [data-section=settings]').click();
+    await page.locator('#tabs [data-tab=access]').click();
+    await expect(page.locator('.key-row')).toHaveCount(1); expect(await fits()).toBe(true);
+    await page.screenshot({ path: info.outputPath('access-settings.png'), fullPage: true });
+    // Half an hour later without a connection the figures leave the screen too.
+    await page.route('**/api/admin/access', route => route.abort());
+    await page.evaluate(() => { const later = Date.now() + 31 * 60000; Date.now = () => later; document.dispatchEvent(new Event('visibilitychange')); });
+    await expect(page.locator('.key-row')).toHaveCount(0); await expect(page.getByRole('alert')).toContainText('Ответ сервера не получен');
+    await page.unroute('**/api/admin/access'); await page.request.post('/api/test-idle'); await page.reload();
+    await expect(page.getByRole('button', { name: 'Войти по ключу' })).toBeVisible(); expect(await fits()).toBe(true);
+    await page.screenshot({ path: info.outputPath('access-enter.png') });
+  });
 });

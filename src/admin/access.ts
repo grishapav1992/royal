@@ -1,7 +1,8 @@
-import { confirmByCode,ConfirmationCancelled } from './codeForm';
+import { confirmByCode,ConfirmationCancelled,mountCodeForm } from './codeForm';
 import type { AdminAccessKey,AdminAccessState,AdminAssertion,AdminQuestion,AdminRegistration } from '../shared/adminAccess';
 
-// The key of a device (Touch ID, Face ID, a phone) opens the cabinet and confirms its money actions; a recovery code replaces a lost device.
+// The entry of the cabinet: a code from a letter or, on a server that uses keys, the key of a device (Touch ID, Face ID, a phone).
+// The key confirms money actions too, and a recovery code replaces a lost device.
 
 type Api=(path:string,body?:unknown)=>Promise<any>;
 const text=(bytes:ArrayBuffer)=>btoa(Array.from(new Uint8Array(bytes),b=>String.fromCharCode(b)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -100,8 +101,26 @@ function mountCodes(host:HTMLElement,codes:string[],done:()=>void){
   host.querySelector<HTMLButtonElement>('[data-done]')!.onclick=done;
 }
 
+type EntryOptions={message:string;done:()=>void};
+/** A letter goes out only at a press: the page closes by itself every half an hour and must not write each time. */
+function mountMailEntry(host:HTMLElement,api:Api,{message,done}:EntryOptions){
+  host.innerHTML='<form class="key-form" novalidate><h2>Вход в кабинет</h2><p></p><p class="form-error" role="alert"></p><button class="primary" type="submit">Получить код</button></form>';
+  const form=host.querySelector('form')!,run=runner(form);
+  form.querySelector('p')!.textContent=(message?message+' ':'')+'Пришлём код на твою почту.';form.querySelector('button')!.focus();
+  let challenge:string|undefined;
+  const send=async()=>{const sent=await api('confirm/code',{challenge});challenge=sent.challenge;return sent;};
+  form.onsubmit=event=>{event.preventDefault();void run(async()=>{
+    mountCodeForm(host,await send(),{title:'Вход в кабинет',button:'Войти в кабинет',cancel:'Назад',send,
+      submit:async code=>{await api('access/enter',{challenge,code});done();},onCancel:()=>mountMailEntry(host,api,{message,done})});
+  });};
+}
 /** The step between the session of the club and the cabinet. */
-export function mountEntry(host:HTMLElement,state:AdminAccessState,api:Api,{message,done}:{message:string;done:()=>void}){
+export function mountEntry(host:HTMLElement,state:AdminAccessState,api:Api,{message,done}:EntryOptions){
+  if(!state.keys){
+    // Whoever has just signed in by a code is not asked for a second one.
+    void api('access/enter',{}).then(done,()=>mountMailEntry(host,api,{message,done}));
+    return;
+  }
   const create=(question:AdminQuestion,first:boolean)=>mountNewKey(host,api,question,first
     ?{title:'Создай ключ входа',note:'Устройство попросит отпечаток, лицо или свой пароль. Дальше кабинет открывается только так.',done:codes=>codes?mountCodes(host,codes,done):done()}
     :{title:'Добавь новый ключ',note:'Ты вошёл по запасному коду. Создай ключ на этом устройстве, чтобы не тратить коды.',cancel:'Позже',done:()=>done(),onCancel:done});
@@ -135,13 +154,8 @@ type TabOptions={api:Api;ask:Api;notice:(message:string,error?:boolean)=>void;mo
 /** «Настройки», «Вход»: the keys and the recovery codes. */
 export function createAccessTab({api,ask,notice,modal,h,date,active}:TabOptions){
   async function load(content:HTMLElement){
-    let data:{keys:AdminAccessKey[];codesLeft:number};
-    try{data=await api('access/keys');}catch(error){
-      if((error as any).status!==404)throw error;
-      if(active())content.innerHTML='<div class="empty panel"><h2>Ключи не нужны</h2><p>На этом сервере вход открыт без писем и ключей.</p></div>';return;
-    }
+    const {keys,codesLeft}:{keys:AdminAccessKey[];codesLeft:number}=await api('access/keys');
     if(!active())return;
-    const {keys,codesLeft}=data;
     content.innerHTML=`<section class="panel"><div class="section-head"><h2>Ключи входа</h2><button type="button" class="primary" data-add>Добавить ключ</button></div><p class="panel-copy muted">Ключом открывается кабинет и подтверждаются денежные действия. Добавь второе устройство на случай потери первого.</p>${keys.map(k=>`<div class="key-row"><div><strong>${h(k.name)}</strong><small>Добавлен ${h(date(k.createdAt))}. Последний раз ${h(date(k.usedAt))}${k.host===location.hostname?'':`. Работает на ${h(k.host)}`}</small></div>${keys.length>1&&(k.host!==location.hostname||keys.filter(other=>other.host===k.host).length>1)?`<button type="button" class="text-button" data-remove="${h(k.id)}" aria-label="Удалить ключ ${h(k.name)}">Удалить</button>`:''}</div>`).join('')}</section>
     <section class="panel access-codes"><div class="section-head"><h2>Запасные коды</h2><button type="button" class="secondary" data-codes>Создать новые</button></div><p class="panel-copy ${codesLeft<3?'warning':'muted'}">Осталось ${codesLeft} из 10. Новые коды заменяют прежние.</p></section>`;
     const act=(button:HTMLButtonElement,action:()=>Promise<void>)=>{button.onclick=async()=>{button.disabled=true;try{await action();}catch(error){notice((error as Error).message,true);}finally{button.disabled=false;}};};

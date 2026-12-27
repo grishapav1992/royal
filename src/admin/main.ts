@@ -30,11 +30,14 @@ const SECTIONS:readonly Section[]=[
   {id:'support',title:'Поддержка',tabs:[['support','']]},{id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
   {id:'settings',title:'Настройки',tabs:[['limits','Лимиты'],['gateway','Сети'],['access','Вход'],['audit','Журнал действий']]},
 ];
-/** An employee who only answers the players: the tickets and the own keys. The server refuses everything else by itself. */
+/** An employee who only answers the players. The server refuses everything else by itself. */
 const OPERATOR_SECTIONS:readonly Section[]=[{id:'support',title:'Поддержка',tabs:[['support','']]},{id:'settings',title:'Вход',tabs:[['access','']]}];
 let role:'admin'|'operator'='admin';
-const sections=()=>role==='operator'?OPERATOR_SECTIONS:SECTIONS;
-const has=(id:Tab)=>sections().some(s=>s.tabs.some(([t])=>t===id));
+/** The keys have a tab of their own only on a server that uses them. */
+let keysUsed=false;
+const shown=(id:Tab)=>id!=='access'||keysUsed;
+const sections=()=>(role==='operator'?OPERATOR_SECTIONS:SECTIONS).filter(s=>s.tabs.some(([t])=>shown(t)));
+const has=(id:Tab)=>shown(id)&&sections().some(s=>s.tabs.some(([t])=>t===id));
 const sectionOf=(id:Tab)=>sections().find(s=>s.tabs.some(([t])=>t===id))!;
 const RANGES={1:['Сегодня','за сегодня'],7:['7 дней','за 7 дней'],30:['30 дней','за 30 дней'],all:['Всё время','за всё время']} as const;
 type Range=keyof typeof RANGES;
@@ -58,7 +61,7 @@ const actionKey=()=>`royal-finance-action:${account?.id}`;
 const listTab=()=>tab==='operations'||tab==='deposits'||tab==='withdrawals';
 const moneySource=():FinanceSource=>listTab()?source:'payments';
 
-/** A money action the server wants confirmed asks for the key, or for a code from a letter, and then sends the same request once more. */
+/** A money action the server wants confirmed asks for a code from a letter, or for the key, and then sends the same request once more. */
 async function api(path:string,body?:unknown):Promise<any>{
   try{return await guarded(path,body);}catch(error){
     const {code}=error as {code?:string};
@@ -116,7 +119,7 @@ async function signIn(email:string,code?:string):Promise<SentCode|undefined>{
   if(code===undefined&&['signup_code_required','signup_code_kept'].includes(data.code))return{retryIn:Number(response.headers.get('Retry-After'))||60,kept:data.code==='signup_code_kept'};
   throw new Error(data.error??'Не удалось войти.');
 }
-/** The session of the club is not enough: the cabinet opens by a key and closes after half an hour without a request. */
+/** The session of the club is not enough: the cabinet opens by a code or a key and closes after half an hour without a request. */
 let entered=false,lastRequest=Date.now();
 async function lock(message=''){
   if(root.querySelector('.entry-card'))return;
@@ -188,8 +191,8 @@ const placed=():Tab=>{const id=location.hash.slice(1) as Tab;return SECTIONS.som
 /** The first part of the cabinet for whoever has no page of that name. */
 const allowedTab=(id:Tab):Tab=>has(id)?id:sections()[0].tabs[0][0];
 window.addEventListener('popstate',()=>{
-  if(!entered||allowedTab(placed())===tab)return;
-  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(el=>el.close());closeProfile();open(allowedTab(placed()));
+  const next=allowedTab(placed());if(!entered||next===tab)return;
+  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(el=>el.close());closeProfile();open(next);
 });
 
 // One listener for every link of the cabinet: the lists are drawn anew often and need no binding of their own.
@@ -249,7 +252,7 @@ function header(){
   root.querySelectorAll<HTMLElement>('[data-section]').forEach(b=>{const on=b.dataset.section===section.id;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   $('[data-more-menu]').classList.toggle('active',!onPhone(section.id));
   const tabs=$('#tabs');tabs.hidden=section.tabs.length<2;
-  tabs.innerHTML=tabs.hidden?'':section.tabs.map(([id,title,short])=>`<button data-tab="${id}" ${id===tab?'class="active" aria-current="true"':''}>${short?`<span class="long">${title}</span><span class="short">${short}</span>`:title}</button>`).join('');
+  tabs.innerHTML=tabs.hidden?'':section.tabs.filter(([id])=>shown(id)).map(([id,title,short])=>`<button data-tab="${id}" ${id===tab?'class="active" aria-current="true"':''}>${short?`<span class="long">${title}</span><span class="short">${short}</span>`:title}</button>`).join('');
   const range=$('#range'),custom=listTab()&&(list.from!==undefined||list.to!==undefined);
   range.hidden=!(section.id==='home'||section.id==='players'||section.id==='games'||listTab());
   range.querySelectorAll<HTMLElement>('[data-range]').forEach(b=>{const on=!custom&&String(ranges[section.id])===b.dataset.range;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
@@ -386,7 +389,7 @@ async function playerList(){
     return`<tr><td>${playerLink(p.id,p.name,p.email??'')}</td><td class="number main"><strong>${wallet?money(wallet.available):'<span class="muted">нет</span>'}</strong></td><td class="number" data-label="Поставил">${money(p.stakes)}</td><td class="number" data-label="Выиграл">${money(p.payouts)}</td><td class="number ${tone(p.ggr)}" data-label="Казино">${signed(p.ggr)}</td><td class="state"><span class="badge ${p.blocked?'review':'finished'}">${p.blocked?'Закрыты':'Открыты'}</span></td></tr>`;}).join(''),'За этот период никто не играл и не платил.',6,'players')
     +(found?'':pager(r.playerCount,page))+`<p class="panel-note">${more?'Показаны первые 25 игроков, уточни поиск. ':''}Суммы в USDT.</p>`;
 }
-const AUDIT_ACTION:Record<string,string>={'access-key-add':'Добавлен ключ входа','access-key-remove':'Удалён ключ входа','access-code':'Вход по запасному коду','access-codes':'Новые запасные коды','access-enter':'Вход по ключу','access-confirm':'Подтверждение ключом','promo-active':'Промокод включён','promo-paused':'Промокод приостановлен','promo-recipients':'Список рассылки загружен','promo-mailing-start':'Рассылка запущена','promo-mailing-pause':'Рассылка на паузе',adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино','chain-casino-send':'Деньги казино отправлены','chain-casino-cancel':'Вывод денег казино отменён'};
+const AUDIT_ACTION:Record<string,string>={'access-key-add':'Добавлен ключ входа','access-key-remove':'Удалён ключ входа','access-code':'Вход по запасному коду','access-codes':'Новые запасные коды','access-enter':'Вход в кабинет','access-confirm':'Подтверждение денег','promo-active':'Промокод включён','promo-paused':'Промокод приостановлен','promo-recipients':'Список рассылки загружен','promo-mailing-start':'Рассылка запущена','promo-mailing-pause':'Рассылка на паузе',adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино','chain-casino-send':'Деньги казино отправлены','chain-casino-cancel':'Вывод денег казино отменён'};
 /** Their audit rows name the owner in place of a player: the journal needs an account. */
 const AUDIT_NO_PLAYER=new Set(['chain-resume','chain-payout-resume','chain-limit-set','chain-casino-request','chain-casino-send','chain-casino-cancel']);
 const AUDIT_STATE:Record<string,string>={completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'};
@@ -799,7 +802,7 @@ function limitModal(data:Record<string,any>){
 }
 async function start(first:Tab=placed()){
   try{
-    const session=await api('session');account=session.account;sources=session.sources;role=session.role==='operator'?'operator':'admin';first=allowedTab(first);
+    const session=await api('session');account=session.account;sources=session.sources;role=session.role==='operator'?'operator':'admin';keysUsed=session.keys===true;first=allowedTab(first);
     try{
       const saved=JSON.parse(localStorage.getItem(actionKey())??'null');
       // An action of a removed payment method has no answer any more and would hold back every new one.

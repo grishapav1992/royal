@@ -12,7 +12,7 @@ test('an operator sees only the tickets, reads a screenshot, answers and closes 
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const asked: string[] = []; page.on('request', request => asked.push(new URL(request.url()).pathname));
   await enter(page, 'operator');
-  await expect(page.locator('.sidebar [data-section]')).toHaveText([/^Поддержка/, 'Вход']);
+  await expect(page.locator('.sidebar [data-section]')).toHaveText([/^Поддержка/]);
   await page.locator('[data-ticket="1001"]').click();
   await expect(page.locator('.desk-picture img')).toHaveJSProperty('complete', true); await expect(page.locator('.desk-picture img')).toHaveAttribute('src', /^blob:/);
   await expect(page.locator('.desk-why')).toContainText('Почему передано: спор о деньгах');
