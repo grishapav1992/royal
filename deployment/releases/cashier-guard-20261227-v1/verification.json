@@ -1,0 +1,71 @@
+{
+  "release": "cashier-guard-20261227-v1",
+  "releasedAt": "2026-12-27T20:39:12Z",
+  "sourceCommit": "5edeaa151db3b6b0909da85bd4c030f021101a4a",
+  "mergeCommits": {
+    "162": "7a2d9ea0998bf0ffaea63ae8024f2533e915a474",
+    "167": "7a57d0c57fca91d19332c354948b7ec3c08e9915",
+    "169": "0308a6b5de6e3250cdde0a51763bfb7e1581987e",
+    "171": "e3a76e4323a706c20349aa6a0ba93545768c141f"
+  },
+  "githubActions": {
+    "pullRequests": [
+      162,
+      167,
+      169,
+      171
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "payment service",
+  "image": "sha256:8cb9af3bb38af49ebd357e3df85dbad6e86f609ef8b37670c96f22c8f7d2a138",
+  "rollbackTag": "royal-payments:before-cashier-guard-20261227-v1",
+  "rollbackImage": "sha256:224bb303f3f7e47c5bf756f55070c0f2f21641ecd63eaf20b31c66c6c16d7b2d",
+  "backupDirectory": "/opt/royal-backups/cashier-guard-20261227-v1",
+  "changedSources": 17,
+  "migrations": [
+    "chain-gateway-wallet-watch-v24",
+    "chain-gateway-small-checks-v25",
+    "chain-gateway-payout-addresses-v26"
+  ],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "49f25c27389a5427f9b94fab14fc774b9e7ae007970289922121ff2a3f4fbe8f",
+    "paymentsProjection": "26dfcfcecec9cd2fc3faa954ca845efbd960fbfaec06a5b10d5a433d5124e895",
+    "sourceBackup": "a9b0be10f4adf9e0f3d5dfea5039c300d33e75c37a6e1b214eef993e57b44f54",
+    "paymentBackup": "fc3ba4506501d1766f30ca2ed6902f728ffa73d53e1d740f9347c22ac6fe5350"
+  },
+  "tests": {
+    "installer": "13 of 13",
+    "projection": "3 of 3",
+    "cashierAndPayouts": "the test files of the changed parts passed before the merge of PR 167",
+    "databaseUpgrade": "the program of before, the new one, the program of before and the new one again on one local database",
+    "knownFailure": "finance-admin.test.ts, the test of paid games in the old Nile projection, fails; this release does not touch that code"
+  },
+  "review": "two independent looks at PR 167; everything found was fixed before the merge or is written down as a limit in docs/crypto-gateway.md",
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "loops": {
+      "ok": true,
+      "silent": [],
+      "mute": false
+    },
+    "alertsAfterTheRelease": 0,
+    "acceptedSettings": {
+      "environment": "test",
+      "networks": [
+        "base-sepolia"
+      ],
+      "payoutsOnMainNetworks": false
+    },
+    "gameAndOtherServicesPreserved": true
+  },
+  "notVerified": [
+    "a real letter with the code of a withdrawal",
+    "an alarm about money leaving the casino wallet, on the server",
+    "transfers below the smallest deposit, on the server",
+    "the switch to real money"
+  ]
+}

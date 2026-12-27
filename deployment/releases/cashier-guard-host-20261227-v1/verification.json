@@ -1,0 +1,132 @@
+{
+  "release": "cashier-guard-host-20261227-v1",
+  "releasedAt": "2026-12-27T20:41:44Z",
+  "sourceCommit": "5edeaa151db3b6b0909da85bd4c030f021101a4a",
+  "baseCommit": "e11ae1957eb95f4ee6230f16a8e5cfc7c864d295",
+  "mergeCommits": {
+    "162": "7a2d9ea0998bf0ffaea63ae8024f2533e915a474",
+    "167": "7a57d0c57fca91d19332c354948b7ec3c08e9915",
+    "169": "0308a6b5de6e3250cdde0a51763bfb7e1581987e",
+    "171": "e3a76e4323a706c20349aa6a0ba93545768c141f"
+  },
+  "githubActions": {
+    "pullRequests": [
+      162,
+      167,
+      169,
+      171
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "backend",
+  "image": "sha256:1c52a433216a844ae263fbed5eb77bf5447dc896869cc4179552ad3671900c5a",
+  "rollbackImage": "sha256:d38c92cfad8a853df9b924c41b0a4b1bdf2dcdf76c748dacb0ce38e05a8a4b61",
+  "rollbackTag": "royal-game:before-cashier-guard-host-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/cashier-guard-host-20261227-v1",
+  "sha256": {
+    "releaseManifest": "b27e3ad8c81b825ceebb922b25b6394e1636923ba455e56f77582ff9b9ca8d71",
+    "installManifest": "3dbeecd889082f6e54533033826ac9e0d3f2882861f44e21dc5f4bf56ab38fc2",
+    "backendProjection": "0049c04c5315fbb492e8d32cb3e83663d1d268b56d2d1182db765153403b0cb1",
+    "distServer": {
+      "index.js": "a8b0b15ce658153d757d8040be0c5e6d79070081e6baa584b8a3fae011aceda0"
+    },
+    "financialBackup": "56d096e0717b5550466fb0703f67027b59bbd821ce9df4a68ad58adc244ac730"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "e7fde375015a71dc348cd0b3cae1b6998cbfe0a742ed9a5aa73d0483c0ecf41e",
+    "server/cryptoWalletRoutes.ts": "fa85e9c03e0cd7a94484d576f1f096a30ea2549d01c30a3a63cf0da3d17e96a3",
+    "server/index.ts": "a1d34907322019066e4b0fef702ddd8d1aa212e685c3171bb19e69f5c499303b",
+    "server/mail/authApi.ts": "5c2fc4a0b7f291be8a49f90fae2d7f7c9146eaa0c5c6a6c1546b279061925dbc",
+    "server/mail/authCodes.ts": "6c411f97d81a5db659788ef139aba11a3034198ef737193dfab2e555381872e2",
+    "server/payments/client.ts": "0f794dc6679363f5293eb319b0493b39f9eb565248c6c3b9ca88f4a8890c1638",
+    "server/payoutConfirmation.ts": "9c8e080b3fd6c37b1957fc199d93fb5a901cd06a1c785865978fe455680498b2",
+    "server/socketGuard.ts": "fd0994b02f0eb647efe4a50945c833706fec60869467de7ac93d3eea5fe8056a"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "commit": "0308a6b5de6e3250cdde0a51763bfb7e1581987e",
+    "run": 52166243129,
+    "note": "published with the release of the support a few minutes earlier; it already holds the withdrawal form with the code"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "builtServer": "the server of before, the new one, the server of before and the new one again on one local database",
+    "browserCashier": "43 of 43 before the last corrections, the 25 about withdrawals after them"
+  },
+  "production": {
+    "containerStartedAt": "2026-12-27T20:41:44Z",
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cashier": "200 ok",
+    "walletWithoutSession": 401,
+    "letterWithoutSession": 401,
+    "foreignOrigin": 403,
+    "oldAdminAddress": 404,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "retention": "completed",
+    "freeBytes": 16653299712
+  },
+  "notVerified": [
+    "a withdrawal with the code under the account of the owner: it needs the mailbox",
+    "a flood of the game sockets in production: tried on the local stand only"
+  ]
+}
