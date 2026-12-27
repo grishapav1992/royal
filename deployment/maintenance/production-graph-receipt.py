@@ -159,7 +159,8 @@ def collect_verified(plan, cleanup):
         require(SHA.fullmatch(str(expected_hash)), 'Invalid verified source hash')
         actual = sha_file(cleanup.LIVE / name)
         if actual != expected_hash:
-            independent = cleanup.module_source_proof(name, actual)
+            independent = (cleanup.module_source_proof(name, actual)
+                           or cleanup.payment_source_proof(name, actual, expected, plan['currentImage']))
             require(independent, 'Live source has no current module publication proof: ' + name)
             proof_paths.update(Path(path) for path in independent if Path(path).name in CORE)
         source_inventory[name] = actual
