@@ -290,6 +290,8 @@ export class RoomScene extends Phaser.Scene {
     this.onReady();
     this.time.delayedCall(0, () => this.loadCatArtwork());
   }
+  /** The first character, for the picture in the page around the room. */
+  portrait(){return this.textures.getBase64(characterTexture(this,0),'down-6');}
   /** Objects and artwork of a hall are made when it is first seen: all of them at once take over a gigabyte. */
   private buildHall(hall:HallId){
     if(this.hallObjects.has(hall))return;
