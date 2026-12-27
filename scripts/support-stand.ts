@@ -44,7 +44,7 @@ for (const [i, name] of names.entries()) {
   const { ticket } = await support.view(id), number = ticket!.number; clock += 20 * 60_000;
   if (i > 0) await support.reply(operator, number, { id: randomUUID(), text: 'Здравствуй! Посмотрели, сейчас расскажем подробнее.', basis: Number.MAX_SAFE_INTEGER });
   if (i === 2) await say(id, 'Спасибо, жду.');
-  if (i === 4) await support.setStatus(operator, number, 'solved');
+  if (i === 4) await support.setStatus(operator, number, 'solved', Number.MAX_SAFE_INTEGER);
 }
 clock = now;
 setInterval(() => { clock = Date.now(); }, 1000);

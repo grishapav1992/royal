@@ -5,6 +5,7 @@ import { AdminConfirmation } from '../admin/confirmation';
 import { logFailure } from '../admin/failure';
 import { adminIds, supportStaffIds } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
+import { signupAddress } from '../signupLimit';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { SUPPORT_FILE_BYTES, SUPPORT_FILES_MAX, SUPPORT_FILE_TYPES, SUPPORT_PATH, type DeskPlayer, type DeskTicket, type SupportState } from '../../src/shared/support';
 import { SupportAssistant } from './assistant';
@@ -86,23 +87,25 @@ export function installSupport(app: Application, options: SupportOptions) {
 
   // ---- The assistant ----
   const thinking = new Set<string>(), running = new Set<Promise<void>>(); let stopped = false;
-  const answer = async (accountId: string) => {
+  const answer = async (accountId: string, address: string) => {
     const [{ talk, upTo }, data] = await Promise.all([support.history(accountId), facts.forAssistant(accountId)]), question = talk.filter(line => line.player).at(-1);
     if (!question) return;
     if (!assistant.available) return support.answer(accountId, upTo, { text: '', note: 'unavailable', offer: true });
-    const allowed = await support.consume(accountId);
+    // An account that has brought no money costs nothing to make, so such accounts are also counted by their address.
+    const newcomer = data.paid ? undefined : address, allowed = await support.consume(accountId, newcomer);
     const reply = allowed === 'ok' ? await assistant.ask(data.text, talk) : undefined;
+    if (!reply && allowed === 'ok') await support.release(accountId, newcomer);
     if (!reply) return support.answer(accountId, upTo, { text: '', note: allowed === 'account' ? 'limit' : 'unavailable', offer: true });
     return support.answer(accountId, upTo, { text: reply.reply, offer: reply.next === 'offer', operation: reply.operation === null ? undefined : data.operations[reply.operation] },
       reply.next === 'operator' ? { reason: reply.reason, topic: reply.topic || question.text, why: reply.why } : undefined);
   };
   /** The page does not wait for the answer in one long request: it asks for the state again. */
-  const think = (accountId: string) => {
+  const think = (accountId: string, address: string) => {
     if (stopped || thinking.has(accountId)) return;
     thinking.add(accountId);
     const work = (async () => {
       // A line that came while the first was being answered gets an answer of its own.
-      try { while (!stopped && await support.owed(accountId)) await answer(accountId); }
+      try { while (!stopped && await support.owed(accountId)) await answer(accountId, address); }
       catch (error) {
         logFailure('support-answer', error);
         await support.history(accountId).then(({ upTo }) => support.answer(accountId, upTo, { text: '', note: 'unavailable', offer: true })).catch(() => {});
@@ -121,9 +124,9 @@ export function installSupport(app: Application, options: SupportOptions) {
   }, perMinute(120));
   const player = (run: (accountId: string, req: Request, res: express.Response) => Promise<unknown>) => answered('support', (req, res) => run(res.locals.accountId, req, res));
   /** An answer owed since before a restart is taken up again as soon as the page asks. */
-  const state = async (accountId: string): Promise<SupportState> => {
+  const state = async (accountId: string, req: Request): Promise<SupportState> => {
     const owed = await support.owed(accountId), view = await support.view(accountId);
-    if (owed) think(accountId);
+    if (owed) think(accountId, signupAddress(req.ip));
     return { ...view, thinking: owed && !view.ticket, letters: !!letters };
   };
   app.get(SUPPORT_PATH, player(state));
@@ -146,11 +149,11 @@ export function installSupport(app: Application, options: SupportOptions) {
   const json = express.json({ limit: '16kb', inflate: false });
   app.post(SUPPORT_PATH + '/messages', json, player(async (accountId, req) => {
     await support.post(accountId, fields(req, 'id', 'text', 'files'));
-    return state(accountId);
+    return state(accountId, req);
   }));
-  app.post(SUPPORT_PATH + '/operator', json, player(async (accountId, req) => { fields(req); await support.callOperator(accountId); return state(accountId); }));
+  app.post(SUPPORT_PATH + '/operator', json, player(async (accountId, req) => { fields(req); await support.callOperator(accountId); return state(accountId, req); }));
   app.post(SUPPORT_PATH + '/seen', json, player(async (accountId, req) => { await support.markSeen(accountId, fields(req, 'seq').seq); return support.unread(accountId); }));
-  app.post(SUPPORT_PATH + '/new', json, player(async (accountId, req) => { fields(req); await support.startOver(accountId); return state(accountId); }));
+  app.post(SUPPORT_PATH + '/new', json, player(async (accountId, req) => { fields(req); await support.startOver(accountId); return state(accountId, req); }));
   app.use(SUPPORT_PATH, badBody);
   app.use(SUPPORT_PATH, (_req, res) => { res.status(405).json({ error: 'Операция не поддерживается.' }); });
 
@@ -184,13 +187,14 @@ export function installSupport(app: Application, options: SupportOptions) {
   app.get(DESK + '/tickets/:number', desk((actor, req) => ticket(actor, number(req))));
   app.get(DESK + '/files/:id', desk(async (_actor, req, res) => sendPicture(res, await support.file(req.params.id))));
   app.post(DESK + '/tickets/:number/reply', desk(async (actor, req) => {
-    const id = number(req), { accountId, letter } = await support.reply(actor, id, fields(req, 'id', 'text', 'basis'));
+    const id = number(req), { accountId, letter } = await support.reply(actor, id, fields(req, 'id', 'text', 'basis', 'force'));
     // The answer is saved whatever happens to the letter.
     if (letter && letters) void store.financeAdmin.player(accountId).then(person => letters.replied(person.email, id)).catch(() => false)
       .then(sent => sent ? undefined : support.letterFailed(id)).catch(error => logFailure('support-letter', error));
     return ticket(actor, id);
   }));
-  app.post(DESK + '/tickets/:number/status', desk(async (actor, req) => { const id = number(req); await support.setStatus(actor, id, fields(req, 'status').status); return ticket(actor, id); }));
+  app.post(DESK + '/tickets/:number/status', desk(async (actor, req) => { const id = number(req), { status, basis } = fields(req, 'status', 'basis'); await support.setStatus(actor, id, status, basis); return ticket(actor, id); }));
+  app.post(DESK + '/tickets/:number/mute', desk(async (actor, req) => { const id = number(req); await support.mute(actor, id, fields(req, 'muted').muted); return ticket(actor, id); }));
   app.use(DESK, badBody);
   app.use(DESK, (_req, res) => { res.status(404).json({ error: 'Действие не найдено.' }); });
 

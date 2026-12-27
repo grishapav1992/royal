@@ -38,9 +38,9 @@ export type SupportState = { ticket: SupportTicket | null; messages: SupportMess
   /** A letter tells about the answer of the operator. */ letters: boolean };
 
 export type DeskFilter = 'all' | SupportStatus;
-export type DeskRow = { number: number; playerId: string; player: string; topic: string; status: SupportStatus; updatedAt: number; /** The last word is the player's. */ unanswered: boolean };
-export type DeskList = { rows: DeskRow[]; count: number; unanswered: number };
+export type DeskRow = { number: number; playerId: string; player: string; topic: string; status: SupportStatus; updatedAt: number; /** The last word is the player's. */ unanswered: boolean; /** Since when the player waits; it means something only while unanswered. */ waitingSince: number };
+export type DeskList = { rows: DeskRow[]; count: number; unanswered: number; /** Per cent of the place for pictures in use. */ filesFull: number };
 export type DeskMessage = SupportMessage & { operator?: string; /** Pictures deleted after their time. */ gone?: number };
 /** email: for the owner only. balanceUnits null: the cashier did not answer; undefined: it is not connected. */
 export type DeskPlayer = { id: string; name: string; email?: string; joinedAt: number; blocked: boolean; balanceUnits?: string | null; operations: SupportOperation[] };
-export type DeskTicket = DeskRow & { reason: SupportReason; why: string; createdAt: number; messages: DeskMessage[]; seen: number; /** The player still has this ticket in the chat; otherwise an answer would reach nobody. */ shown: boolean; person: DeskPlayer; letters: boolean };
+export type DeskTicket = DeskRow & { reason: SupportReason; why: string; createdAt: number; messages: DeskMessage[]; seen: number; /** The player still has this ticket in the chat; otherwise an answer would reach nobody. */ shown: boolean; /** Until when an operator has stopped the lines of this player. */ mutedUntil?: number; person: DeskPlayer; letters: boolean };

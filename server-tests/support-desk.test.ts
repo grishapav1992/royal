@@ -9,12 +9,12 @@ import { AdminConfirmation } from '../server/admin/confirmation';
 import { installFinanceAdmin } from '../server/admin/routes';
 import { installPromoCodes } from '../server/promo/routes';
 import { SupportAssistant, type AssistantReply, type Service } from '../server/support/assistant';
-import { depositMeaning, searchMeaning, SupportFacts } from '../server/support/facts';
+import { depositMeaning, payoutProblem, searchMeaning, SupportFacts } from '../server/support/facts';
 import { installSupport } from '../server/support/routes';
 import { KEEP_MS, SupportStore } from '../server/support/store';
 import type { DeskList, DeskTicket, SupportState } from '../src/shared/support';
 
-const ORIGIN = 'http://localhost:5173', DAY = 86_400_000;
+const ORIGIN = 'http://localhost:5173', DAY = 86_400_000, MINUTE = 60_000, ALL = Number.MAX_SAFE_INTEGER;
 let now = Date.now(), url = '';
 type Signed = { token: string; account: { id: string; name: string; email: string } };
 const signIn = (name: string) => accounts.login(`support-${name}@example.test`) as unknown as Promise<Signed>;
@@ -128,7 +128,7 @@ test('a line written during an answer gets its own, and an answer cut by a resta
 test('an answer to a ticket the player has left is refused', async () => {
   const who = await signIn('left') as Signed; await write(who, 'Вопрос');
   const { ticket } = (await call(who, '/api/support/operator', {})).body as SupportState, path = '/api/admin/support/tickets/' + ticket!.number;
-  await call(operator, path + '/status', { status: 'solved' }); await call(who, '/api/support/new', {});
+  await call(operator, path + '/status', { status: 'solved', basis: ALL }); await call(who, '/api/support/new', {});
   const seen = (await call(operator, path)).body as DeskTicket; assert.equal(seen.shown, false);
   const sent = letters.length, refused = await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis: seen.messages.at(-1)!.seq });
   assert.equal(refused.status, 409); assert.equal(letters.length, sent); assert.equal((await call(operator, path)).body.status, 'solved');
@@ -199,20 +199,20 @@ test('a handover makes a ticket, a person answers, the player sees the badge and
 test('solving, reopening by the player, and a new question', async () => {
   const number = (await call(gleb, '/api/support')).body.ticket.number, path = '/api/admin/support/tickets/' + number;
   assert.equal((await call(gleb, '/api/support/new', {})).status, 409);
-  assert.equal((await call(operator, path + '/status', { status: 'solved' })).body.status, 'solved');
+  assert.equal((await call(operator, path + '/status', { status: 'solved', basis: ALL })).body.status, 'solved');
   assert.equal(last((await call(gleb, '/api/support')).body).note, 'solved');
   const again = await write(gleb, 'Не помогло');
   assert.deepEqual([again.ticket, again.messages.at(-2)!.text, last(again).note], [{ number, status: 'new' }, 'Не помогло', 'reopened']);
-  await call(operator, path + '/status', { status: 'solved' });
+  await call(operator, path + '/status', { status: 'solved', basis: ALL });
   const fresh = (await call(gleb, '/api/support/new', {})).body as SupportState;
   assert.deepEqual([fresh.ticket, fresh.messages], [null, []]);
-  assert.equal((await call(operator, path + '/status', { status: 'progress' })).status, 409);
+  assert.equal((await call(operator, path + '/status', { status: 'progress', basis: ALL })).status, 409);
 });
 
 test('only the staff opens the desk and an operator opens nothing else of the cabinet', async () => {
   for (const path of ['count', 'tickets', 'tickets/1001']) assert.equal((await call(anna, '/api/admin/support/' + path)).status, 403, path);
   assert.equal((await fetch(url + '/api/admin/support/count')).status, 401);
-  assert.equal((await call(operator, '/api/admin/support/tickets/1001/status', { status: 'solved' }, { 'x-royal-admin-account': owner.account.id })).status, 403);
+  assert.equal((await call(operator, '/api/admin/support/tickets/1001/status', { status: 'solved', basis: ALL }, { 'x-royal-admin-account': owner.account.id })).status, 403);
   assert.equal((await call(operator, '/api/admin/support/count', undefined, { Origin: 'https://evil.example' })).status, 403);
   assert.deepEqual([(await call(owner, '/api/admin/session')).body.role, (await call(operator, '/api/admin/session')).body.role], ['admin', 'operator']);
   for (const [path, body] of [['players/' + anna.account.id], ['chain'], ['promo/campaigns'], ['report', { source: 'payments', filters: {} }], ['search', { query: 'a' }], ['actions', {}], ['audit', {}]] as const)
@@ -243,7 +243,7 @@ test('the questions of a day end with an offer and the paid service is not asked
 
 test('pictures leave a month after the ticket is solved, talks without a ticket too', async () => {
   const number = (await call(vera, '/api/support')).body.ticket.number, path = '/api/admin/support/tickets/' + number;
-  await support.setStatus(owner.account.id, number, 'solved');
+  await support.setStatus(owner.account.id, number, 'solved', Number.MAX_SAFE_INTEGER);
   const file = (await support.ticket(number)).messages[0].files[0].id;
   now += KEEP_MS - DAY; await support.sweep(); assert.ok(await support.file(file));
   now += 2 * DAY; await support.sweep(); await assert.rejects(support.file(file), { status: 404 });
@@ -261,4 +261,96 @@ test('every state of a transfer has its reason', () => {
   const search = (over = {}) => [{ network: 'base', startedAt: at, expiresAt: at + DAY, found: false, active: true, ...over }], base = { id: 'base', paused: false };
   assert.match(searchMeaning(base, []), /не нажимал/); assert.match(searchMeaning(base, search()), /ищет перевод/);
   assert.match(searchMeaning(base, search({ active: false })), /не нашёл/); assert.match(searchMeaning({ ...base, paused: true }, search()), /Сеть на проверке/);
+});
+
+/** A ticket made without the network, for the limits that need many lines. */
+const ticketOf = async (name: string) => { const who = await signIn(name) as Signed; await support.post(who.account.id, { id: randomUUID(), text: 'Вопрос ' + name }); return { id: who.account.id, who, number: (await support.callOperator(who.account.id)).number }; };
+const post = (id: string, text = 'ещё') => { now += MINUTE; return support.post(id, { id: randomUUID(), text }); };
+
+test('a flood stops at ten lines without an answer, the operator can always answer, and a day has its own limit', async () => {
+  const { id, number } = await ticketOf('flood'), refused = { status: 429 };
+  for (let i = 0; i < 10; i++) await post(id);
+  await assert.rejects(post(id), { ...refused, message: /10 сообщений подряд/ });
+  assert.ok((await support.ticket(number)).messages.some(m => m.text === 'Вопрос flood'), 'the question stays in sight');
+  await support.reply(operator.account.id, number, { id: randomUUID(), text: 'Смотрим.', basis: ALL });
+  // Eleven lines are sent by now, so 49 are left of the sixty.
+  let sent = 11;
+  for (;; sent++) { if ((sent - 11) % 10 === 0) await support.reply(operator.account.id, number, { id: randomUUID(), text: 'Да.', basis: ALL }); if (await post(id).then(() => false, error => { assert.match(error.message, /60 сообщений/); return true; })) break; }
+  assert.equal(sent, 60);
+  now += DAY; await post(id);
+});
+
+test('an answer overtaken by the player can be sent all the same and the new line still waits', async () => {
+  const { who, number } = await ticketOf('overtake'), path = '/api/admin/support/tickets/' + number, basis = (await support.ticket(number)).messages.at(-1)!.seq;
+  await post(who.account.id, 'Успел дописать');
+  // Neither an answer nor a status passes over a line the operator has not read.
+  assert.deepEqual([(await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis })).body.code, (await call(operator, path + '/status', { status: 'solved', basis })).body.code], ['support_newer', 'support_newer']);
+  assert.equal((await call(operator, path + '/status', { status: 'solved' })).status, 400);
+  let ticket = (await call(operator, path)).body as DeskTicket; assert.deepEqual([ticket.status, ticket.unanswered], ['new', true]);
+  ticket = (await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis, force: true })).body;
+  assert.deepEqual([ticket.status, ticket.unanswered, ticket.messages.at(-1)!.text], ['progress', true, 'Ответ']);
+  ticket = (await call(operator, path + '/status', { status: 'solved', basis: ticket.messages.at(-1)!.seq })).body; assert.deepEqual([ticket.status, ticket.unanswered], ['solved', false]);
+});
+
+test('an operator stops the lines of a player for a day and lets them through again', async () => {
+  const { who, number } = await ticketOf('muted'), path = '/api/admin/support/tickets/' + number, write = () => call(who, '/api/support/messages', { id: randomUUID(), text: 'спам' });
+  assert.equal((await call(who, path + '/mute', { muted: true })).status, 403);
+  assert.ok((await call(operator, path + '/mute', { muted: true })).body.mutedUntil > now);
+  for (const refused of [await write(), await call(who, '/api/support/files', await picture())]) assert.equal(refused.status, 403);
+  await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis: ALL });
+  assert.equal(last((await call(who, '/api/support')).body).text, 'Ответ', 'the answer still arrives');
+  assert.equal((await call(operator, path + '/mute', { muted: false })).body.mutedUntil, undefined); assert.equal((await write()).status, 200);
+  await call(operator, path + '/mute', { muted: true }); now += DAY + 1; assert.equal((await write()).status, 200, 'the stop ends by itself');
+});
+
+test('whoever waits longer stands higher, however often the other one writes', async () => {
+  const quiet = await ticketOf('quiet'); now += MINUTE; const loud = await ticketOf('loud');
+  for (let i = 0; i < 5; i++) await post(loud.id);
+  const order = (await support.list('all', 1)).rows.map(row => row.number);
+  assert.ok(order.indexOf(quiet.number) < order.indexOf(loud.number));
+});
+
+test('accounts without money cannot use up the questions of the others', async () => {
+  const own = new SupportStore(accounts, { accountDaily: 6, globalDaily: 20 }, () => now + 40 * DAY); await own.ready;
+  const ids = await Promise.all(Array.from({ length: 12 }, async (_, i) => (await signIn('bot' + i)).account.id)), ask = async (id: string, address?: string) => own.consume(id, address);
+  assert.deepEqual([await ask(ids[0]!, 'a'), await ask(ids[0]!, 'a'), await ask(ids[0]!, 'a')], ['ok', 'ok', 'account'], 'a third of the questions of a player');
+  for (const i of [1, 2, 3, 4, 5]) for (let n = 0; n < 2; n++) assert.equal(await ask(ids[i]!, 'a'), 'ok');
+  assert.equal(await ask(ids[6]!, 'a'), 'account', 'the address is used up');
+  assert.equal(await ask(ids[6]!, 'b'), 'ok'); assert.equal(await ask(ids[6]!, 'b'), 'ok');
+  assert.equal(await ask(ids[7]!, 'c'), 'global', 'newcomers stop at 70 per cent');
+  for (let n = 0; n < 6; n++) assert.equal(await ask(anna.account.id), 'ok');
+  assert.equal(await ask(boris.account.id), 'global');
+  await own.release(anna.account.id); assert.equal(await ask(boris.account.id), 'ok', 'a returned question is free again');
+});
+
+test('a question no service answered is given back', async () => {
+  const who = await signIn('outage') as Signed; answers = { a6api: () => 503, codex: () => 503 };
+  for (let i = 0; i < 8; i++) { now += MINUTE; assert.equal(last(await write(who, 'Вопрос ' + i)).note, 'unavailable'); }
+  now += 2 * MINUTE; answers = { a6api: () => said(), codex: () => said() };
+  assert.equal(last(await write(who, 'Снова')).text, 'Ответ.');
+});
+
+test('only real money through the cashier makes a player more than a newcomer', async () => {
+  const paid = async (deposits: object[], networks = [{ id: 'base', name: 'Base', paused: false, tokens: [] }] as object[]) => (await new SupportFacts(store, { ...money, chain: async () => ({ minDepositUnits: '10000000', pooledUnits: '0', networks, searches: [], deposits }),
+    chainPayouts: async () => ({ enabled: true, networks: [], payouts: [] }) }).forAssistant(anna.account.id)).paid;
+  const row = (state: string) => ({ network: 'base', networkName: 'Base', token: 'USDC', units: '20000000', state, createdAt: at });
+  assert.deepEqual([await paid([]), await paid([row('below_minimum')]), await paid([row('credited')], [{ id: 'base', name: 'Base', paused: false, tokens: [], test: true }]), await paid([row('credited')])], [false, false, false, true]);
+});
+
+test('a new account keeps few pictures, and those of a forgotten ticket leave after a month', async () => {
+  const { id, number } = await ticketOf('pictures'), body = Buffer.from('picture');
+  await support.db.prepare('UPDATE accounts SET created_at=? WHERE id=?').run(now, id);
+  const saved = []; for (let i = 0; i < 9; i++) saved.push(await support.saveFile(id, body));
+  await assert.rejects(support.saveFile(id, body), { status: 429 });
+  await support.db.prepare('UPDATE accounts SET created_at=? WHERE id=?').run(now - 8 * DAY, id); await support.saveFile(id, body);
+  now += MINUTE; await support.post(id, { id: randomUUID(), text: '', files: [saved[0]!.id] });
+  now += KEEP_MS - DAY; await support.sweep(); assert.ok(await support.file(saved[0]!.id));
+  now += 2 * DAY; await support.sweep(); await assert.rejects(support.file(saved[0]!.id), { status: 404 });
+  assert.equal((await support.ticket(number)).status, 'new', 'the ticket itself stays');
+});
+
+test('the assistant gets the reason of the cashier when a network pays nothing', () => {
+  assert.match(payoutProblem({ withdrawalsLeft: 0, leftUnits: '0' }).problem!, /максимальное количество выводов/);
+  assert.match(payoutProblem({ withdrawalsLeft: 2, leftUnits: '0' }).problem!, /недоступен/);
+  assert.deepEqual([payoutProblem({ withdrawalsLeft: 2, leftUnits: '5' }), payoutProblem({ leftUnits: '0' })], [{}, {}]);
 });

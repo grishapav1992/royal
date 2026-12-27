@@ -21,7 +21,7 @@ test('an operator sees only the tickets, reads a screenshot, answers and closes 
   const field = page.getByLabel('Ответ игроку'), text = `Нашли перевод ${Date.now()}`; await field.fill(text);
   await page.waitForResponse(response => response.url().includes('watch=1') && response.url().includes('/tickets/1001'), { timeout: 20_000 });
   await expect(field).toHaveValue(text); await expect(field).toBeFocused();
-  await page.getByRole('button', { name: 'Отправить' }).click();
+  await page.getByRole('button', { name: 'Отправить', exact: true }).click();
   await expect(page.locator('.desk-line.is-operator').last()).toContainText(text); await expect(field).toHaveValue('');
   await expect(page.getByLabel('Статус')).toHaveValue('waiting');
   await page.getByLabel('Статус').selectOption('solved'); await expect(page.locator('.desk-note').last()).toContainText('Заявка решена');
@@ -38,8 +38,20 @@ test('the owner opens the section from the menu of a phone and goes back to the 
   await expect(page.locator('.desk-list li')).toHaveCount(6); await fits(page);
   await page.locator('[data-ticket="1002"]').click(); await expect(page.getByRole('heading', { name: 'Заявка № 1002' })).toBeVisible();
   await expect(page.locator('.desk-list')).toBeHidden(); await expect(page.locator('.desk-person')).toContainText('@'); await fits(page);
-  await expect(page.getByRole('button', { name: 'Отправить' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeInViewport();
   await page.getByRole('button', { name: 'К списку заявок' }).click(); await expect(page.locator('.desk-list')).toBeVisible(); await expect(page.locator('.desk-talk')).toBeHidden();
+});
+
+test('the operator answers a player who keeps writing and stops the flood', async ({ page }) => {
+  await enter(page, 'operator'); await page.locator('[data-ticket="1004"]').click(); await expect(page.getByRole('heading', { name: 'Заявка № 1004' })).toBeVisible();
+  const force = page.getByRole('button', { name: 'Отправить всё равно' }), text = `Ответ ${Date.now()}`; await expect(force).toBeHidden();
+  // The player writes between the reading and the answer: the server says so once.
+  await page.route('**/tickets/1004/reply', route => route.fulfill({ status: 409, json: { error: 'Игрок написал ещё.', code: 'support_newer' } }), { times: 1 });
+  await page.getByLabel('Ответ игроку').fill(text); await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await expect(force).toBeVisible(); await force.click();
+  await expect(page.locator('.desk-line.is-operator').last()).toContainText(text); await expect(force).toBeHidden();
+  await page.getByRole('button', { name: 'Ограничить на сутки' }).click(); await expect(page.locator('.desk-person')).toContainText('Остановлены до');
+  await fits(page); await page.getByRole('button', { name: 'Снять ограничение' }).click(); await expect(page.getByRole('button', { name: 'Ограничить на сутки' })).toBeVisible();
 });
 
 test('a filter of another section does not touch the ticket that was open', async ({ page }) => {

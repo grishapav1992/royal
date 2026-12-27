@@ -11,11 +11,23 @@ import { SUPPORT_FILES_MAX, SUPPORT_STATUSES, SUPPORT_TEXT_MAX, type DeskFilter,
 const MINUTE = 60_000, DAY = 86_400_000;
 /** A conversation with the assistant goes on for a day after each line; later the player starts anew. */
 const TALK_AGE = DAY;
-/** Pictures live this long after the ticket is solved, talks without a ticket this long in all. */
+/** Pictures live this long after the last line or the solving of the ticket, talks without a ticket this long in all. */
 export const KEEP_MS = 30 * DAY;
 const PER_MINUTE = 8, FILES_PER_DAY = 20, TICKETS_PER_DAY = 5, SHOWN = 200, PAGE = 30;
+/** Lines of one player in a day, and in a ticket one after another until a person answers: nobody buries the desk or keeps it from answering. */
+const LINES_PER_DAY = 60, LINES_UNANSWERED = 10;
+/** An operator stops the lines of a player for this long. */
+const MUTE_MS = DAY;
 /** Pictures kept at one time: of one player, and the size of all of them, so nobody fills the disk of the database. */
 const FILES_KEPT = 60, ALL_FILES_BYTES = 2 * 1024 ** 3;
+/** An account of the last week keeps fewer, and all such accounts together fill half of the place at most: the rest stays for the others. */
+const NEW_ACCOUNT_MS = 7 * DAY, NEW_FILES_KEPT = 9, NEW_FILES_BYTES = ALL_FILES_BYTES / 2;
+
+/**
+ * A newcomer is a player without a real deposit or withdrawal. Accounts cost nothing, so newcomers get a third of the questions, share twice
+ * the questions of one player per network address, and leave the last 30% of the club's questions to the others.
+ */
+const newcomerLimits = ({ accountDaily, globalDaily }: SupportLimits) => ({ account: Math.ceil(accountDaily / 3), address: accountDaily * 2, all: Math.floor(globalDaily * 0.7) });
 
 export type SupportLimits = { accountDaily: number; globalDaily: number };
 export function supportLimits(env: NodeJS.ProcessEnv = process.env): SupportLimits {
@@ -58,7 +70,7 @@ export class SupportStore {
         number BIGINT GENERATED ALWAYS AS IDENTITY (START WITH 1001) PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
         status TEXT NOT NULL CHECK(status IN ('new','progress','waiting','solved')), topic TEXT NOT NULL, reason TEXT NOT NULL, why TEXT NOT NULL DEFAULT '',
         shown BOOLEAN NOT NULL DEFAULT TRUE, unanswered BOOLEAN NOT NULL DEFAULT TRUE, seen BIGINT NOT NULL DEFAULT 0, letter_after BIGINT NOT NULL DEFAULT 0,
-        created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, solved_at BIGINT)`,
+        waiting_since BIGINT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, solved_at BIGINT)`,
       'CREATE UNIQUE INDEX support_tickets_shown_v1 ON support_tickets(account_id) WHERE shown',
       'CREATE INDEX support_tickets_account_v1 ON support_tickets(account_id,created_at)',
       'CREATE INDEX support_tickets_status_v1 ON support_tickets(status,updated_at)',
@@ -78,6 +90,7 @@ export class SupportStore {
       `CREATE TABLE support_usage(
         day TEXT NOT NULL, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, calls INTEGER NOT NULL, PRIMARY KEY(day,account_id))`,
       'CREATE INDEX support_usage_account_v1 ON support_usage(account_id)',
+      'CREATE TABLE support_mutes(account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, until BIGINT NOT NULL, operator_id TEXT NOT NULL)',
     ] }));
     this.ready.catch(() => {});
   }
@@ -133,6 +146,13 @@ export class SupportStore {
         line.offer === true, line.files ?? 0, line.operatorId ?? null, line.answers ?? null, this.now());
     return Number(row!.seq);
   }
+  private async mutedUntil(accountId: string) {
+    const row = await this.db.prepare('SELECT until FROM support_mutes WHERE account_id=? AND until>?').get(accountId, this.now());
+    return row ? Number(row.until) : undefined;
+  }
+  private async mayWrite(accountId: string) {
+    if (await this.mutedUntil(accountId)) throw new AuthError(403, 'Оператор остановил твои сообщения на сутки. Его ответы ты увидишь здесь.', 'support_muted');
+  }
   /** A line of the player. The same request id makes one line however often it is sent. */
   async post(accountId: string, value: { id?: unknown; text?: unknown; files?: unknown }): Promise<Posted> {
     const id = uuid(value.id), files = value.files ?? [];
@@ -143,8 +163,15 @@ export class SupportStore {
       const known = await this.db.prepare('SELECT seq FROM support_messages WHERE account_id=? AND request_id=?').get(accountId, id);
       const ticket = await this.shownTicket(accountId);
       if (known) return { seq: Number(known.seq), ticket: ticket && { number: ticket.number, status: ticket.status } };
-      const recent = await this.db.prepare("SELECT count(*)::int AS n FROM support_messages WHERE account_id=? AND author='player' AND created_at>?").get(accountId, this.now() - MINUTE);
+      await this.mayWrite(accountId);
+      const recent = await this.db.prepare("SELECT count(*)::int AS today,count(*) FILTER (WHERE created_at>?)::int AS n FROM support_messages WHERE account_id=? AND author='player' AND created_at>?").get(this.now() - MINUTE, accountId, this.now() - DAY);
       if (Number(recent!.n) >= PER_MINUTE) throw new AuthError(429, 'Слишком много сообщений подряд. Подожди минуту.');
+      if (Number(recent!.today) >= LINES_PER_DAY) throw new AuthError(429, 'Сегодня уже отправлено 60 сообщений. Остальное можно написать завтра.');
+      if (ticket) {
+        const waiting = await this.db.prepare(`SELECT count(*)::int AS n FROM support_messages WHERE ticket=? AND author='player'
+          AND seq>(SELECT coalesce(max(seq),0) FROM support_messages WHERE ticket=? AND (operator_id IS NOT NULL OR note='ticket'))`).get(ticket.number, ticket.number);
+        if (Number(waiting!.n) >= LINES_UNANSWERED) throw new AuthError(429, 'Оператор уже получил 10 сообщений подряд. Дождись ответа, потом можно написать ещё.');
+      }
       const seq = await this.add(accountId, { author: 'player', text, ticket: ticket?.number, requestId: id, files: files.length });
       if (files.length) {
         const taken = await this.db.prepare('UPDATE support_files SET message=? WHERE account_id=? AND message IS NULL AND id=ANY(?::text[])').run(seq, accountId, files);
@@ -153,7 +180,7 @@ export class SupportStore {
       if (!ticket) return { seq, ticket: null };
       const status = ticket.status === 'solved' ? 'new' : ticket.status === 'waiting' ? 'progress' : ticket.status;
       if (ticket.status === 'solved') await this.add(accountId, { author: 'note', note: 'reopened', ticket: ticket.number });
-      await this.db.prepare('UPDATE support_tickets SET status=?,unanswered=TRUE,updated_at=?,solved_at=NULL WHERE number=?').run(status, this.now(), ticket.number);
+      await this.db.prepare('UPDATE support_tickets SET status=?,waiting_since=CASE WHEN unanswered THEN waiting_since ELSE ? END,unanswered=TRUE,updated_at=?,solved_at=NULL WHERE number=?').run(status, this.now(), this.now(), ticket.number);
       return { seq, ticket: { number: ticket.number, status } };
     });
   }
@@ -194,6 +221,7 @@ export class SupportStore {
     return this.own(accountId, async () => {
       const ticket = await this.shownTicket(accountId);
       if (ticket) return { number: ticket.number, status: ticket.status };
+      await this.mayWrite(accountId);
       const rows = await this.talk(accountId), first = rows.filter(row => row.author === 'player').at(-1);
       if (!first) throw new AuthError(400, 'Сначала напиши вопрос, и мы передадим его оператору.');
       const failed = rows[0].author === 'note';
@@ -204,8 +232,8 @@ export class SupportStore {
     const now = this.now(), today = await this.db.prepare('SELECT count(*)::int AS n FROM support_tickets WHERE account_id=? AND created_at>?').get(accountId, now - DAY);
     if (Number(today!.n) >= TICKETS_PER_DAY) throw new AuthError(429, 'Сегодня уже создано 5 заявок. Напиши завтра или продолжи в последней заявке.');
     const title = topic.replace(/\s+/g, ' ').trim(), short = title.length > 90 ? title.slice(0, 89).trimEnd() + '…' : title || 'Скриншот без описания';
-    const row = await this.db.prepare('INSERT INTO support_tickets(account_id,status,topic,reason,why,created_at,updated_at) VALUES(?,?,?,?,?,?,?) RETURNING number')
-      .get(accountId, 'new', short, reason, why, now, now);
+    const row = await this.db.prepare('INSERT INTO support_tickets(account_id,status,topic,reason,why,waiting_since,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) RETURNING number')
+      .get(accountId, 'new', short, reason, why, now, now, now);
     const number = Number(row!.number);
     await this.db.prepare('UPDATE support_messages SET ticket=? WHERE account_id=? AND ticket IS NULL AND created_at>?').run(number, accountId, now - TALK_AGE);
     await this.add(accountId, { author: 'note', note: 'ticket', ticket: number });
@@ -222,11 +250,12 @@ export class SupportStore {
 
   /** Refused before the picture is decoded; saveFile checks once more under the lock. */
   async mayUpload(accountId: string) {
-    await this.ready;
+    await this.ready; await this.mayWrite(accountId);
     const row = await this.db.prepare('SELECT count(*)::int AS n FROM support_files WHERE account_id=? AND created_at>?').get(accountId, this.now() - DAY);
     if (Number(row!.n) >= FILES_PER_DAY) throw new AuthError(429, 'Сегодня уже приложено 20 скриншотов. Остальные можно добавить завтра.');
-    const kept = await this.db.prepare('SELECT count(*) FILTER (WHERE account_id=?)::int AS mine,coalesce(sum(size),0)::bigint AS bytes FROM support_files').get(accountId);
-    if (Number(kept!.mine) >= FILES_KEPT || Number(kept!.bytes) >= ALL_FILES_BYTES) throw new AuthError(429, 'Сейчас скриншот приложить не получится. Опиши словами, что на нём.');
+    const since = this.now() - NEW_ACCOUNT_MS, kept = (await this.db.prepare(`SELECT count(*) FILTER (WHERE f.account_id=?)::int AS mine,coalesce(sum(f.size),0)::bigint AS bytes,
+      coalesce(sum(f.size) FILTER (WHERE a.created_at>?),0)::bigint AS fresh,(SELECT created_at>? FROM accounts WHERE id=?) AS newcomer FROM support_files f JOIN accounts a ON a.id=f.account_id`).get(accountId, since, since, accountId))!;
+    if (Number(kept.mine) >= (kept.newcomer ? NEW_FILES_KEPT : FILES_KEPT) || Number(kept.bytes) >= ALL_FILES_BYTES || kept.newcomer && Number(kept.fresh) >= NEW_FILES_BYTES) throw new AuthError(429, 'Сейчас скриншот приложить не получится. Опиши словами, что на нём.');
   }
   async saveFile(accountId: string, body: Buffer): Promise<SupportFile> {
     return this.own(accountId, async () => {
@@ -241,36 +270,50 @@ export class SupportStore {
     await this.ready;
     const row = accountId !== undefined ? await this.db.prepare('SELECT body FROM support_files WHERE id=? AND account_id=?').get(uuid(id), accountId)
       : await this.db.prepare('SELECT f.body FROM support_files f JOIN support_messages m ON m.seq=f.message WHERE f.id=? AND m.ticket IS NOT NULL').get(uuid(id));
-    if (!row) throw new AuthError(404, 'Скриншот не найден. Он хранится 30 дней после решения заявки.');
+    if (!row) throw new AuthError(404, 'Скриншот не найден. Он хранится 30 дней после последнего сообщения или решения заявки.');
     return row.body as Buffer;
   }
 
-  /** Reserves one question to the paid service. */
-  async consume(accountId: string): Promise<'ok' | 'account' | 'global'> {
+  /** Questions of newcomers by network address, today only and only in memory: addresses are not kept in the database. */
+  private addresses = { day: '', calls: new Map<string, number>() };
+  private fromAddress(address: string, change: number) {
+    const day = utcDay(this.now()); if (this.addresses.day !== day) this.addresses = { day, calls: new Map() };
+    const calls = Math.max(0, (this.addresses.calls.get(address) ?? 0) + change); if (change) this.addresses.calls.set(address, calls);
+    return calls;
+  }
+  /** Reserves one question to the paid service. newcomer: the address of a player who has not brought money yet. */
+  async consume(accountId: string, newcomer?: string): Promise<'ok' | 'account' | 'global'> {
     await this.ready;
-    const today = utcDay(this.now());
+    const today = utcDay(this.now()), fresh = newcomer === undefined ? undefined : newcomerLimits(this.limits);
     return this.db.transaction(async () => {
       const row = await this.db.prepare('SELECT coalesce(sum(calls),0)::int AS total,coalesce(sum(calls) FILTER (WHERE account_id=?),0)::int AS mine FROM support_usage WHERE day=?').get(accountId, today);
-      if (Number(row!.mine) >= this.limits.accountDaily) return 'account';
-      if (Number(row!.total) >= this.limits.globalDaily) return 'global';
+      if (Number(row!.mine) >= (fresh?.account ?? this.limits.accountDaily) || fresh && this.fromAddress(newcomer!, 0) >= fresh.address) return 'account';
+      if (Number(row!.total) >= (fresh?.all ?? this.limits.globalDaily)) return 'global';
       await this.db.prepare('INSERT INTO support_usage(day,account_id,calls) VALUES(?,?,1) ON CONFLICT(day,account_id) DO UPDATE SET calls=support_usage.calls+1').run(today, accountId);
+      if (fresh) this.fromAddress(newcomer!, 1);
       return 'ok';
     }, { lockKey: 'support-usage' });
+  }
+  /** Gives the question back when no service answered it. */
+  async release(accountId: string, newcomer?: string) {
+    await this.db.prepare('UPDATE support_usage SET calls=calls-1 WHERE day=? AND account_id=? AND calls>0').run(utcDay(this.now()), accountId);
+    if (newcomer !== undefined) this.fromAddress(newcomer, -1);
   }
 
   // The desk of the operator.
   private rowOf(row: DatabaseRow): DeskRow {
     return { number: Number(row.number), playerId: String(row.account_id), player: String(row.player), topic: String(row.topic), status: row.status as SupportStatus,
-      updatedAt: Number(row.updated_at), unanswered: row.unanswered === true };
+      updatedAt: Number(row.updated_at), unanswered: row.unanswered === true, waitingSince: Number(row.waiting_since) };
   }
   async list(filter: unknown, page: unknown): Promise<DeskList> {
     const wanted = filter as DeskFilter;
     if (wanted !== 'all' && !SUPPORT_STATUSES.includes(wanted) || !Number.isSafeInteger(page) || (page as number) < 1 || (page as number) > 10_000) throw new AuthError(400, 'Некорректный фильтр заявок.');
     await this.ready;
     const rows = await this.db.prepare(`SELECT t.*,a.name AS player FROM support_tickets t JOIN accounts a ON a.id=t.account_id WHERE ?='all' OR t.status=?
-      ORDER BY t.unanswered DESC,t.updated_at DESC,t.number DESC LIMIT ${PAGE} OFFSET ?`).all(wanted, wanted, ((page as number) - 1) * PAGE);
+      ORDER BY t.unanswered DESC,CASE WHEN t.unanswered THEN t.waiting_since END,t.updated_at DESC,t.number DESC LIMIT ${PAGE} OFFSET ?`).all(wanted, wanted, ((page as number) - 1) * PAGE);
     const count = await this.db.prepare("SELECT count(*)::int AS n FROM support_tickets WHERE ?='all' OR status=?").get(wanted, wanted);
-    return { rows: rows.map(row => this.rowOf(row)), count: Number(count!.n), unanswered: await this.unanswered() };
+    const files = await this.db.prepare('SELECT coalesce(sum(size),0)::bigint AS bytes FROM support_files').get();
+    return { rows: rows.map(row => this.rowOf(row)), count: Number(count!.n), unanswered: await this.unanswered(), filesFull: Math.min(100, Math.floor(Number(files!.bytes) / ALL_FILES_BYTES * 100)) };
   }
   async unanswered() {
     await this.ready;
@@ -289,37 +332,53 @@ export class SupportStore {
     const files = await this.filesOf(lines.filter(line => Number(line.files)).map(line => Number(line.seq)));
     const messages = lines.map((line): DeskMessage => { const message = this.message(line, files), gone = Number(line.files) - message.files.length;
       return { ...message, ...(line.operator ? { operator: String(line.operator) } : {}), ...(gone > 0 ? { gone } : {}) }; });
-    return { ...this.rowOf(row), reason: row.reason as SupportReason, why: String(row.why), createdAt: Number(row.created_at), seen: Number(row.seen), shown: row.shown === true, messages };
+    return { ...this.rowOf(row), reason: row.reason as SupportReason, why: String(row.why), createdAt: Number(row.created_at), seen: Number(row.seen), shown: row.shown === true, mutedUntil: await this.mutedUntil(String(row.account_id)), messages };
   }
   /**
    * The answer of a person. basis: the last line the operator had on the screen, so an answer never misses what the player has just added.
+   * force: the operator has seen the refusal and answers all the same; the ticket then still waits for an answer.
    * letter: the first answer the player has not seen yet; the next ones send no more letters.
    */
-  async reply(operatorId: string, number: unknown, value: { id?: unknown; text?: unknown; basis?: unknown }) {
+  async reply(operatorId: string, number: unknown, value: { id?: unknown; text?: unknown; basis?: unknown; force?: unknown }) {
     const id = uuid(value.id), text = supportText(value.text, true), { account_id } = await this.found(number), accountId = String(account_id);
-    if (!Number.isSafeInteger(value.basis)) throw new AuthError(400, 'Некорректный запрос.');
+    if (!Number.isSafeInteger(value.basis) || ![undefined, true].includes(value.force as undefined)) throw new AuthError(400, 'Некорректный запрос.');
     return this.own(accountId, async () => {
       if (await this.db.prepare('SELECT 1 FROM support_messages WHERE account_id=? AND request_id=?').get(accountId, id)) return { accountId, letter: false };
-      const newer = await this.db.prepare("SELECT 1 FROM support_messages WHERE ticket=? AND author='player' AND seq>? LIMIT 1").get(number, value.basis);
+      const newer = await this.newer(number, value.basis);
       const before = (await this.db.prepare('SELECT seen,letter_after,shown FROM support_tickets WHERE number=?').get(number))!;
       if (!before.shown) throw new AuthError(409, 'Игрок уже начал новый разговор и ответ в этой заявке не увидит.');
-      if (newer) throw new AuthError(409, 'Игрок написал ещё. Прочитай новое сообщение и отправь ответ ещё раз.', 'support_newer');
+      if (newer && !value.force) throw new AuthError(409, 'Игрок написал ещё. Прочитай новое сообщение и отправь ответ ещё раз.', 'support_newer');
       const seq = await this.add(accountId, { author: 'operator', text, ticket: number as number, requestId: id, operatorId }), now = this.now();
       const letter = Number(before.letter_after) <= Number(before.seen);
-      await this.db.prepare(`UPDATE support_tickets SET status='waiting',unanswered=FALSE,updated_at=?,solved_at=NULL,letter_after=CASE WHEN ? THEN ? ELSE letter_after END WHERE number=?`)
-        .run(now, letter, seq, number);
+      await this.db.prepare(`UPDATE support_tickets SET status=?,unanswered=?,updated_at=?,solved_at=NULL,letter_after=CASE WHEN ? THEN ? ELSE letter_after END WHERE number=?`)
+        .run(newer ? 'progress' : 'waiting', newer, now, letter, seq, number);
       return { accountId, letter };
+    });
+  }
+  private async newer(number: unknown, basis: unknown) {
+    return !!await this.db.prepare("SELECT 1 FROM support_messages WHERE ticket=? AND author='player' AND seq>? LIMIT 1").get(number, basis);
+  }
+  /** Stops the lines of a player for a day or lets them through again; the answers of the operator still reach the player. */
+  async mute(operatorId: string, number: unknown, muted: unknown) {
+    if (typeof muted !== 'boolean') throw new AuthError(400, 'Некорректный запрос.');
+    const accountId = String((await this.found(number)).account_id);
+    await this.own(accountId, async () => {
+      if (muted) await this.db.prepare('INSERT INTO support_mutes(account_id,until,operator_id) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET until=excluded.until,operator_id=excluded.operator_id').run(accountId, this.now() + MUTE_MS, operatorId);
+      else await this.db.prepare('DELETE FROM support_mutes WHERE account_id=?').run(accountId);
     });
   }
   /** The next answer tries a letter again. */
   async letterFailed(number: number) { await this.ready; await this.db.prepare('UPDATE support_tickets SET letter_after=0 WHERE number=?').run(number); }
-  async setStatus(operatorId: string, number: unknown, status: unknown) {
+  /** basis: as in reply, so a status never puts out a line the operator has not read. */
+  async setStatus(operatorId: string, number: unknown, status: unknown, basis: unknown) {
     if (!SUPPORT_STATUSES.includes(status as SupportStatus)) throw new AuthError(400, 'Некорректный статус заявки.');
+    if (!Number.isSafeInteger(basis)) throw new AuthError(400, 'Некорректный запрос.');
     const accountId = String((await this.found(number)).account_id);
     await this.own(accountId, async () => {
       const now = this.now(), before = (await this.db.prepare('SELECT status,shown FROM support_tickets WHERE number=?').get(number))!;
       if (before.status === status) return;
       if (before.status === 'solved' && !before.shown) throw new AuthError(409, 'Игрок уже начал новый разговор. Эту заявку открыть нельзя.');
+      if (await this.newer(number, basis)) throw new AuthError(409, 'Игрок написал ещё. Прочитай новое сообщение и выбери статус ещё раз.', 'support_newer');
       await this.db.prepare('UPDATE support_tickets SET status=?,updated_at=?,solved_at=?,unanswered=unanswered AND ? WHERE number=?')
         .run(status, now, status === 'solved' ? now : null, status === 'new' || status === 'progress', number);
       if (status === 'solved' || before.status === 'solved') await this.add(accountId, { author: 'note', note: status === 'solved' ? 'solved' : 'reopened', ticket: number as number, operatorId });
@@ -330,9 +389,10 @@ export class SupportStore {
   async sweep() {
     await this.ready;
     const now = this.now(), old = now - KEEP_MS;
-    await this.db.prepare(`DELETE FROM support_files f USING support_messages m,support_tickets t WHERE m.seq=f.message AND t.number=m.ticket AND t.solved_at<?`).run(old);
+    await this.db.prepare(`DELETE FROM support_files f USING support_messages m,support_tickets t WHERE m.seq=f.message AND t.number=m.ticket AND t.updated_at<?`).run(old);
     await this.db.prepare('DELETE FROM support_files WHERE message IS NULL AND created_at<?').run(now - DAY);
     await this.db.prepare('DELETE FROM support_messages WHERE ticket IS NULL AND created_at<?').run(old);
+    await this.db.prepare('DELETE FROM support_mutes WHERE until<?').run(now);
     await this.db.prepare('DELETE FROM support_usage WHERE day<?').run(utcDay(now - 7 * DAY));
   }
 }

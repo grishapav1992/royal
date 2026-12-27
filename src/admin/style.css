@@ -550,6 +550,10 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
 .desk-operation .badge{white-space:normal}
 .desk-operation.is-inline{margin-bottom:8px;padding:0 0 8px;border-color:#d5d7e2}
 .desk-only{margin-top:14px}
+.desk-person h3~.secondary{margin-top:10px}
+.desk-send{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.desk-full{margin:0;padding:11px 14px;border-radius:8px;background:#fbf1e0;color:#6f470c;font-size:14px}
+.desk-full[hidden],.desk-send [hidden]{display:none}
 @media(max-width:1240px) and (min-width:901px){
   .desk{grid-template-columns:minmax(210px,250px) minmax(0,1fr)}
   .desk-person{grid-column:1/-1}

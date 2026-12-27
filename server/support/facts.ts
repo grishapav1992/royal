@@ -61,6 +61,12 @@ export function searchMeaning(network: Pick<Network, 'id' | 'paused'>, searches:
   if (search.active) return `Касса ищет перевод с ${moscow(search.startedAt)} до ${moscow(search.expiresAt)}.`;
   return search.found ? 'Последний поиск нашёл перевод.' : 'Последний поиск шёл сутки и перевода не нашёл: нужно сверить сеть, монету и адрес там, откуда отправляли.';
 }
+/** Why the network pays nothing now, in the words of the cashier (payoutProblem in src/ui/CryptoWalletUI.ts). */
+export function payoutProblem(network: Pick<ChainPayoutsSnapshot['networks'][number], 'withdrawalsLeft' | 'leftUnits'>): { problem?: string } {
+  if (network.withdrawalsLeft === 0) return { problem: 'Достигнуто максимальное количество выводов за 24 часа.' };
+  if (network.withdrawalsLeft !== undefined && network.leftUnits === '0') return { problem: 'Вывод в этой сети сейчас недоступен. Это не предел игрока.' };
+  return {};
+}
 /** The newest operations, and always those the network took back within a month: they explain a balance that got smaller. */
 function chosen<T extends SupportOperation>(rows: T[], limit: number) {
   const dropped = rows.filter(row => (row.state === 'lost' || row.state === 'taken') && row.at > Date.now() - MONTH).slice(0, 3);
@@ -87,7 +93,7 @@ export class SupportFacts {
     return cashier ? { balanceUnits: cashier.balance?.units ?? null, operations: chosen(cashier.operations, 5).map(bare) } : { operations: [] };
   }
   /** For the assistant: plain words and numbers, and the operations it may show as a card. */
-  async forAssistant(accountId: string): Promise<{ text: string; operations: SupportOperation[] }> {
+  async forAssistant(accountId: string): Promise<{ text: string; operations: SupportOperation[]; /** The player has moved real money through the cashier. */ paid: boolean }> {
     const [cashier, promos, blocked] = await Promise.all([this.cashier(accountId), this.promos ? soon(this.promos.list(accountId)) : [],
       this.store.financeAdmin.assertAllowed(accountId).then(() => false, () => true)]);
     const operations = chosen(cashier?.operations ?? [], 10), chain = cashier?.chain;
@@ -100,7 +106,8 @@ export class SupportFacts {
           networks: chain.networks.map(n => ({ name: n.name, coins: n.tokens.map(t => t.symbol), search: searchMeaning(n, chain.searches),
             creditedWhen: n.creditAt === 'safe' ? 'обычно несколько минут после подтверждения сетью, иногда до часа' : 'после окончательного подтверждения сетью, от нескольких минут до часа',
             ...(n.test ? { testCoinsOnly: true } : {}) })) } : 'список пополнений сейчас не отвечает',
-        withdrawals: cashier.payouts ? { networks: cashier.payouts.networks.filter(n => n.offered !== false).map(n => ({ name: n.name, coins: n.tokens, minUsd: dollars(n.minUnits), maxUsd: dollars(n.maxUnits), leftTodayUsd: dollars(n.leftUnits) })) }
+        withdrawals: cashier.payouts ? { networks: cashier.payouts.networks.filter(n => n.offered !== false).map(n => ({ name: n.name, coins: n.tokens, minUsd: dollars(n.minUnits), maxUsd: dollars(n.maxUnits), leftTodayUsd: dollars(n.leftUnits),
+          ...(n.withdrawalsLeft === undefined ? {} : { withdrawalsLeftToday: n.withdrawalsLeft }), ...payoutProblem(n) })) }
           : 'список выводов сейчас не отвечает',
         lastOperations: operations.map((row, index) => ({ index, type: row.kind === 'deposit' ? 'пополнение' : 'вывод', usd: dollars(row.units), network: row.network,
           status: SUPPORT_OPERATION_NAMES[row.state], meaning: row.meaning, at: moscow(row.at) })),
@@ -109,6 +116,9 @@ export class SupportFacts {
         enterBefore: moscow(promo.validUntil), ...(promo.depositDeadline ? { depositBefore: moscow(promo.depositDeadline) } : {}), minimumDepositUsd: (promo.minDepositCents / 100).toFixed(2),
         ...(promo.freeSpinCount ? { freeSpins: promo.freeSpinCount } : {}), ...(promo.bonusPercent ? { bonusPercent: promo.bonusPercent } : {}) })),
     };
-    return { text: JSON.stringify(facts), operations: operations.map(bare) };
+    // Test coins and dust cost nothing, so they do not tell a player from a made-up account.
+    const test = new Set(chain?.networks.filter(n => n.test).map(n => n.id)), testPayout = new Set(cashier?.payouts?.networks.filter(n => n.test).map(n => n.id));
+    const paid = !!chain?.deposits.some(row => row.state !== 'below_minimum' && !test.has(row.network)) || !!cashier?.payouts?.payouts.some(row => !testPayout.has(row.network));
+    return { text: JSON.stringify(facts), operations: operations.map(bare), paid };
   }
 }
