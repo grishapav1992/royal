@@ -233,6 +233,13 @@ export const MAX_PAYOUT_GAS = 300_000n;
  */
 export const MAX_ARBITRUM_PAYOUT_GAS = 5_000_000n;
 /**
+ * The networks where a new account, a new storage slot and every byte of a new contract cost several times more gas (EIP-8037, the Glamsterdam upgrade of
+ * Ethereum): Ethereum itself from 26.01.2027, the date its nodes already carry, and its test network since 06.10.2026. The others may follow.
+ */
+export const dearState = (network: Pick<ChainNetwork, 'id'>) => network.id === 'ethereum' || network.id === 'ethereum-sepolia';
+/** Gas ceiling of one payout there: the module writes up to six new slots, 862 697 gas to an address that holds none of the coin (Ethereum Sepolia, 27.12.2026). */
+export const MAX_DEAR_STATE_PAYOUT_GAS = 1_500_000n;
+/**
  * TRON counts in energy, and USDT there takes 130 285 of it to an address that holds none (measured on 25.12.2026). The vault reads every payment
  * of its last day beside it, at most 200 of them, up to 90 000 more; and a third is added to every estimate.
  */
@@ -243,7 +250,8 @@ export const MAX_TRON_PAYOUT_ENERGY = 400_000n;
  */
 export const gasCeiling = (network: Pick<ChainNetwork, 'id'>, ordinary: bigint) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS : ordinary;
 /** Gas ceiling of one payout on this network. */
-export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => gasCeiling(network, isTronNetwork(network.id) ? MAX_TRON_PAYOUT_ENERGY : MAX_PAYOUT_GAS);
+export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) =>
+  gasCeiling(network, isTronNetwork(network.id) ? MAX_TRON_PAYOUT_ENERGY : dearState(network) ? MAX_DEAR_STATE_PAYOUT_GAS : MAX_PAYOUT_GAS);
 /** Gas of a transfer of the network coin without data: the zero-value transfer of the casino wallet to itself that cancels a stuck payout. */
 export const CANCEL_GAS = 21_000n;
 /**
@@ -253,6 +261,8 @@ export const CANCEL_GAS = 21_000n;
 export const tronBandwidthFee = (unsigned: Uint8Array) => BigInt(unsigned.length + 140) * 1000n * SUN;
 /** Energy limit of the vault's skip, which cancels a stuck payout on TRON: it takes 7 656 there, measured on the network on 25.12.2026. */
 export const TRON_SKIP_ENERGY = 30_000n;
+/** Energy limit of the vault's pause. */
+export const TRON_PAUSE_ENERGY = 100_000n;
 
 /**
  * Fields of one payout: token.transfer(destination, amount) with value 0, sent by the casino wallet. Checked before anything is

@@ -168,6 +168,8 @@ test('the policy signs the module calls of the gateway and a cancel to itself, n
   assert.deepEqual(shape({ chainId: 421614n, gasLimit: arbitrum }), { shape: 'pay' });
   assert.deepEqual(shape({ chainId: 421614n, gasLimit: arbitrum + 1n }), { refusal: 'gas' });
   assert.deepEqual(shape({ data: SAFE_PAUSE_CALL, gasLimit: SAFE_PAUSE_GAS + 1n }), { refusal: 'gas' });
+  // What the pause took on Ethereum Sepolia on 27.12.2026, a third above it: the emergency brake must not run out of gas there.
+  assert.ok(130_835n * 13n / 10n < SAFE_PAUSE_GAS);
   assert.deepEqual(shape({ to: ADDRESS, data: '0x', gasLimit: CANCEL_GAS + 1n }), { refusal: 'gas' });
   // Arbitrum counts the L1 data cost in the gas of the cancel and of the pause too.
   for (const [name, call] of Object.entries({ cancel: { to: ADDRESS, data: '0x' }, pause: { data: SAFE_PAUSE_CALL } })) {

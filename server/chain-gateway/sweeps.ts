@@ -11,7 +11,7 @@ import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, l1FeeCall, payoutGasCap, signedRaw,
+  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, dearState, l1FeeCall, payoutGasCap, signedRaw,
   signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, tronBandwidthFee, tronForwardCall, unsignedTransaction, word, type TronPart,
 } from './transaction';
 import { SUN, readTronSigned } from './tron';
@@ -56,10 +56,16 @@ export const GAS_ANOMALY_PER_ADDRESS = 200_000n;
  * about 58 000 (read from the network on 25.12.2026). own: what the factory itself takes beside the transfers, first: once more for its first count.
  */
 const TRON_ENERGY = { tx: 12_000n, known: 95_000n, fresh: 155_000n, anomaly: 350_000n, own: 12_000n, first: 15_000n };
-const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
+/**
+ * The same where new state is dear (dearState): one new address took 433 623 gas and each further one 294 068 (Ethereum Sepolia, 27.12.2026), most of it for
+ * the clone; the first sweep of a coin also opens the balance of the casino wallet.
+ */
+const DEAR_STATE_GAS = { tx: 60_000n, known: 60_000n, fresh: 300_000n, anomaly: 600_000n, own: 0n, first: 0n };
+const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : dearState({ id }) ? DEAR_STATE_GAS
+  : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
 /** Arbitrum counts the data a transaction brings to Ethereum in its own gas, and that part follows the prices there: as much more as a payout may take. */
 export const abnormalGas = (network: Pick<ChainNetwork, 'id'>, addresses: number) =>
-  sweepGas(network.id).tx + payoutGasCap(network) - MAX_PAYOUT_GAS + BigInt(addresses) * sweepGas(network.id).anomaly;
+  sweepGas(network.id).tx + (dearState(network) ? 0n : payoutGasCap(network) - MAX_PAYOUT_GAS) + BigInt(addresses) * sweepGas(network.id).anomaly;
 /** Gas estimates one decision may spend looking for frozen addresses. */
 export const BISECT_LIMIT = 32;
 export const RECHECK_MS = DAY, RECHECK_PER_STEP = 5;

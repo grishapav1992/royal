@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EvmNode } from '../../scripts/crypto-gateway/evm-node';
 import {
-  complete, describe, ENABLE_GAS, launch, launchArguments, launchPlan, launchProviders, launchSettings, PLANNED_GAS, TEST_ACCOUNTS, turnkeyPolicy, type Row,
+  complete, describe, ENABLE_GAS, launch, launchArguments, launchPlan, launchProviders, launchSettings, PLANNED_GAS, plannedGas, TEST_ACCOUNTS, turnkeyPolicy, type Row,
 } from '../../scripts/crypto-gateway/mainnet-launch';
 import { LAUNCH_NETWORKS, REHEARSAL, REHEARSAL_USDC, REHEARSAL_USDT, REHEARSALS } from '../../scripts/crypto-gateway/launch-networks';
 import { compileGatewayContracts } from '../../scripts/crypto-gateway/compile-contracts.mjs';
@@ -13,7 +13,7 @@ import { serviceConfig } from '../../scripts/crypto-gateway/join-networks';
 import { batchChecksum, safeService, safeServiceUrls, standIn } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, pad, safeExecCall, safeExecWith, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
-import { RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
+import { roomyGas, RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress, depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
 import { BASE_USDC, SAFE_NETWORKS, paymentGatewayConfig } from '../../server/chain-gateway/config';
 import { MODULE_SELECTORS, readRawSafeLimits, safePayCall, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
@@ -620,6 +620,17 @@ test('the networks of the launch: the coin of each, two public providers, and a 
   assert.match(f.said(), /Разовый ключ развёртывания: 0,\d+, на оставшиеся контракты и включение модуля нужно до 0,\d+\. НЕ ХВАТАЕТ, пополни его/);
   await assert.rejects(f.run(f.plan.code), /BNB, для «Safe» нужно до 0,\d+ BNB\. Пополни его/);
   assert.equal(f.node.sent.length, 0);
+});
+
+test('where new state is dear the launch asks for the gas Ethereum Sepolia took, and no transaction asks for more than one may', () => {
+  // The gas limits of the real launch of 27.12.2026.
+  const took = { safe: 1_467_768n, module: 16_767_665n, factory: 8_491_054n, enable: 356_803n };
+  for (const n of [LAUNCH_NETWORKS.ethereum, REHEARSALS.ethereum]) {
+    const gas = plannedGas(n);
+    for (const [name, value] of Object.entries(took)) assert.ok(gas[name as keyof typeof took] >= value, name);
+  }
+  assert.deepEqual(plannedGas(LAUNCH_NETWORKS.base), { ...PLANNED_GAS, enable: ENABLE_GAS });
+  assert.deepEqual([100_000n, 13_964_721n, 13_990_000n, 20_000_000n].map(roomyGas), [130_000n, 16_767_665n, 16_777_216n, 24_010_000n]);
 });
 
 test('the command: its arguments, two different https providers, and no settings file inside a checkout', () => {

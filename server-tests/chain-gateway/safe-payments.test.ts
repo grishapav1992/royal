@@ -9,7 +9,7 @@ import { createSigningApp } from '../../server/payout-signer/app';
 import { SigningLedger } from '../../server/payout-signer/ledger';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
-import { MODULE_SELECTORS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
+import { MODULE_SELECTORS, SAFE_PAUSE_GAS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { ChainRpcError } from '../../server/chain-gateway/rpc';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
@@ -896,7 +896,7 @@ test('a foreign nonce of the payout key in Safe mode: the network stops and the 
 });
 
 test('on Arbitrum the pause of the payout key pays for its L1 data too; without an estimate it goes with the ordinary limit', async t => {
-  for (const [estimate, limit] of [[400_000n, 520_000n], [30_000n, 100_000n], [null, 100_000n]] as const) {
+  for (const [estimate, limit] of [[400_000n, 520_000n], [30_000n, SAFE_PAUSE_GAS], [null, SAFE_PAUSE_GAS]] as const) {
     const f = await safePayments(undefined, undefined, { usdt: 'arbitrum' }), key = createTreasurySigner(f.spareSecret, f.spare.address);
     t.after(f.close);
     await sparePayer(f, { address: f.spare.address, kind: 'turnkey', organizationId: randomUUID(), signTransaction: async fields => key.sign(signingDigest(fields)),

@@ -6,10 +6,10 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pad, selector } from './evm-node';
-import { SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, safePayDeadline } from '../../server/chain-gateway/safe';
+import { SAFE_PAUSE_CALL, safePayDeadline } from '../../server/chain-gateway/safe';
 import { SignerFault } from '../../server/chain-gateway/signer';
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
-import { payoutGasCap, signingDigest, transferCall, TRON_SKIP_ENERGY, tronSkipCall, unsignedTransaction, word, type SweepTxFields } from '../../server/chain-gateway/transaction';
+import { payoutGasCap, signingDigest, transferCall, TRON_PAUSE_ENERGY, TRON_SKIP_ENERGY, tronSkipCall, unsignedTransaction, word, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { SUN, TRON_CHAIN_ID, TRON_NILE_CHAIN_ID, TRON_TX_MS, tronAddress } from '../../server/chain-gateway/tron';
 import { loadTurnkeyPayoutSigner, PROBE_NONCE, probeTronTransactions } from '../../server/chain-gateway/turnkey';
 import { VAULT_PROBE_CALL, vaultPayCall } from '../../server/chain-gateway/vault';
@@ -62,14 +62,14 @@ test('an unsigned TRON transaction is read only from the exact bytes the gateway
 
 test('the policy signs the three calls of the vault, by its own key, for a short time and within the price, nothing else', () => {
   assert.deepEqual(shape(pay()), { shape: 'pay' });
-  assert.deepEqual(shape(pay({ data: SAFE_PAUSE_CALL, gasLimit: SAFE_PAUSE_GAS })), { shape: 'pause' });
+  assert.deepEqual(shape(pay({ data: SAFE_PAUSE_CALL, gasLimit: TRON_PAUSE_ENERGY })), { shape: 'pause' });
   assert.deepEqual(shape(pay({ data: tronSkipCall(4n), gasLimit: TRON_SKIP_ENERGY })), { shape: 'cancel' });
   for (const [what, fields] of Object.entries(probeTronTransactions(TRON_NILE_CHAIN_ID, KEY.address, VAULT))) assert.deepEqual(shape(fields), { shape: what === 'pay' ? 'probe' : what });
   const cap = payoutGasCap({ id: 'tron-nile' }), top = { tip: 210n * SUN, maxFee: 210n * SUN };
   assert.deepEqual(shape(pay({ ...top, gasLimit: cap })), { shape: 'pay' });
   const zeroed = (index: number) => { const data = payCall(), at = 10 + index * 64; return data.slice(0, at) + '0'.repeat(64) + data.slice(at + 64); };
   for (const [refusal, name, fields] of [
-    ['price', 'a payment over the ceiling', pay({ ...top, gasLimit: cap + 1n })], ['price', 'a pause over it', pay({ data: SAFE_PAUSE_CALL, ...top, gasLimit: SAFE_PAUSE_GAS + 1n })],
+    ['price', 'a payment over the ceiling', pay({ ...top, gasLimit: cap + 1n })], ['price', 'a pause over it', pay({ data: SAFE_PAUSE_CALL, ...top, gasLimit: TRON_PAUSE_ENERGY + 1n })],
     ['price', 'a skip over it', pay({ data: tronSkipCall(4n), ...top, gasLimit: TRON_SKIP_ENERGY + 1n })],
     ['recipient', 'the coin itself', pay({ to: '0x' + 'c'.repeat(40), data: transferCall(RECIPIENT, 5n) })], ['recipient', 'to the key', pay({ to: KEY.address })],
     ['arguments', 'from another account', pay({}, { owner: STRANGER })],
@@ -97,7 +97,7 @@ test('the ledger counts every TRON transaction by itself: each may get into a bl
   for (const ms of [2n, 3n, 4n]) assert.equal(take(later(ms)), null);
   assert.equal(take(later(5n)), 'transactions');
   for (const fields of Object.values(probeTronTransactions(TRON_NILE_CHAIN_ID, KEY.address, VAULT))) assert.equal(take(fields, 'probe'), null, 'one that ended long ago costs nothing');
-  const pause = (ms: bigint) => ({ ...later(ms), data: SAFE_PAUSE_CALL, gasLimit: SAFE_PAUSE_GAS });
+  const pause = (ms: bigint) => ({ ...later(ms), data: SAFE_PAUSE_CALL, gasLimit: TRON_PAUSE_ENERGY });
   for (let i = 0; i < DAILY_PAUSES; i++) assert.equal(take(pause(BigInt(i)), 'pause'), null);
   assert.equal(take(pause(99n), 'pause'), 'pauses');
   assert.equal(take(later(6n), 'pay', NOW + DAY), null);

@@ -41,7 +41,7 @@ test('the coins of the settings are the contracts read from their networks, and 
     assert.equal(isMainnetPayout({ id, chainId: coin.chainId + 1 }), false);
   }
   assert.deepEqual([isMainnetPayout({ id: 'constructor', chainId: 1 }), isMainnetPayout({ id: 'tron', chainId: 1 }), networkOfChain(5)], [false, false, undefined]);
-  assert.deepEqual([payoutGasCap({ id: 'arbitrum' }), payoutGasCap({ id: 'polygon' })], [5_000_000n, 300_000n]);
+  assert.deepEqual(['arbitrum', 'ethereum', 'polygon', 'base'].map(id => payoutGasCap({ id })), [5_000_000n, 1_500_000n, 300_000n, 300_000n]);
 });
 
 test('the deployed service takes the seven networks alone or together, each with exactly its own coin', () => {
@@ -152,8 +152,13 @@ test('a module that lets out more than the settings by less than a ledger unit i
   assert.equal((await f.card()).safe?.check.cause, 'limits');
 });
 
-test('only on Arbitrum may the gas of a sweep hold the price of its data on Ethereum', () => {
-  for (const id of ['base', ...NETWORKS]) assert.equal(abnormalGas({ id }, 2), id === 'arbitrum' ? 5_130_000n : 430_000n, id);
+test('only on Arbitrum may the gas of a sweep hold the price of its data on Ethereum, and only on Ethereum that of dear state', () => {
+  for (const id of ['base', ...NETWORKS]) assert.equal(abnormalGas({ id }, 2), id === 'arbitrum' ? 5_130_000n : id === 'ethereum' ? 1_260_000n : 430_000n, id);
+  // What Ethereum Sepolia estimated for one, ten and twenty new addresses on 27.12.2026, after the upgrade Ethereum itself gets on 26.01.2027.
+  for (const [addresses, gas] of [[1, 433_623n], [10, 3_080_221n], [20, 6_020_931n]] as const) {
+    for (const id of ['ethereum', 'ethereum-sepolia']) assert.ok(gas < abnormalGas({ id }, addresses) && gas * 3n > abnormalGas({ id }, addresses), id);
+    assert.ok(gas > abnormalGas({ id: 'base' }, addresses));
+  }
 });
 
 test('the messages about the casino money name the coin and the fee coin of their network', () => {

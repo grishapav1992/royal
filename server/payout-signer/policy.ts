@@ -2,7 +2,7 @@ import { checksumAddress, normalizeAddress } from '../chain-gateway/address';
 import { MAINNET_TOKENS, networkOfChain, ZERO_ADDRESS } from '../chain-gateway/config';
 import { rlpDecode, type RlpDecoded } from '../chain-gateway/rlp';
 import { MODULE_SELECTORS, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PAY_WINDOW_SECONDS, SAFE_PROBE_CALL } from '../chain-gateway/safe';
-import { CANCEL_GAS, gasCeiling, payoutGasCap, TRON_SKIP_ENERGY, TRON_SKIP_SELECTOR, unsignedTransaction, type SweepTxFields } from '../chain-gateway/transaction';
+import { CANCEL_GAS, gasCeiling, payoutGasCap, TRON_PAUSE_ENERGY, TRON_SKIP_ENERGY, TRON_SKIP_SELECTOR, unsignedTransaction, type SweepTxFields } from '../chain-gateway/transaction';
 import { isTronChain, readTronAddress, readTronRaw, SUN, TRON_TX_MS } from '../chain-gateway/tron';
 import { VAULT_PAY_SELECTOR, VAULT_PROBE_CALL } from '../chain-gateway/vault';
 
@@ -26,7 +26,7 @@ export interface SigningNetwork { chainId: number; modules: readonly string[]; m
 /** How far the deadline of a pay call may lie ahead of this server's clock beyond the gateway's own window: room for clocks that differ. */
 const CLOCK_ROOM_SECONDS = 600n;
 const WORD = 64;
-/** The gas one payout may use: Arbitrum needs its higher ceiling, every other chain the ordinary one. */
+/** The gas one payout may use: Arbitrum and Ethereum need higher ceilings of their own, every other chain the ordinary one. */
 const payoutGas = (chainId: number) => payoutGasCap({ id: networkOfChain(chainId) ?? '' });
 /** The same for the cancel and the pause. */
 const ownGas = (chainId: number, ordinary: bigint) => gasCeiling({ id: networkOfChain(chainId) ?? '' }, ordinary);
@@ -137,7 +137,7 @@ function tronShape(network: SigningNetwork, own: string, f: SweepTxFields, now: 
   if (f.tron.expiration > BigInt(now) + TRON_TX_MS + CLOCK_ROOM_SECONDS * 1000n) return { refusal: 'deadline' };
   // The bytes name one sum: what the energy of the shape costs at the highest price of the settings.
   const within = (energy: bigint, shape: SigningShape) => f.gasLimit * f.maxFee > energy * network.maxFeeWei ? { refusal: 'price' as const } : { shape };
-  if (f.data === SAFE_PAUSE_CALL) return within(SAFE_PAUSE_GAS, 'pause');
+  if (f.data === SAFE_PAUSE_CALL) return within(TRON_PAUSE_ENERGY, 'pause');
   const number = /^0{48}/.test(word(f.data, 0));
   if (f.data.startsWith(TRON_SKIP_SELECTOR) && f.data.length === TRON_SKIP_SELECTOR.length + WORD) return number ? within(TRON_SKIP_ENERGY, 'cancel') : { refusal: 'arguments' };
   if (!f.data.startsWith(VAULT_PAY_SELECTOR) || f.data.length !== VAULT_PROBE_CALL.length) return { refusal: 'call' };
