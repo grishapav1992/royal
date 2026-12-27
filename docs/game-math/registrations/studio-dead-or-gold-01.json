@@ -1,0 +1,465 @@
+{
+ "schemaVersion": 1,
+ "game": "studio-dead-or-gold",
+ "names": [
+  "../../server/games/deadOrGold.ts",
+  "../../src/shared/deadOrGoldMath.ts",
+  "../../src/shared/deadOrGoldRound",
+  "../../src/shared/deadOrGoldRound.ts",
+  "../shared/deadOrGoldRound",
+  "../shared/deadOrGoldTransport",
+  "../src/shared/deadOrGoldMath",
+  "../src/shared/deadOrGoldRound",
+  "../src/shared/deadOrGoldTransport",
+  "./dead-or-gold-model.mjs",
+  "./deadOrGoldMath.ts",
+  "./deadOrGoldRound",
+  "./deadOrGoldRound.ts",
+  "./games/deadOrGold",
+  "DEAD OR GOLD",
+  "DEAD_OR_GOLD_CLIENT_HEADER",
+  "DEAD_OR_GOLD_GAME",
+  "DG_BUY_COST",
+  "DG_MAX_SHOTS",
+  "DG_MAX_WIN",
+  "DG_RULES_VERSION",
+  "DG_SHOOT",
+  "DeadOrGoldMoveError",
+  "Invalid DEAD OR GOLD debit",
+  "applyDeadOrGold",
+  "dead-or-gold",
+  "deadOrGold",
+  "deadOrGoldAwardParts",
+  "deadOrGoldClient",
+  "deadOrGoldExpansionView",
+  "deadOrGoldModel",
+  "deadOrGoldPrice",
+  "deadOrGoldRules",
+  "exactModel",
+  "moveDeadOrGold",
+  "readDeadOrGold",
+  "startDeadOrGold",
+  "studio-dead-or-gold",
+  "validDeadOrGoldBaseSession",
+  "validDeadOrGoldProgress",
+  "validDeadOrGoldReply",
+  "validDeadOrGoldSettings",
+  "validDeadOrGoldStake",
+  "verifyDeadOrGoldEngine",
+  "Некорректный расчёт DEAD OR GOLD.",
+  "Некорректный сохранённый раунд DEAD OR GOLD.",
+  "Обнови страницу для игры DEAD OR GOLD. Ставка не списана."
+ ],
+ "files": {
+  "scripts/game-math/manual-stake-case.mjs": {
+   "before": "6455584273ca32988a962917de467a3db7f23811ad4af1073b484f44d4ef9bc8",
+   "after": "e5c05f3f31216551449fdf3e4af414db3370b170946964a70c9bb91ddeeb949a",
+   "edits": [
+    [
+     13,
+     1,
+     [
+      "  const priced=choice.includes('-buy-')&&game==='studio-caribbean-treasures',heatwave=game==='studio-heatwave'||game==='studio-thunder-hall';"
+     ]
+    ]
+   ]
+  },
+  "scripts/game-math/rtp-stakes.mjs": {
+   "before": "d8cfb8e5ba399b31299319e68700719370a328a25dc20a97e0cf270f97cc163e",
+   "after": "e9ed4991223ae523d103897a6cffb460c19003412fca4595c8477b0a2d90afb6",
+   "edits": [
+    [
+     10,
+     2,
+     []
+    ],
+    [
+     87,
+     18,
+     []
+    ],
+    [
+     202,
+     5,
+     []
+    ]
+   ]
+  },
+  "scripts/game-math/stake-runtime.mjs": {
+   "before": "e45745e557404d5a0960e5d94bfab40f974d3c465aadb59e0bb157d5162f5a3e",
+   "after": "9beb96a01cb0448301b9921e104e8039de4c35d468258e287c8e07bed1163585",
+   "edits": [
+    [
+     26,
+     2,
+     []
+    ],
+    [
+     35,
+     1,
+     []
+    ],
+    [
+     58,
+     15,
+     []
+    ]
+   ]
+  },
+  "scripts/game-math/stakes-wallet.ts": {
+   "before": "996abed506db855b32c67f7c2713fa7e67a29432a62d75965eaf4cbe91786653",
+   "after": "e6940f4122b6252ca6a9b576af8d9622f2393b9bec9e7fa4d8af1a7a58af81da",
+   "edits": [
+    [
+     14,
+     1,
+     []
+    ],
+    [
+     27,
+     6,
+     []
+    ],
+    [
+     62,
+     10,
+     []
+    ],
+    [
+     111,
+     1,
+     [
+      "  const operateAs=(mira:boolean|2)=>(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);"
+     ]
+    ],
+    [
+     113,
+     1,
+     [
+      "  const activeAs=(mira:boolean|2,account:string)=>store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);"
+     ]
+    ],
+    [
+     170,
+     6,
+     []
+    ]
+   ]
+  },
+  "scripts/qualify-game-rtp.mjs": {
+   "before": "3a6fcf7d5eebe03d348ef6b9f1e44223c86480d756712cb0f2f3a9eddcc857f8",
+   "after": "3ea24551ac8d7fa924b5274ec3a09a110781c63ba642c4338a3ccc862fd1d85e",
+   "edits": [
+    [
+     31,
+     1,
+     [
+      "const added=['studio-thunder-hall','studio-mira-bar','studio-heatwave','panda-dragon-preview','studio-caramel-carnival','studio-last-convoy','studio-nitro-run','studio-meme-overload','studio-velvet-reign','royal-plinko','github-crash','original-cr-vs-leo'];"
+     ]
+    ]
+   ]
+  },
+  "server/demoExpansion.ts": {
+   "before": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
+   "after": "cd4d0fb2e4e0be6e5f7d0cc919ab5c570773acd4404e9b5d896cfc35f5916392",
+   "edits": [
+    [
+     26,
+     4,
+     []
+    ],
+    [
+     84,
+     1,
+     [
+      "export const EXPANSION_MAX:Record<ExpansionGameId,number> = {[MIRA_BAR_GAME]:MB_MAX_WIN,[THUNDER_GAME]:TH_RESERVE_FACTOR,[HEATWAVE_GAME]:HW_MAX_WIN,[DRAGON_PATH_GAME]:DRAGON_PATH_RESERVE_FACTOR,[WILD_NUDGE_GAME]:WILD_NUDGE_RESERVE_MULTIPLIER,[FLAG_GAME]:48,[FOREST_HEART_GAME]:FOREST_HEART_RESERVE_MULTIPLIER,[CARIBBEAN_GAME]:300000,[TEMPLE_GAME]:TEMPLE_MAX_WIN,[JACKIE_GAME]:PENALTY_MAX,...STUDIO_MAX,...VARIANT_MAX,[PENALTY_GAME]:PENALTY_MAX,'github-diamonds':30,'github-crash':100,'github-three-card':55,'github-caribbean':205,'github-let-it-ride':3003,'github-ultimate':570,'github-war':3,'github-red-dog':24,'github-pai-gow':2,'github-dragon-tiger':2,'github-deuces':800,'github-sic-bo':2,'github-mississippi':5010,'github-four-card':40,'github-crazy-four':300,'github-flush':10,'github-holdem-bonus':1010,'github-oasis':205,'github-russian':205,'github-caribbean-draw':105,'github-spanish':64,'github-exposure':64,'github-switch':10,'github-free-bet':16,'github-rummy':20,'github-andar-bahar':2};"
+     ]
+    ],
+    [
+     125,
+     4,
+     []
+    ],
+    [
+     174,
+     1,
+     [
+      "  private async sessions(account:string,caramelClient=true,velvetClient=true,convoyClient=true,nitroClient=true,afterClient=true,memeClient=true,penaltyClient=true,draconaClient:boolean|2=2,neopolisClient:boolean|2|3|4=4,caribbeanClient=true,forestHeartClient=false,flagClient:boolean|2=true,jackieClient:boolean|2=false,templeClient:boolean|2=false,wildNudgeClient=false,dragonPathClient=false,heatwaveClient=false,miraBarClient:boolean|2=false,thunderClient=false){"
+     ]
+    ],
+    [
+     176,
+     1,
+     [
+      "    return rows.map(row=>this.public(JSON.parse(row.payload))).filter(s=>caramelClient||s.gameId!==CARAMEL_GAME||s.rulesVersion!==2).filter(s=>velvetClient||s.gameId!==VELVET_GAME||s.rulesVersion!==2).filter(s=>convoyClient||s.gameId!==CONVOY_GAME).filter(s=>nitroClient||s.gameId!==NITRO_GAME).filter(s=>afterClient||s.gameId!==AFTER_GAME).filter(s=>memeClient||s.gameId!==MEME_GAME).filter(s=>penaltyClient||s.gameId!==PENALTY_GAME).filter(s=>s.gameId!==DRACONA_GAME||supportsDracona(draconaClient,s.rulesVersion)).filter(s=>s.gameId!==NEOPOLIS_GAME||supportsNeopolis(neopolisClient,s.rulesVersion)).filter(s=>wildNudgeClient||s.gameId!==WILD_NUDGE_GAME).filter(s=>dragonPathClient||s.gameId!==DRAGON_PATH_GAME).filter(s=>heatwaveClient||s.gameId!==HEATWAVE_GAME).filter(s=>s.gameId!==MIRA_BAR_GAME||supportsMiraBar(miraBarClient,s.rulesVersion)).filter(s=>thunderClient||s.gameId!==THUNDER_GAME).filter(s=>caribbeanClient||s.gameId!==CARIBBEAN_GAME).filter(s=>forestHeartClient||s.gameId!==FOREST_HEART_GAME).filter(s=>s.gameId!==FLAG_GAME||supportsFlagRules(flagClient,s.rulesVersion)).filter(s=>s.gameId!==TEMPLE_GAME||templeClient&&(s.rulesVersion===1||templeClient===2&&s.rulesVersion===2)).filter(s=>s.gameId!==JACKIE_GAME||supportsJackie(jackieClient,s.view.jackie!.version));"
+     ]
+    ],
+    [
+     178,
+     1,
+     [
+      "  async active(account:string,caramelClient=true,velvetClient=true,convoyClient=true,nitroClient=true,afterClient=true,memeClient=true,penaltyClient=true,draconaClient:boolean|2=2,neopolisClient:boolean|2|3|4=4,caribbeanClient=true,forestHeartClient=false,flagClient:boolean|2=true,jackieClient:boolean|2=false,templeClient:boolean|2=false,wildNudgeClient=false,dragonPathClient=false,heatwaveClient=false,miraBarClient:boolean|2=false,thunderClient=false){await this.ready;return this.db.transaction(async()=>{await this.settleOther(account);await this.crashDue(account,this.now());return {wallet:await this.snapshot(account),sessions:await this.sessions(account,caramelClient,velvetClient,convoyClient,nitroClient,afterClient,memeClient,penaltyClient,draconaClient,neopolisClient,caribbeanClient,forestHeartClient,flagClient,jackieClient,templeClient,wildNudgeClient,dragonPathClient,heatwaveClient,miraBarClient,thunderClient)};},{lockKey:'account:'+account});}"
+     ]
+    ],
+    [
+     238,
+     4,
+     []
+    ],
+    [
+     295,
+     1,
+     [
+      "  async operate(account:string,value:unknown,clientRules:1|2=2,caramelClient=true,velvetClient=true,convoyClient=true,nitroClient=true,afterClient=true,afterProgressClient=true,memeClient=true,penaltyClient=true,draconaClient:boolean|2=2,neopolisClient:boolean|2|3|4=4,caribbeanClient=true,forestHeartClient=false,flagClient:boolean|2=true,jackieClient:boolean|2=false,templeClient:boolean|2=false,wildNudgeClient=false,dragonPathClient=false,heatwaveClient=false,miraBarClient:boolean|2=false,thunderClient=false){"
+     ]
+    ],
+    [
+     299,
+     1,
+     []
+    ],
+    [
+     333,
+     1,
+     [
+      "        return {wallet:await this.snapshot(account),session,sessions:await this.sessions(account,caramelClient,velvetClient,convoyClient,nitroClient,afterClient,memeClient,penaltyClient,draconaClient,neopolisClient,caribbeanClient,forestHeartClient,flagClient,jackieClient,templeClient,wildNudgeClient,dragonPathClient,heatwaveClient,miraBarClient,thunderClient),replayed:true};"
+     ]
+    ],
+    [
+     345,
+     1,
+     []
+    ],
+    [
+     360,
+     1,
+     [
+      "        const stake=Number(op.stakeUnits),balance=await demoBalanceUnits(this.db,account),cost=op.gameId===THUNDER_GAME&&validThunderSettings(op.settings)?Number(thunderPrice(op.settings.thunderHall.mode,op.stakeUnits)):op.gameId===HEATWAVE_GAME&&validHeatwaveSettings(op.settings)?Number(heatwavePrice(op.settings.heatwave.mode,op.stakeUnits)):op.gameId===CARIBBEAN_GAME&&validCaribbeanTransportSettings(op.settings)?Number(caribbeanInitialCost(op.settings.caribbean,op.stakeUnits)):stake*(op.gameId===CARAMEL_GAME&&validCaramelSettings(op.settings)?caramelCost(op.settings):isLuelonSlotGame(op.gameId)&&validLuelonSlotSettings(op.gameId,op.settings)?luelonSlotInitialCost(op.gameId,op.settings):expansionInitialCost(op.gameId,('side' in op.settings?op.settings.side:false)));"
+     ]
+    ],
+    [
+     368,
+     7,
+     [
+      "        if(op.gameId===THUNDER_GAME){"
+     ]
+    ],
+    [
+     454,
+     1,
+     [
+      "            return {wallet:await this.snapshot(account),session:this.public(s),sessions:await this.sessions(account,caramelClient,velvetClient,convoyClient,nitroClient,afterClient,memeClient,penaltyClient,draconaClient,neopolisClient,caribbeanClient,forestHeartClient,flagClient,jackieClient,templeClient,wildNudgeClient,dragonPathClient,heatwaveClient,miraBarClient,thunderClient),replayed:false};"
+     ]
+    ],
+    [
+     460,
+     1,
+     [
+      "        if(s.gameId!==DRAGON_PATH_GAME&&s.gameId!==HEATWAVE_GAME&&!isVariantGame(s.gameId)&&!isStudioGame(s.gameId)&&offered?.maxPicks!==undefined&&(count<(offered.minPicks??0)||count>offered.maxPicks||(op.picks??[]).some(i=>i>=s.view.player.length)))throw new WalletError(409,'Выбери допустимое количество карт.');"
+     ]
+    ],
+    [
+     462,
+     8,
+     [
+      "        if(s.gameId===HEATWAVE_GAME){"
+     ]
+    ],
+    [
+     554,
+     1,
+     [
+      "      return {wallet:await this.snapshot(account),session:this.public(s),sessions:await this.sessions(account,caramelClient,velvetClient,convoyClient,nitroClient,afterClient,memeClient,penaltyClient,draconaClient,neopolisClient,caribbeanClient,forestHeartClient,flagClient,jackieClient,templeClient,wildNudgeClient,dragonPathClient,heatwaveClient,miraBarClient,thunderClient),replayed:false};"
+     ]
+    ]
+   ]
+  },
+  "server/demoWalletRoutes.ts": {
+   "before": "2de924135f604e6c52fcbe85ee173211c2d37db207a5e4448d399baac6ae847a",
+   "after": "405e3bc450c7c7edb1b4ee9bae4c4a5783b6652f44527ef802ba453c124f9446",
+   "edits": [
+    [
+     11,
+     1,
+     []
+    ],
+    [
+     53,
+     1,
+     [
+      "  app.get('/api/demo-wallet/expansion',async (req,res,next)=>{try{const result=await accounts.wallet.expansion.active(res.locals.accountId,req.get(CARAMEL_CLIENT_HEADER)==='1',req.get(VELVET_CLIENT_HEADER)==='1',req.get(CONVOY_CLIENT_HEADER)==='1',req.get(NITRO_CLIENT_HEADER)==='1',req.get(AFTER_CLIENT_HEADER)==='1',req.get(MEME_CLIENT_HEADER)==='1',req.get(PENALTY_CLIENT_HEADER)==='1',(req.get(DRACONA_CLIENT_HEADER)==='2'?2:req.get(DRACONA_CLIENT_HEADER)==='1'),(req.get(NEOPOLIS_HEADER)==='4'?4:req.get(NEOPOLIS_HEADER)==='3'?3:req.get(NEOPOLIS_HEADER)==='2'?2:req.get(NEOPOLIS_HEADER)==='1'),req.get(CARIBBEAN_CLIENT_HEADER)==='1',req.get(FOREST_HEART_CLIENT_HEADER)==='1',flagCapability(req.get(FLAG_HEADER)),(req.get(JACKIE_HEADER)==='2'?2:req.get(JACKIE_HEADER)==='1'),(req.get(TEMPLE_CLIENT_HEADER)==='2'?2:req.get(TEMPLE_CLIENT_HEADER)==='1'),req.get(WILD_NUDGE_CLIENT_HEADER)==='1',req.get(DRAGON_PATH_CLIENT_HEADER)==='1',req.get(HEATWAVE_CLIENT_HEADER)==='1',(req.get(MIRA_BAR_CLIENT_HEADER)==='2'?2:req.get(MIRA_BAR_CLIENT_HEADER)==='1'),req.get(THUNDER_CLIENT_HEADER)==='1');res.json(compatibleStakeSessions(result,req));}catch(error){next(error);}});"
+     ]
+    ],
+    [
+     67,
+     1,
+     [
+      "      if(req.body?.action==='start'&&isUnpublishedArcadeGame(req.body.gameId)&&!await accounts.wallet.expansion.hasAcceptedOperation(res.locals.accountId,req.body.id))throw new WalletError(410,'Эта игра недоступна. Новая ставка не принята.');if(req.body?.action==='start'&&usesGameStakes(req.body.gameId)&&req.body.stakePolicyVersion!==1&&!await accounts.wallet.expansion.hasAcceptedOperation(res.locals.accountId,req.body.id))throw new WalletError(409,'Обнови страницу для общей системы ставок. Ставка не списана.');const result=await accounts.wallet.expansion.operate(res.locals.accountId,req.body,req.get('X-Royal-Card-Rules')==='2'?2:1,req.get(CARAMEL_CLIENT_HEADER)==='1',req.get(VELVET_CLIENT_HEADER)==='1',req.get(CONVOY_CLIENT_HEADER)==='1',req.get(NITRO_CLIENT_HEADER)==='1',req.get(AFTER_CLIENT_HEADER)==='1',req.get(AFTER_PROGRESS_HEADER)===AFTER_PROGRESS_VERSION,req.get(MEME_CLIENT_HEADER)==='1',req.get(PENALTY_CLIENT_HEADER)==='1',(req.get(DRACONA_CLIENT_HEADER)==='2'?2:req.get(DRACONA_CLIENT_HEADER)==='1'),(req.get(NEOPOLIS_HEADER)==='4'?4:req.get(NEOPOLIS_HEADER)==='3'?3:req.get(NEOPOLIS_HEADER)==='2'?2:req.get(NEOPOLIS_HEADER)==='1'),req.get(CARIBBEAN_CLIENT_HEADER)==='1',req.get(FOREST_HEART_CLIENT_HEADER)==='1',flagCapability(req.get(FLAG_HEADER)),(req.get(JACKIE_HEADER)==='2'?2:req.get(JACKIE_HEADER)==='1'),(req.get(TEMPLE_CLIENT_HEADER)==='2'?2:req.get(TEMPLE_CLIENT_HEADER)==='1'),req.get(WILD_NUDGE_CLIENT_HEADER)==='1',req.get(DRAGON_PATH_CLIENT_HEADER)==='1',req.get(HEATWAVE_CLIENT_HEADER)==='1',(req.get(MIRA_BAR_CLIENT_HEADER)==='2'?2:req.get(MIRA_BAR_CLIENT_HEADER)==='1'),req.get(THUNDER_CLIENT_HEADER)==='1');res.json(compatibleStakeSessions(result,req));}"
+     ]
+    ]
+   ]
+  },
+  "server/gameWalletRoutes.ts": {
+   "before": "e973e69b1ce5ceb75a46eb42daf26cab369e357edb24de17af2255b6a51fcc12",
+   "after": "43496da5466dfd8f62ae81c0ef9577541cca5b9006d249138d688b6ba90ec34c",
+   "edits": [
+    [
+     1,
+     1,
+     []
+    ],
+    [
+     49,
+     3,
+     []
+    ]
+   ]
+  },
+  "src/shared/arcadeCatalog.ts": {
+   "before": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
+   "after": "eee9e97d94a6e0961b391af6ec05a9d539f295154cebd99601f1c83adb000d86",
+   "edits": [
+    [
+     58,
+     1,
+     [
+      "export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';"
+     ]
+    ]
+   ]
+  },
+  "src/shared/casinoExpansion.ts": {
+   "before": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+   "after": "3dffafd3b01eb3e7b225bfbdd511a3d9d3806c6d2a9781b67d55265a6594905d",
+   "edits": [
+    [
+     26,
+     2,
+     []
+    ],
+    [
+     34,
+     1,
+     [
+      "export const EXPANSION_GAMES = [...BASE_EXPANSION_GAMES,...VARIANT_GAMES,...STUDIO_GAMES,PENALTY_GAME,TEMPLE_GAME,FOREST_HEART_GAME,CARIBBEAN_GAME,FLAG_GAME,JACKIE_GAME,WILD_NUDGE_GAME,DRAGON_PATH_GAME,HEATWAVE_GAME,MIRA_BAR_GAME,THUNDER_GAME] as const;"
+     ]
+    ],
+    [
+     41,
+     1,
+     []
+    ],
+    [
+     72,
+     1,
+     []
+    ],
+    [
+     126,
+     1,
+     [
+      "  | {id:string;gameId:ExpansionGameId;action:'start';stakeUnits:string;stakePolicyVersion?:1;appearance?:AfterLookChoice;settings:({side?:boolean;bet?:'dragon'|'tiger'|'small'|'big'} | WildNudgeSettings | CaribbeanTransportSettings | ForestHeartSettings | FlagSettings | JackieSettings | TempleSettings | TempleCascadeSettings | VariantSettings | StudioSettings | LuelonSlotSettings | CaramelSettings | ConvoySettings | NeopolisSettings | DraconaSettings | AfterSettings | NitroSettings | PenaltySettings | HeatwaveSettings | MiraBarSettings | ThunderSettings)}"
+     ]
+    ],
+    [
+     128,
+     1,
+     [
+      "export type ExpansionView = {miraBar?:MiraBarView;thunderHall?:ThunderView;heatwave?:HeatwaveView;dragonPath?:DragonPathView;wildNudge?:WildNudgeView;jackie?:JackieView;flags?:FlagView;forestHeart?:ForestHeartView;templeCascade?:TempleCascadeView;temple?:TempleView;caribbean?:CaribbeanView;neopolis?:NeopolisView;dracona?:DraconaView;penalty?:PenaltyView;afterglow?:AfterView;nitro?:NitroView;convoy?:ConvoyView;caramel?:CaramelView;luelon?:LuelonSlotView;studio?:StudioView;variant?:VariantView;player:string[];dealer:string[];community:string[];actions:{move:string;label:string;cost:number;perPick?:number;minPicks?:number;maxPicks?:number}[];hands?:{cards:string[];score:number;label:string;active:boolean}[];phase:number;ended:boolean;message:string;hint?:number[]};"
+     ]
+    ],
+    [
+     138,
+     1,
+     []
+    ],
+    [
+     169,
+     5,
+     []
+    ]
+   ]
+  },
+  "src/shared/gameStakes.ts": {
+   "before": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+   "after": "7cd8c9a9bcb0ae4016a98f3340b046f958270b8d9b014c967e2010e8ff82ad18",
+   "edits": [
+    [
+     3,
+     1,
+     []
+    ],
+    [
+     39,
+     1,
+     [
+      "  'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, MIRA_BAR_GAME, THUNDER_GAME]);"
+     ]
+    ]
+   ]
+  },
+  "src/shared/roundPrecision.ts": {
+   "before": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+   "after": "65d394ddf20429bb507f767d01cc038310f20162a23a5407d28e0d93384e0ee6",
+   "edits": [
+    [
+     8,
+     1,
+     []
+    ],
+    [
+     25,
+     5,
+     []
+    ]
+   ]
+  },
+  "src/wallet/ExpansionClient.ts": {
+   "before": "ecc56d4d29186323f34a8920b6169b710ae2860545fb2cad7b8e22baac30c3ed",
+   "after": "63b8cbe7c429a16663f152c040a297cd50fb6fc3d9aee4a3e7f323bf27e54cd4",
+   "edits": [
+    [
+     8,
+     2,
+     []
+    ],
+    [
+     69,
+     5,
+     []
+    ],
+    [
+     169,
+     1,
+     []
+    ],
+    [
+     205,
+     1,
+     [
+      "    &&Array.isArray(r.sessions)&&r.sessions.every(s=>this.checkedSession(s))&&new Set(r.sessions.map(s=>s.gameId)).size===r.sessions.length"
+     ]
+    ],
+    [
+     212,
+     1,
+     []
+    ],
+    [
+     222,
+     1,
+     [
+      "    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{credentials: API_CREDENTIALS,cache:'no-store',headers:{[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1'},signal:AbortSignal.timeout(10000)});const r=await response.json();"
+     ]
+    ],
+    [
+     234,
+     1,
+     [
+      "    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1','X-Royal-Card-Rules':'2',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1'},body:JSON.stringify(op),signal:AbortSignal.timeout(15000)});const r=await response.json();"
+     ]
+    ]
+   ]
+  }
+ }
+}
