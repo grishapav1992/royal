@@ -18,4 +18,6 @@ export const MONEY_CHANGED = 'Баланс для игр сменился. Об�
 /** The answer to a stake that the test balance already took, sent again once the games use the money of the cashier. */
 export const OTHER_BALANCE = 'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.';
 /** The answer of features that work with the test balance only. */
-export const PLAY_ONLY = 'С деньгами кассы это пока недоступно: на них открыты только игры казино.';
+export const PLAY_ONLY = 'С деньгами кассы это пока недоступно: на них открыты игры казино и новые образы.';
+/** The answer to an order of a look from a page that shows the other balance. */
+export const ORDER_BALANCE_CHANGED = 'Баланс сменился. Заказ не принят, деньги не списаны. Проверь баланс и отправь заказ ещё раз.';

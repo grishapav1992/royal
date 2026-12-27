@@ -5,7 +5,9 @@ import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { SkinStudioError, type SkinStudioStore } from './skinStudio';
 
 export async function installSkinStudio(app: Application, store: SkinStudioStore = accounts.skinStudio,
-  session: (token: string | undefined) => Promise<{ account: { id: string; skin: number | null } } | null | undefined> = token => accounts.session(token), startWorker = true) {
+  session: (token: string | undefined) => Promise<{ account: { id: string; skin: number | null } } | null | undefined> = token => accounts.session(token), startWorker = true,
+  /** Chooses the balance of a new order before the shop accepts it (server/cash/skins.ts). */
+  balance: RequestHandler = (_req, _res, next) => { next(); }) {
   await store.ready;
   for (const part of ['body', 'mount', 'manifest'] as const) app.get('/api/skin-studio/assets/:id' + (part === 'body' ? '' : '/' + part), async (req, res) => {
     try {
@@ -34,7 +36,7 @@ export async function installSkinStudio(app: Application, store: SkinStudioStore
     catch (error) { res.status(error instanceof SkinStudioError ? error.status : 503).json({ error: error instanceof SkinStudioError ? error.message : 'Не удалось проверить генерацию. Обнови её статус.' }); }
   };
   app.get('/api/skin-studio', handle((_req, id,offerId) => store.snapshot(id,offerId)));
-  app.post('/api/skin-studio/generations', handle((req, id,offerId) => store.create(id, req.body,offerId)));
+  app.post('/api/skin-studio/generations', balance, handle((req, id,offerId) => store.create(id, req.body,offerId)));
   app.post('/api/skin-studio/choose', handle((req, id,offerId) => {
     if (!req.body || Object.keys(req.body).sort().join(',') !== 'jobId,skinId' || typeof req.body.jobId !== 'string' || typeof req.body.skinId !== 'string') throw new SkinStudioError(400, 'Выбери один из готовых образов.');
     return store.choose(id, req.body.jobId, req.body.skinId,offerId);

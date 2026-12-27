@@ -440,7 +440,7 @@ async function openProfile(id:string){
       <div class="profile-balance"><div><span>${from==='mainnet'?'Баланс в архиве, USDT':'Баланс, USDT'}</span><strong>${wallet?money(wallet.available):'Кошелёк не создан'}</strong></div><span class="badge ${person.blocked?'review':'finished'}">${person.blocked?'Операции приостановлены':'Операции открыты'}</span></div>
       ${person.blocked&&person.blockReason?`<p class="block-reason">${h(person.blockReason)}</p>`:''}
       <div class="profile-actions"><button id="adjust-player" class="primary" ${wallet&&from==='payments'?'':'disabled'}>Изменить баланс</button><button id="block-player" class="secondary">${person.blocked?'Открыть операции':'Приостановить операции'}</button></div>
-      <dl class="profile-totals">${fact('Поставил',money(t.stakes))}${fact('Выиграл',money(t.payouts))}${fact('Казино',signed(t.ggr))}</dl>
+      <dl class="profile-totals">${fact('Поставил',money(t.stakes))}${fact('Выиграл',money(t.payouts))}${fact('Казино',signed(t.ggr))}${t.purchases==='0'?'':fact('Покупки',money(t.purchases))}</dl>
       <details class="profile-more"><summary>Подробнее</summary><dl class="sums">${fact('Пополнил',money(t.deposits))}${fact('Вывел',money(t.withdrawals))}${wallet&&wallet.games!==undefined?fact('Сейчас в играх',money(wallet.games)):''}${fact('В заявках на вывод',money(wallet?.reserved??'0'))}${fact('В казино с',h(date(Number(person.joinedAt))))}${fact('Номер игрока',`<code>${h(person.id)}</code>`)}</dl></details>
       <h3>Последние операции</h3>${r.rows.length?operationList(r.rows):'<div class="table-empty">Операций пока не было.</div>'}
       ${t.count>r.rows.length||r.rows.length?`<button id="all-player-ops" class="secondary wide">Все операции игрока</button>`:''}`);
