@@ -1,6 +1,6 @@
 {
   "changed": {
-    "server/chain-gateway/deposits.ts": "7cab6624bd5e42cd5b374d4664cbd7c21d4934dbf0edc3794156485792ed3f50"
+    "server/chain-gateway/deposits.ts": "57a4e8275e9d6201a81d7c0bae4374a9b0a1fe33ecf60922bd429b001b428fba"
   },
   "bases": {
     "server/chain-gateway/deposits.ts": "ca57b3b457512643152e4ce652a36561826940317afe92b9adebe2ce109d3165"

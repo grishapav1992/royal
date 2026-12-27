@@ -78,10 +78,10 @@
       "sha256": "f0b954d22d0d6dff52a388080c19d0a97481790db85b0a2ce5f2d9b7f78c954a"
     },
     "server/chain-gateway/deposits.ts": {
-      "commit": "583aa078fbd0499de27f2088394a28a95a30677b",
+      "commit": "8f4d6c5b8e13770fe584653f6b56ff488ee427ad",
       "path": "server/chain-gateway/deposits.ts",
-      "baseSha256": "7cab6624bd5e42cd5b374d4664cbd7c21d4934dbf0edc3794156485792ed3f50",
-      "sha256": "7cab6624bd5e42cd5b374d4664cbd7c21d4934dbf0edc3794156485792ed3f50"
+      "baseSha256": "57a4e8275e9d6201a81d7c0bae4374a9b0a1fe33ecf60922bd429b001b428fba",
+      "sha256": "57a4e8275e9d6201a81d7c0bae4374a9b0a1fe33ecf60922bd429b001b428fba"
     },
     "server/chain-gateway/family.ts": {
       "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
