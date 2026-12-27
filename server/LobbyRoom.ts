@@ -1,5 +1,5 @@
 import { advanceRoofStairStep,settleRoofStairLanding,nearRoofStairBase, ROOF_STAIR_ROUTE,STREET_ROOF_STAIRS } from '../src/shared/rooftop';
-import { LOBBY_RECONNECT_GRACE_SECONDS } from '../src/shared/lobbyConnection';
+import { LOBBY_PLACE_HELD, LOBBY_PLACE_IN_MATCH, LOBBY_RECONNECT_GRACE_SECONDS, LOBBY_TAKEN_OVER } from '../src/shared/lobbyConnection';
 import { CommonCombatWallet } from './commonCombatWallet';
 import { assertPlayMoney } from './cash';
 import { virtualPvpCommand } from './pvp/virtual-service';
@@ -54,6 +54,9 @@ type Access = { active: boolean; drinking: DrinkingState; revision: number; prof
   sanction?: ClubSanction | null; sanctionRevision?: number; closedSanctions?: Set<string>; capture?: ClubCaptureDecision; resumeHall?: string;
   equippedSkinId?: string; disguises?: Map<string, DisguiseCheck>; disguiseOfferVisit?: number };
 const DISGUISE_CACHE_LIMIT = 200;
+/** A phone that lost its network never answers the close, so its socket is cut after this long. */
+const TAKEOVER_CLOSE_MS = 1000;
+const TAKEOVER_WAIT_MS = 4000;
 const pendingDrinks = new Set<string>();
 const pendingChatDiscipline = new Set<string>();
 const CHAT_REJECTIONS = {
@@ -172,8 +175,14 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private cabinetReactionAt = new Map<string, number>();
   private activityProtocols = new Set<string>();
   private access = new Map<string, Access>();
-  private joiningAccounts = new Set<string>();
+  /** Shared by all rooms, so that two entries of one account cannot pass each other. */
+  private static joiningAccounts = new Set<string>();
   private playerAccounts = new Map<string, string>();
+  /** Every open room of this process: an account may hold its place in another one. */
+  private static open = new Set<LobbyRoom>();
+  /** Places kept for dropped connections. Rejecting one frees the place at once. */
+  private keptPlaces = new Map<string, ReturnType<LobbyRoom['allowReconnection']>>();
+  private placeFreed = new Map<string, () => void>();
   private refreshingAccess = false;
   private disposed = false;
   private bartender = new Bartender(this.state);
@@ -183,13 +192,44 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private nextSpawn = 0;
   private logoutListener = (hash: string) => {
     for (const client of this.clients) if ((client.auth as RoomAuth)?.hash === hash) {
-      const access = this.access.get(client.sessionId);
-      if (access) { access.active = false; access.revision++; }
-      this.cancelChat(client);
-      const player = this.state.players.get(client.sessionId); if (player) player.connected = false;
-      this.releaseCabinet(client.sessionId); this.stop(client.sessionId); client.leave(4001);
+      this.closeAccess(client, 4001);
     }
   };
+  private closeAccess(client: Client, code: number) {
+    const access = this.access.get(client.sessionId);
+    if (access) { access.active = false; access.revision++; }
+    this.cancelChat(client);
+    const player = this.state.players.get(client.sessionId); if (player) player.connected = false;
+    this.releaseCabinet(client.sessionId); this.stop(client.sessionId); client.leave(code);
+  }
+  private inMatch(id: string): boolean {
+    const combat = this.activities.combat?.state;
+    return this.pvp.locked(id) || this.pvp.pending(id)
+      || !!combat?.players.includes(id) && combat.phase !== 'waiting' && combat.phase !== 'finished';
+  }
+  private async freePlace(id: string) {
+    const freed = new Promise<void>(resolve => this.placeFreed.set(id, resolve));
+    const client = this.clients.find(c => c.sessionId === id);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    try {
+      if (client) {
+        this.closeAccess(client, LOBBY_TAKEN_OVER);
+        timers.push(setTimeout(() => (client.ref as { terminate?: () => void } | undefined)?.terminate?.(), TAKEOVER_CLOSE_MS));
+      } else {
+        const access = this.access.get(id); if (access) access.active = false;
+        this.keptPlaces.get(id)?.reject?.(false);
+      }
+      await Promise.race([freed, new Promise<void>(resolve => timers.push(setTimeout(resolve, TAKEOVER_WAIT_MS)))]);
+    } finally { timers.forEach(clearTimeout); this.placeFreed.delete(id); }
+  }
+  /** The same account asked to enter here instead: its earlier places close, unless a match would be broken. */
+  private static async takeOver(accountId: string) {
+    const held = [...LobbyRoom.open].flatMap(room => [...room.playerAccounts].filter(([, account]) => account === accountId).map(([id]) => ({ room, id })));
+    if (held.some(({ room, id }) => room.inMatch(id))) {
+      throw new ServerError(LOBBY_PLACE_IN_MATCH, 'Сейчас идёт партия. Закончи её там, где она открыта. Если связь там пропала, попробуй через минуту.');
+    }
+    await Promise.all(held.map(({ room, id }) => room.freePlace(id)));
+  }
   private drinkingListener = (id: string, state: DrinkingState) => {
     for (const client of this.clients) if ((client.auth as RoomAuth)?.account.id === id) {
       const access = this.access.get(client.sessionId); if (access) { access.drinking = state; access.revision++; }
@@ -302,6 +342,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     client.send('notice', 'Жора: Охрана тебя ищет? Могу подобрать маскировку.');
   }
   onCreate() {
+    LobbyRoom.open.add(this);
     this.state.serverNow = Date.now();
     this.roomNumber = casinoChat.claimNumber();
     this.syncListing();
@@ -684,10 +725,12 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     return auth;
   }
   async onJoin(client: Client, options: unknown, auth: RoomAuth) {
-    const duplicate = () => new ServerError(409, 'Этот аккаунт уже находится в зале. Закрой другую вкладку и попробуй снова.');
+    const duplicate = () => new ServerError(LOBBY_PLACE_HELD, 'Этот аккаунт уже находится в зале. Закрой другую вкладку и попробуй снова.');
     // Dropped clients leave this.clients before their reserved player is removed.
-    if (this.joiningAccounts.has(auth.account.id) || [...this.playerAccounts.values()].includes(auth.account.id)) throw duplicate();
-    this.joiningAccounts.add(auth.account.id);
+    const holdsPlace = () => [this, ...LobbyRoom.open].some(room => [...room.playerAccounts.values()].includes(auth.account.id));
+    const takeover = (options as { takeover?: unknown } | null)?.takeover === true;
+    if (LobbyRoom.joiningAccounts.has(auth.account.id) || holdsPlace() && !takeover) throw duplicate();
+    LobbyRoom.joiningAccounts.add(auth.account.id);
     const access: Access = { active: true, drinking: { soberAt: 0, lastDrink: '', lastDrinkAt: 0 }, revision: 0, profileRevision: { name: 0, skin: 0, appearance: 0 }, pendingDrink: false, pendingEject: false };
     this.access.set(client.sessionId, access);
     try {
@@ -702,6 +745,10 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.applyEnforcementSnapshot(client, access, enforcement, sanctionRevision, profileRevision.appearance);
       void this.refreshDisguise(client, access);
       if (auth.account.skin === null) throw new ServerError(401, 'Выбери персонажа и войди в зал ещё раз.');
+      if (takeover) {
+        await LobbyRoom.takeOver(auth.account.id);
+        if (holdsPlace()) throw duplicate();
+      }
       const others = this.clients.filter(other => other !== client && (other.auth as RoomAuth)?.account.id === auth.account.id);
       const [activeOthers, level] = await Promise.all([
         Promise.all(others.map(other => accounts.active((other.auth as RoomAuth).hash))),
@@ -721,7 +768,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.syncListing();
       this.system(p.hall, p.name+' заходит в зал');
     } catch (error) { if (this.access.get(client.sessionId) === access) this.access.delete(client.sessionId); throw error; }
-    finally { this.joiningAccounts.delete(auth.account.id); }
+    finally { LobbyRoom.joiningAccounts.delete(auth.account.id); }
   }
   onDrop(client: Client, code?: number) {
     this.bartender.forget(client.sessionId);
@@ -736,9 +783,13 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     this.pvp.dropped(client.sessionId);
     if (!p || !this.accessAllowed(client)) return;
     // Refused joins, expired reservations and shutdown must not reject outside the room lifecycle.
-    void this.allowReconnection(client, this.pvp.locked(client.sessionId)?60:LOBBY_RECONNECT_GRACE_SECONDS).catch(() => {});
+    const kept = this.allowReconnection(client, this.pvp.locked(client.sessionId)?60:LOBBY_RECONNECT_GRACE_SECONDS);
+    const forget = () => { if (this.keptPlaces.get(client.sessionId) === kept) this.keptPlaces.delete(client.sessionId); };
+    this.keptPlaces.set(client.sessionId, kept);
+    void kept.then(forget, forget);
   }
   onDispose() {
+    LobbyRoom.open.delete(this);
     this.stopCasino?.(); this.stopCasino = undefined;
     if (this.roomNumber) { casinoChat.releaseNumber(this.roomNumber); this.roomNumber = 0; }
     this.pvp.stop();
@@ -818,6 +869,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const p = this.state.players.get(client.sessionId);
     this.snow.leave(client.sessionId); this.washedAt.delete(client.sessionId); this.emotedAt.delete(client.sessionId); this.driedAt.delete(client.sessionId); this.state.players.delete(client.sessionId); this.controls.delete(client.sessionId); this.access.delete(client.sessionId);this.activityProtocols.delete(client.sessionId);
     this.syncListing();
+    this.placeFreed.get(client.sessionId)?.();
     if (p) this.system(p.hall, p.name+' покидает зал');
   }
   private cancelChat(client: Client) {

@@ -181,7 +181,7 @@ test('account login, saved character, logout and expired invitation', async ({pa
   const duplicate = await context.newPage();
   try {
     await duplicate.goto(page.url(), {waitUntil:'domcontentloaded'});
-    await expect(duplicate.locator('#join-error')).toContainText('уже находится');
+    await expect(duplicate.locator('#retry-entry')).toHaveText('Войти здесь');
     expect((await context.request.get('/healthz')).ok()).toBe(true);
     expect((await net(page)).status).toBe('connected');
   } finally { await duplicate.close(); }

@@ -1,8 +1,10 @@
+import '../i18n/takeoverEn';
 import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { translateMessage } from '../i18n/index';
 import { isUserMessage, t as translateText, installLanguageSwitcher } from '../i18n/index';
 import { gameAudio } from '../game/GameAudio';
 import {forgetSession} from '../network/sessionRecovery';
+import { LOBBY_PLACE_HELD, LOBBY_PLACE_IN_MATCH } from '../shared/lobbyConnection';
 import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
@@ -31,12 +33,14 @@ export class AuthUI {
   private busy = false;
   private loginForm: ReturnType<typeof bindLoginForm>;
   private inRoom = false;
+  /** This account holds its place elsewhere: the entry button closes that place and enters here. */
+  private takeover = false;
   private logoutButton = document.createElement('button');
   private renameButton = document.createElement('button');
   private entryName: ReturnType<typeof bindPlayerName>;
   private nameDialog = document.createElement('dialog');
   private mailSettings = createMailSettings();
-  constructor(private scene: PlayerControls, private enter: () => Promise<void>, private leave: () => void) {
+  constructor(private scene: PlayerControls, private enter: (takeover: boolean) => Promise<void>, private leave: () => void) {
     this.dialog.id = 'join-dialog'; this.dialog.className = 'join-dialog auth-dialog';
     this.dialog.setAttribute('aria-labelledby', 'join-title');
     this.dialog.innerHTML = translateText(`
@@ -111,7 +115,7 @@ export class AuthUI {
       const skin = this.entrySelector.value;
       if (skin === null) throw new Error(translateText('Выбери персонажа из списка.'));
       const result = await this.api('/character', { skin, name }); this.account = result.account;
-      await this.enter(); this.inRoom = true; this.logoutButton.hidden = false; this.renameButton.hidden = false;
+      await this.enterRoom();
     }); });
     this.dialog.querySelector('#new-room')!.addEventListener('click', () => {
       if (this.busy) return;
@@ -163,7 +167,7 @@ export class AuthUI {
       const message = error instanceof Error ? error.message : '';
       errorElement.textContent = isUserMessage(message) ? translateMessage(message) : translateText('Не удалось подключиться. Проверь интернет или попробуй другой зал.');
       errorElement.hidden = false;
-      this.dialog.querySelector<HTMLElement>('#new-room')!.hidden = !this.account || !new URL(location.href).searchParams.has('room');
+      this.dialog.querySelector<HTMLElement>('#new-room')!.hidden = this.takeover || !this.account || !new URL(location.href).searchParams.has('room');
     } finally { this.busy = false; this.renderSelection(); }
   }
   private renderSelection() {
@@ -172,7 +176,7 @@ export class AuthUI {
     this.loginForm.setBusy(this.busy);
     this.dialog.querySelector<HTMLButtonElement>('#switch-account')!.disabled = this.busy;
     for (const id of ['retry-entry', 'connection-logout', 'new-room']) this.dialog.querySelector<HTMLButtonElement>(`#${id}`)!.disabled = this.busy;
-    this.dialog.querySelector('#retry-entry')!.textContent = this.busy ? translateText('Подключаемся…') : translateText('Войти в зал');
+    this.dialog.querySelector('#retry-entry')!.textContent = this.busy ? translateText('Подключаемся…') : translateText(this.takeover ? 'Войти здесь' : 'Войти в зал');
     this.logoutButton.disabled = this.busy;
     this.renameButton.disabled = this.busy;
     this.nameDialog.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.disabled = this.busy);
@@ -185,10 +189,23 @@ export class AuthUI {
     }
     if (this.account?.skin === null) { this.showCharacter(); return; }
     this.showConnection();
-    await this.enter(); this.inRoom = true;
+    await this.enterRoom();
+  }
+  private async enterRoom() {
+    try { await this.enter(this.takeover); }
+    catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      this.takeover = code === LOBBY_PLACE_HELD || code === LOBBY_PLACE_IN_MATCH;
+      if (this.takeover) this.showConnection('Этот аккаунт уже в зале на другом устройстве или в другой вкладке. Войди здесь, и там вход закроется.');
+      if (code === LOBBY_PLACE_HELD) return;
+      throw error;
+    }
+    this.takeover = false;
+    this.inRoom = true;
     this.logoutButton.hidden = false; this.renameButton.hidden = false;
   }
-  private showConnection() {
+  private showConnection(text = 'Входим в зал с сохранённым персонажем.') {
+    this.dialog.querySelector('#connection-step .auth-description')!.textContent = translateText(text);
     this.dialog.querySelector('#join-title')!.textContent = translateText('Вход в зал');
     this.dialog.querySelector<HTMLElement>('#login-step')!.hidden = true;
     this.dialog.querySelector<HTMLElement>('#character-step')!.hidden = true;
@@ -207,7 +224,7 @@ export class AuthUI {
     this.logoutButton.hidden = false; this.renameButton.hidden = false; this.renderSelection();
   }
   private showLogin() {
-    this.inRoom = false;
+    this.inRoom = false; this.takeover = false;
     this.logoutButton.hidden = true; this.renameButton.hidden = true; this.nameDialog.close();
     this.dialog.querySelector('#join-title')!.textContent = translateText('Твой вход в клуб');
     this.dialog.querySelector<HTMLElement>('#login-step')!.hidden = false;
@@ -225,13 +242,13 @@ export class AuthUI {
       location.reload();
     });
   }
-  showRejoin() {
-    this.inRoom = false; this.nameDialog.close();
+  showRejoin(takenOver = false) {
+    this.inRoom = false; this.takeover = takenOver; this.nameDialog.close();
     void this.perform(async () => {
       const result = await this.api('/me'); this.account = result.account;
-      if (this.account?.skin != null) this.showConnection(); else if (this.account) this.showCharacter(); else this.showLogin();
+      if (this.account?.skin != null) this.showConnection(takenOver ? 'Вход в зал открыт на другом устройстве или в другой вкладке. Войди здесь, и там вход закроется.' : undefined); else if (this.account) this.showCharacter(); else this.showLogin();
       if (!this.dialog.open) this.dialog.showModal(); this.scene.setLocked(true);
-      this.error.textContent = translateText('Связь с залом прервалась. Войди снова.'); this.error.hidden = false;
+      this.error.textContent = translateText('Связь с залом прервалась. Войди снова.'); this.error.hidden = takenOver;
     });
   }
 }
