@@ -6380,3 +6380,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 Проверки: PR 150 прошёл. Собранный сервер проверен на временной базе вместе с прежним, откат и повторная установка работают. На бою сервер healthy, ошибок в журнале нет, без входа ответ 401, чужой источник получает 403, три сайта отвечают 200. Оба сервиса ответили с боевого сервера на вымышленный вопрос. Чат и кабинет под настоящим аккаунтом на бою не проверялись. Подробности в [verification.json](releases/support-desk-20261227-v1/verification.json) и [описании поддержки](../docs/support-desk.md).
 
 Обслуживание: completed, таймер включён и активен, свободно 19542007808 байт. Откат: `python3 deploy.py rollback` в `/opt/royal-releases/support-desk-20261227-v1`, метка `royal-game:before-support-desk-20261227-v1` (`0f8d48b3`), архив исходников и финансовая копия (база не восстанавливалась) в `/opt/royal-backups/support-desk-20261227-v1`. Новые таблицы прежнему серверу не мешают. Зеркало откатывать вместе с бэкендом: новая страница показывает кнопку поддержки, а прежний сервер на неё не отвечает.
+
+## Публикация зеркала 2f4eb6eb9df8b44a59f79cf0a81636f495fbbb6f
+
+- Коммит: 2f4eb6eb9df8b44a59f79cf0a81636f495fbbb6f
+- Основа: 81d36e602928ed0826d49ee31415a0da9f37c024
+- Причина: Greeting of the support assistant (support-scope-20261227-v2) and the phone layout of three slots; PR 155 waits for its own server release
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
