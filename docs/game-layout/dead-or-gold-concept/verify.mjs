@@ -56,8 +56,15 @@ for (const engine of [chromium,webkit]) {
     }
     console.log(engine.name(),'layout issues',JSON.stringify(errors));
     await page.setViewportSize({width:1280,height:800});
-    await tap('#go');await see('.hit');assert.match(await text('#status'),/0\.60/);
+    await tap('#lever');await see('.hit');
+    assert.equal(await page.locator('.hit .target').count(),6);
+    assert.equal(await page.locator('.spring').count(),24);
+    assert.equal(await text('#total'),'0.60');
+    assert.match(await text('#status'),/0\.60/);
     await shot('win');
+    await page.setViewportSize({width:375,height:812});
+    await shot('win-phone');
+    await page.setViewportSize({width:1280,height:800});
     await tap('#go');await see('#go:enabled');assert.match(await text('#status'),/нет/);
     await tap('#go');await see('#heading');assert.equal(await text('#heading'),'БОЛЬШОЙ КУШ');
     await shot('big');await tap('#ok');
@@ -88,6 +95,7 @@ for (const engine of [chromium,webkit]) {
     assert.match(await text('#messages'),/Привет/);await tap('#closeChat');
     await page.setViewportSize({width:1280,height:720});await page.emulateMedia({reducedMotion:'no-preference'});
     await tap('#go');await see('.rolling');await see('.hit');
+    assert.equal(await text('#gain'),'$0.60');
     await tap('#auto');await tap('#ok');await see('#stop');await see('#modal[open]');await tap('#ok');
     await see('#vault');assert.equal(await text('#stop'),'СТОП 7');
     for(let i=0;i<7;i++) await tap('#safes button:enabled');

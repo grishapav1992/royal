@@ -1,3 +1,4 @@
+import { installGallery, sprite } from './targets.ts';
 import { createSlotActions } from '../../../../templates/slot-primitive/src/actions.ts';
 import { formatCents } from '../../../../templates/slot-primitive/src/index.ts';
 import { createStoryboard, stories, symbols, tour, frames, presets, parse, type Scene } from './stories.ts';
@@ -14,7 +15,7 @@ const minimal = matchMedia('(prefers-reduced-motion: reduce)');
 const money = (cents:number|string) => '$' + formatCents(String(cents));
 let draft = '0.10', at = 0, left = 0, rolling = false, autoTimer = 0;
 const mult = (amount:number) => money(Number(parse(draft)) * amount);
-const sprite = (id:number) => '<span aria-hidden="true" class="sprite s'+id+'" style="--x:'+(id%4)*100/3+'%;--y:'+Math.floor(id/4)*100/3+'%"></span>';
+
 const image = (id:number) => '<div class="icon">'+sprite(id)+'</div>';
 const primary = (label:string) => '<button class="gold" id="ok">'+label+'</button>';
 const note = '<p class="caption">Макет · Все суммы условные. Списаний нет.</p>';
@@ -36,7 +37,7 @@ function drawGrid(scene:Scene, highlight:boolean) {
     return '<div class="row '+(hit?'hit':extra?'extra':'')+'">'+ ids.map((id,n) =>
       '<div class="cell" style="--n:'+n+'" role="img" aria-label="'+
         (n===5?'Разыскивается. ':'')+symbols[id]+'">'+
-        (n===5?'<div class="paper"><strong>WANTED</strong>'+sprite(id)+'</div>':sprite(id))+'</div>'
+        '<div class="target">'+sprite(n===5 ? id+16 : id)+'</div><i class="spring"></i><i class="lamp"></i></div>'
       ).join('')+(hit?'<i class="trace"></i>':'')+'</div>';
   }).join('');
 }
@@ -78,14 +79,28 @@ function controls() {
   get('stop').textContent = 'Стоп '+left;
   button('scenes').disabled = rolling;
   button('help').disabled = rolling;
+  button('lever').disabled = button('go').disabled || left>0;
+  get('machine').classList.toggle('cranked',rolling);
   get('current').textContent = mult(1);
-  get('cost').textContent = mult(100);
+  get('cost').textContent = mult(100).replace(/\.00$/,'');
+  setCounter('digits',mult(1));
+}
+function setCounter(id:string,label:string) {
+  const box=get(id);
+  const number=label.slice(1);
+  box.textContent=number;
+  box.style.setProperty('--size',String(Math.min(1,4.4/number.length)));
+}
+function displayWin(label:string) {
+  get('gain').textContent=label;
+  setCounter('total',label);
 }
 function render() {
   if (rolling) return;
   const round = state.read().round;
   const scene = round?.view.scene || 'idle';
   const vault = scene === 'vault';
+  displayWin(money(round?.returnedCents ?? 0));
   board.hidden = vault;
   get('vault').hidden = !vault;
   if (vault) drawVault(round!.view.opened);
@@ -113,6 +128,7 @@ function award(title:string, cents:string, detail:string, vault=false) {
   const finish = () => {
     if (vault) {
       demo.reset();
+      displayWin(money(cents));
       get('status').textContent = 'Последний патрон · Добыча '+ money(cents);
     }
     modal.close();
@@ -136,9 +152,12 @@ async function play(scene:Scene, purchase=false, direct=false) {
   if (left) left--;
   if (!purchase && !direct) {
     get('status').textContent = 'Сверяем приметы…';
+    displayWin('$0.00');
+    board.className = 'tipping';
+    await wait(170);
     drawGrid(scene,false);
     board.classList.add('rolling');
-    await wait(870);
+    await wait(780);
     if (scene==='vault') {
       get('status').textContent='Три сейфа · Последний патрон';
       await wait(820);
@@ -230,7 +249,7 @@ click('buy',buy);click('help',rules);click('scenes',scenes);click('change',stake
 click('less',()=>setStake([...presets].reverse().find(p=>Number(p)<Number(parse(draft)))||'10'));
 click('more',()=>setStake(presets.find(p=>Number(p)>Number(parse(draft)))||'10000'));
 click('auto',autoplay);click('go',()=>{if(left) halt();else void next();});
-get('buy').firstElementChild!.innerHTML=sprite(11);
+click('lever',()=>void next());
 const images:HTMLImageElement[]=[];
 let attempt=0;
 async function loadArt(preview=false) {
@@ -239,7 +258,7 @@ async function loadArt(preview=false) {
   const progress=loading.querySelector('progress')!;
   const counter=get('counter');
   const en=navigator.language.startsWith('en');
-  const text=(n:number)=>en?'Images: '+n+' of 3':'Картинки: '+n+' из 3';
+  const text=(n:number)=>en?'Cabinet: '+n+' of 1':'Загрузка тира · '+n+' из 1';
   loading.hidden=false;
   get('game').inert=true;
   button('retry').hidden=true;
@@ -261,9 +280,10 @@ async function loadArt(preview=false) {
       } finally {clearTimeout(timer);}
       if(current!==attempt)return;
       get('stage').style.setProperty('--'+key,'url("'+img.src+'")');
+      installGallery(img.src);
       progress.value++;
       counter.textContent=text(progress.value);
-      if(preview) await new Promise(resolve=>setTimeout(resolve,670));
+      if(preview) await new Promise(resolve=>setTimeout(resolve,1400));
     }
     if(current!==attempt)return;
     loading.hidden=true;

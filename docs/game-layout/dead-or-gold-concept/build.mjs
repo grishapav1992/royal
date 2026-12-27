@@ -11,7 +11,7 @@ const path = name => resolve(base, name);
 const read = name => readFile(path(name), 'utf8');
 const fontRoot = '../../../public/assets/heatwave/fonts/';
 const assets = {};
-for (const name of ['street', 'pieces', 'sign']) {
+for (const name of ['gallery']) {
   const img = sharp(path('generation/' + name + '.png'));
   const packed = await img.webp({quality: 92, alphaQuality: 100}).toBuffer();
   assets[name] = 'data:image/webp;base64,' + packed.toString('base64');
