@@ -34,7 +34,8 @@ const GWEI = 10n ** 9n;
 /**
  * maxGwei: the dearest gas a transaction of the launch or of an operation is signed at, about a hundred times the price of 25.12.2026 (on
  * Polygon and Avalanche, whose gas costs a fraction of a cent, about ten times). maxGas: what one transaction may reserve at that price; the module needs
- * about 2.5 million, on Arbitrum with the data of the transaction paid for in gas as well.
+ * about 2.5 million, on Arbitrum with the data of the transaction paid for in gas as well. On Ethereum it takes 16.8 million from 26.01.2027 (dearState)
+ * and the same sum stays the most one transaction may cost: above 1.2 gwei the launch waits there for a cheaper hour.
  */
 const mainnet = (id: string, title: string, safeService: string, maxGwei: bigint, providers: [string, string], maxGas = 4_000_000n): LaunchNetwork => {
   const { chainId, symbol, contract, decimals } = MAINNET_TOKENS[id];
