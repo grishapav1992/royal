@@ -56,4 +56,4 @@ export const collectionGames=(collection:CabinetCollection):readonly string[] =>
 export const isCollectionGame=(collection:CabinetCollection,id:string):boolean=>collectionGames(collection).includes(id);
 
 // These modules are present in source but have never been opened in production.
-export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';
+export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote'||id==='studio-dead-or-gold';

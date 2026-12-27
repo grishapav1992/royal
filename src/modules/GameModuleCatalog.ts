@@ -1,5 +1,6 @@
 import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';
 import { HEATWAVE_GAME, HW_RULES_VERSION } from '../shared/heatwaveMath.ts';
+import { DEAD_OR_GOLD_GAME, DG_RULES_VERSION } from '../shared/deadOrGoldMath.ts';
 import { THUNDER_GAME, TH_RULES_VERSION } from '../shared/thunderHallMath.ts';
 const HEATWAVE_TITLE = 'HEATWAVE';
 import { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';
@@ -154,7 +155,8 @@ export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1
 export const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;
 // «Чертог грома»: virtual-stake slot in the Royal collection, opened through the shared module loader.
 export const THUNDER_HALL = { gameId: THUNDER_GAME, slug: 'thunder-hall', apiVersion: 1, rulesVersion: TH_RULES_VERSION, progressVersion: 1, title: 'Чертог грома' } as const;
-export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL] as const;
+export const DEAD_OR_GOLD = { gameId: DEAD_OR_GOLD_GAME, slug: 'dead-or-gold', apiVersion: 1, rulesVersion: DG_RULES_VERSION, progressVersion: 1, title: 'DEAD OR GOLD' } as const;
+export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL, DEAD_OR_GOLD] as const;
 
 export type IndependentGameId = typeof GAME_MODULES[number]['gameId'];
 export interface GameModuleContract {

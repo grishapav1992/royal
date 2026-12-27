@@ -12,6 +12,7 @@ import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_GAME } from '../../src/shared/dr
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound';
 import { MIRA_BAR_GAME, MB_RULES_VERSION } from '../../src/shared/miraBarRound';
 import { acceptMiraBarV1Round } from './mira-bar-history';
+import { DEAD_OR_GOLD_GAME, DG_SHOOT } from '../../src/shared/deadOrGoldRound';
 import { THUNDER_GAME } from '../../src/shared/thunderHallRound';
 import {forestHeartBestRotation} from '../../src/shared/forestHeartMath';
 import {seededRandom} from '../../src/shared/draconaMath';
@@ -24,6 +25,12 @@ import {walletStakes} from './manual-stakes.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 function nextAction(s:any,choice:string){
  const v=s.view;
+ if(s.gameId===DEAD_OR_GOLD_GAME){
+  const {round,revision,bank}=v.deadOrGold;
+  assert.deepEqual(v.actions.map((a:any)=>[a.move,a.cost]),[[DG_SHOOT,0]]);
+  const available=Array.from({length:12},(_,i)=>i).filter(i=>!round.shots.some((shot:any)=>shot.index===i));
+  return {id:randomUUID(),gameId:s.gameId,action:'move',sessionId:s.id,move:DG_SHOOT,revision,picks:[available[bank%available.length]]};
+ }
  if(s.gameId===HEATWAVE_GAME){
   const [,crew,strategy]=choice.split(':'),h=v.heatwave;
   const move=h.phase==='crew'?HW_MOVE_CREW:strategy==='leave'?HW_MOVE_LEAVE:HW_MOVE_CONTINUE;
@@ -53,6 +60,16 @@ async function nativeProof(gameId:string,p:any){
   const op=core?{id:randomUUID(),kind:'play',gameId,rulesVersion:1,amount:.1,stakePolicyVersion:1,input:gameId==='royal-plinko'?{rows:Number(parts[0]),risk:parts[1]}:{bet:'number',number:7}}:{id:randomUUID(),action:'start',gameId,stakeUnits:'10',stakePolicyVersion:1,settings:settingsFor(gameId,choice)};
   const command=(body:unknown=null):any=>({path:core?'/operations':'/expansion',body,method:body===null?'GET':'POST',flags:[true,true,true,true,true,true,true,true,2],rules:2,query:{},neopolisRules:4,caribbeanRules:1,forestHeartRules:1,flagRules:2,jackieRules:2,templeRules:2,wildNudgeRules:1});
   const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits);
+  if(gameId===DEAD_OR_GOLD_GAME){
+   for(const choice of p.choices){
+    const paid={...op,id:randomUUID(),settings:settingsFor(gameId,choice)};
+    await assert.rejects(games.run(c.a,command(paid)),{status:410});
+   }
+   const after=await c.ledger.wallet(c.a)as any;
+   assert.equal(after.balanceUnits,String(before));assert.equal(after.reservedUnits,'0');assert.equal(calls,0);
+   await c.ledger.audit();
+   return {passed:true,virtualOnly:true,journalBalanced:true};
+  }
   if(gameId===DRAGON_PATH_GAME||gameId===HEATWAVE_GAME||gameId===MIRA_BAR_GAME||gameId===THUNDER_GAME){
    // Virtual-stake games: the native money route refuses a new round before any draw or debit.
    await assert.rejects(games.run(c.a,command(op)),{status:409,message:gameId===HEATWAVE_GAME?/HEATWAVE/:gameId===MIRA_BAR_GAME?/Бар Миры/:gameId===THUNDER_GAME?/Чертог грома/:/Путь дракона/});
@@ -92,9 +109,9 @@ async function runWallet(gameId:string,p:any){
   // «Бар Миры»: the current host replays rules 1 and 2 (capability 2); an older host (true) only reads rules 1 rounds.
   // Older rules are not started any more: their cases are accepted historical rounds read by the current code.
   const historical=miraBar&&p.rulesVersion!==MB_RULES_VERSION,miraCapability:boolean|2=miraBar?2:false;
-  const operateAs=(mira:boolean|2)=>(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);
+  const operateAs=(mira:boolean|2)=>(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder,gameId===DEAD_OR_GOLD_GAME);
   const operate=operateAs(miraCapability);
-  const activeAs=(mira:boolean|2,account:string)=>store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);
+  const activeAs=(mira:boolean|2,account:string)=>store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder,gameId===DEAD_OR_GOLD_GAME);
   let historicalRounds=0;
   let index=0;
   for(const choice of p.choices)for(const stake of walletStakes(p)){
@@ -151,6 +168,12 @@ async function runWallet(gameId:string,p:any){
     if(reply.session.state==='active')assert.equal(await demoBalanceUnits(db,account),prior,'Every bonus continuation is free');
    }
    assert(reply.session.precision);const spent=Number(reply.session.spentUnits),paid=Number(reply.session.returnedUnits);
+   if(gameId===DEAD_OR_GOLD_GAME){
+    assert.equal(spent,stake*(choice==='buy'?100:1));
+    assert.equal(reply.session.view.deadOrGold.round.mode,choice);
+    assert.equal(continuations,reply.session.view.deadOrGold.round.shots.length);
+    assert(continuations===0&&choice==='normal'||continuations>=6&&continuations<=8);
+   }
    if(thunder){assert.equal(String(spent),reply.session.view.thunderHall.round.priceUnits);assert.equal(reply.session.view.thunderHall.round.mode,choice);assert.equal(continuations,0);}
    if(heatwave){assert.equal(String(spent),reply.session.view.heatwave.round.priceUnits);assert.equal(reply.session.view.heatwave.round.mode,choice.split(':')[0]);}
    if(dragonPath){assert.equal(spent,stake);assert.equal(reply.session.view.dragonPath?.round.reward,Number(choice));}

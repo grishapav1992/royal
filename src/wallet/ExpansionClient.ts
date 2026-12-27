@@ -6,6 +6,8 @@ import { HEATWAVE_CLIENT_HEADER, HEATWAVE_GAME, HW_RULES_VERSION } from '../shar
 import { validHeatwaveBaseSession, validHeatwaveReply } from '../shared/heatwaveTransport';
 import { MIRA_BAR_CLIENT_HEADER, MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarRound';
 import { validMiraBarBaseSession, validMiraBarReply } from '../shared/miraBarTransport';
+import { DEAD_OR_GOLD_CLIENT_HEADER, DEAD_OR_GOLD_GAME, DG_RULES_VERSION } from '../shared/deadOrGoldRound';
+import { validDeadOrGoldBaseSession, validDeadOrGoldReply, validDeadOrGoldProgress } from '../shared/deadOrGoldTransport';
 import { THUNDER_CLIENT_HEADER, THUNDER_GAME, TH_RULES_VERSION } from '../shared/thunderHallRound';
 import { validThunderBaseSession, validThunderReply } from '../shared/thunderHallTransport';
 import {precisionBaseSession} from '../shared/roundPrecision';
@@ -65,6 +67,11 @@ function validSession(s:ExpansionSession){
     return !!base && s.state==='settled' && s.precision!==undefined && validMiraBarBaseSession(base);
   }
   if(s?.view?.miraBar!==undefined)return false;
+  if(s?.gameId===DEAD_OR_GOLD_GAME){
+    const base=precisionBaseSession(s);
+    return !!base && (s.state==='settled' ? s.precision!==undefined : s.precision===undefined) && validDeadOrGoldBaseSession(base);
+  }
+  if(s?.view?.deadOrGold!==undefined)return false;
   if(s?.gameId===THUNDER_GAME){
     const base=precisionBaseSession(s);
     return !!base && s.state==='settled' && s.precision!==undefined && validThunderBaseSession(base);
@@ -160,6 +167,7 @@ export class ExpansionClient extends EventTarget {
   readonly heatwaveRules = HW_RULES_VERSION;
   // Newest «Бар Миры» rules this host replays; it also validates every older accepted round.
   readonly miraBarRules = MB_RULES_VERSION;
+  readonly deadOrGoldRules = DG_RULES_VERSION;
   readonly thunderRules = TH_RULES_VERSION;
   constructor(readonly templeRules:1|2=1){super();}
   accountId:string|null=null;sessions:ExpansionSession[]=[];wallet?:DemoWallet;pending?:ExpansionAction;busy=false;loading=false;error='';private epoch=0;private version=0;
@@ -195,13 +203,14 @@ export class ExpansionClient extends EventTarget {
     return !known||!!s.view.templeCascade&&studioSamePayload(s.view.templeCascade.operations.slice(0,known.operations.length),known.operations);
   }
   private valid(r:Reply,op?:ExpansionAction){return !!r&&!!r.wallet&&Number.isFinite(r.wallet.balance)&&r.wallet.balance>=0&&Array.isArray(r.wallet.entries)
-    &&Array.isArray(r.sessions)&&r.sessions.every(s=>this.checkedSession(s))&&new Set(r.sessions.map(s=>s.gameId)).size===r.sessions.length
+    &&Array.isArray(r.sessions)&&r.sessions.every(s=>this.checkedSession(s)&&(s.gameId!==DEAD_OR_GOLD_GAME||validDeadOrGoldProgress(s,this.sessions)))&&new Set(r.sessions.map(s=>s.gameId)).size===r.sessions.length
     &&(!op||!!r.session&&this.checkedSession(r.session)&&r.session.gameId===op.gameId&&r.session.id===(op.action==='start'?op.id:op.sessionId)&&typeof r.replayed==='boolean'
       &&(op.gameId!==PENALTY_GAME||(op.action==='start'?validPenaltySettings(op.settings)&&r.session.stakeUnits===op.stakeUnits&&r.session.view.penalty?.hero===op.settings.penalty.hero&&(r.session.view.penalty?.shots[0].risk??r.session.view.penalty?.risk)===op.settings.penalty.risk:r.session.view.penalty!.revision>op.revision!&&(r.replayed===true||r.session.view.penalty!.revision===op.revision!+1)&&(op.penaltyRisk===undefined||r.session.view.penalty!.shots[op.revision!]?.risk===op.penaltyRisk)))
       &&(op.gameId!==FLAG_GAME||op.action==='start'&&validFlagSettings(op.settings)&&r.session.stakeUnits===op.stakeUnits&&r.session.view.flags?.country===op.settings.flags.country&&flagViewMode(r.session.view.flags)===(op.settings.flags.mode??'classic')&&r.session.rulesVersion===(op.settings.flags.mode===undefined?1:2)&&r.sessions.some(s=>s.gameId===FLAG_GAME&&(r.replayed||s.id===r.session!.id)))
       &&validDragonPathReply(r.session,op,r.replayed,r.sessions)
       &&validHeatwaveReply(r.session,op,r.replayed,r.sessions)
       &&validMiraBarReply(r.session,op,r.replayed===true,r.sessions)
+      &&validDeadOrGoldReply(r.session,op,r.replayed,r.sessions)
       &&validThunderReply(r.session,op,r.replayed,r.sessions)
       &&validTempleReply(r.session,op,r.replayed===true)&&this.cascadePrefix(r.session,op)
       &&(op.gameId!==TEMPLE_GAME||r.sessions.some(s=>s.gameId===TEMPLE_GAME&&(r.replayed===true||s.id===r.session!.id))&&r.sessions.every(s=>s.gameId!==TEMPLE_GAME||s.id!==r.session!.id||studioSamePayload(s,r.session)))
@@ -211,7 +220,7 @@ export class ExpansionClient extends EventTarget {
   private message(e:unknown){return e instanceof Error&&isUserMessage(e.message)?translateText(e.message):translateText('Ответ не получен. Нажми «Проверить ход», чтобы подтвердить ту же операцию.');}
   async refresh(){
     if(!this.accountId||this.busy||this.loading)return;const epoch=this.epoch,version=++this.version,account=this.accountId;this.loading=true;
-    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{credentials: API_CREDENTIALS,cache:'no-store',headers:{[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1'},signal:AbortSignal.timeout(10000)});const r=await response.json();
+    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{credentials: API_CREDENTIALS,cache:'no-store',headers:{[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1',[DEAD_OR_GOLD_CLIENT_HEADER]:'1'},signal:AbortSignal.timeout(10000)});const r=await response.json();
       if(epoch!==this.epoch||version!==this.version)return;if(!response.ok)throw Error(r.error);if(!this.valid(r))throw Error(translateText('Баланс и партия не подтверждены.'));this.accept(r);this.error='';
     }catch(e){if(epoch===this.epoch&&version===this.version)this.error=this.message(e);}
     finally{if(epoch===this.epoch&&version===this.version){this.loading=false;this.notify();}}
@@ -223,7 +232,7 @@ export class ExpansionClient extends EventTarget {
     if(demoWallet.busy||demoWallet.pending||demoWallet.hasExternalBusy('expansion'))throw Error(translateText('Сначала проверь предыдущую операцию кошелька.'));
     const epoch=this.epoch,account=this.accountId,key=this.key();try{sessionStorage.setItem(key,JSON.stringify(op));}catch{throw Error(translateText('Разреши хранилище браузера для сохранения хода.'));}
     this.pending=op;this.busy=true;this.loading=false;this.version++;this.error='';this.lock();this.notify();
-    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1','X-Royal-Card-Rules':'2',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1'},body:JSON.stringify(op),signal:AbortSignal.timeout(15000)});const r=await response.json();
+    try{const response=await fetch(apiUrl('/api/demo-wallet/expansion'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:account,[ROYAL_STAKE_LIMIT_HEADER]:'1',[COSMIC_STAKE_LIMIT_HEADER]:'1',[WILD_NUDGE_CLIENT_HEADER]:'1','X-Royal-Card-Rules':'2',[CARAMEL_CLIENT_HEADER]:'1',[CARAMEL_STAKE_LIMIT_HEADER]:'1',[VELVET_CLIENT_HEADER]:'1',[CONVOY_CLIENT_HEADER]:'1',[AFTER_CLIENT_HEADER]:'1',[AFTER_PROGRESS_HEADER]:AFTER_PROGRESS_VERSION,[NITRO_CLIENT_HEADER]:'1',[MEME_CLIENT_HEADER]:'1',[NEOPOLIS_HEADER]:'4',[DRACONA_CLIENT_HEADER]:'2',[PENALTY_CLIENT_HEADER]:'1',[FLAG_HEADER]:'2',[JACKIE_HEADER]:'2',[TEMPLE_CLIENT_HEADER]:String(this.templeRules),[FOREST_HEART_CLIENT_HEADER]:'1',[CARIBBEAN_CLIENT_HEADER]:'1',[DRAGON_PATH_CLIENT_HEADER]:String(this.dragonPathRules),[HEATWAVE_CLIENT_HEADER]:'1',[MIRA_BAR_CLIENT_HEADER]:String(this.miraBarRules),[THUNDER_CLIENT_HEADER]:'1',[DEAD_OR_GOLD_CLIENT_HEADER]:'1'},body:JSON.stringify(op),signal:AbortSignal.timeout(15000)});const r=await response.json();
       if(epoch!==this.epoch)return;if(!response.ok){if([400,403,404,409].includes(response.status)){this.pending=undefined;sessionStorage.removeItem(key);}throw Error(r.error);}
       if(!this.valid(r,op))throw Error(translateText('Ход не подтверждён. Проверь ту же операцию.'));this.accept(r);this.pending=undefined;sessionStorage.removeItem(key);this.version++;
     }catch(e){if(epoch===this.epoch){this.error=this.message(e);throw Error(this.error);}}

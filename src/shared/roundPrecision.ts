@@ -6,6 +6,7 @@ import {DRAGON_PATH_GAME} from './dragonPathProtocol.ts';
 import {dragonPathAwardParts} from './dragonPathRound.ts';
 import {HEATWAVE_GAME,heatwaveAwardParts,readHeatwave} from './heatwaveRound.ts';
 import {MIRA_BAR_GAME,miraBarAwardParts,readMiraBar} from './miraBarRound.ts';
+import {DEAD_OR_GOLD_GAME,deadOrGoldAwardParts,readDeadOrGold} from './deadOrGoldRound.ts';
 import {THUNDER_GAME,thunderAwardParts,replayThunder} from './thunderHallRound.ts';
 const multiplierRatio=(value:number)=>{const text=String(value);if(!Number.isFinite(value)||value<0||!/^\d+(?:\.\d{1,4})?$/.test(text))throw Error('Invalid exact multiplier');const [whole,fraction='']=text.split('.');return {numerator:BigInt(whole+fraction),denominator:10n**BigInt(fraction.length)};};
 
@@ -22,6 +23,11 @@ const capped=(a:ExactAward,cap:bigint)=>a.numerator>cap*a.denominator?exactAward
 /** Exact pre-cent reward from the consumed, server-validated complete transcript. */
 export function expansionExactAward(s:{gameId:string;stakeUnits:string;returnedUnits:string;multiplier?:number;view:any}):ExactAward {
  const stake=BigInt(s.stakeUnits),v=s.view;
+ if(s.gameId===DEAD_OR_GOLD_GAME){
+  const result=readDeadOrGold(v.deadOrGold?.round);
+  if(result.round.stakeUnits!==s.stakeUnits)throw Error('Параметры сохранённой ставки не совпадают.');
+  const {numerator,denominator}=deadOrGoldAwardParts(result);return exactAward(numerator,denominator);
+ }
  if(s.gameId===THUNDER_GAME){
   const replay=replayThunder(v.thunderHall?.round);
   if(replay.round.stakeUnits!==s.stakeUnits)throw Error('Параметры сохранённой ставки не совпадают.');

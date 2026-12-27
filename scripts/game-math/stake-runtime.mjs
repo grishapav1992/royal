@@ -24,6 +24,8 @@ import { startHeatwave, moveHeatwave } from '../../server/games/heatwave.ts';
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound.ts';
 import { startMiraBar } from '../../server/games/miraBar.ts';
 import { MIRA_BAR_GAME, MB_RULES_VERSION, readMiraBar } from '../../src/shared/miraBarRound.ts';
+import { startDeadOrGold, moveDeadOrGold } from '../../server/games/deadOrGold.ts';
+import { DEAD_OR_GOLD_GAME, DG_SHOOT, DG_RULES_VERSION } from '../../src/shared/deadOrGoldRound.ts';
 import { startThunder } from '../../server/games/thunderHall.ts';
 import { THUNDER_GAME } from '../../src/shared/thunderHallRound.ts';
 // HEATWAVE choices are mode:crew:strategy, for example "heist:3:continue".
@@ -31,6 +33,7 @@ export const heatwaveChoice=choice=>{const m=/^(normal|hot|heist|bank):([0-5]):(
 
 export function settingsFor(game,choice){
  if(game===MIRA_BAR_GAME){assert.equal(choice,'normal');return {};}
+ if(game===DEAD_OR_GOLD_GAME){assert(['normal','buy'].includes(choice));return {deadOrGold:{mode:choice}};}
  if(game===THUNDER_GAME){assert(['normal','double','buy'].includes(choice),'Invalid Thunder Hall choice '+choice);return {thunderHall:{mode:choice}};}
  if(game===HEATWAVE_GAME)return {heatwave:{mode:heatwaveChoice(choice).mode}};
  if(game==='studio-wild-nudge')return {wildNudge:{mode:'normal'}};
@@ -53,6 +56,21 @@ export function settingsFor(game,choice){
 export function runtimeRound(game,choice,stakeUnits,seed,rulesVersion){
  const rng=cascadeRandom(seed),tape=[];const draw=max=>{const value=rng(max);tape.push([max,value]);return value;};
  const settings=settingsFor(game,choice);let result,key,move;
+ if(game===DEAD_OR_GOLD_GAME){
+  assert(rulesVersion===undefined||rulesVersion===DG_RULES_VERSION);
+  const started=startDeadOrGold(settings,stakeUnits,draw);
+  let current=started.result;
+  const closed=Array.from({length:12},(_,i)=>i);
+  while(!current.ended){
+   const index=closed.splice((seed+current.bank+current.revision)%closed.length,1)[0];
+   current=moveDeadOrGold(current.round,started.engine,current.revision,DG_SHOOT,[index]);
+  }
+  const {round,baseCreditUnits:base}=current;
+  assert.equal(BigInt(round.priceUnits),BigInt(stakeUnits)*(choice==='buy'?100n:1n));
+  const exact=expansionExactAward({gameId:game,stakeUnits,returnedUnits:base,view:{deadOrGold:{round}}});
+  const coin=cascadeRandom(seed+710107),precision=makeRoundPrecision(exact,base,coin);
+  return {exact,base,precision,tape,spins:1+round.shots.length,view:{priceUnits:round.priceUnits,round},settings};
+ }
  if(game===THUNDER_GAME){
   // The whole round, every free spin included, settles at its start.
   const result=startThunder(settings,stakeUnits,draw);assert(result.ended);

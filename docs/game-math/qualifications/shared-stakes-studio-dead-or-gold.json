@@ -1,0 +1,599 @@
+{
+  "schemaVersion": 1,
+  "gameId": "studio-dead-or-gold",
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "startedAt": "2026-12-27T21:35:01.841Z",
+  "completedAt": "2026-12-27T21:35:07.331Z",
+  "sourceHashes": {
+    "src/shared/deadOrGoldMath.ts": "f10b2cf5f345840a2cc128835bfed35a59334f1d0c82453b4364cc61f8669dfd",
+    "src/shared/deadOrGoldRound.ts": "2fe5bc3761ea411777b11bda2294324c37da954e1e8c196abdb4f0986f57d7b8",
+    "src/shared/deadOrGoldTransport.ts": "246bcb4c04e67f6f820bf4f76db17004570b4997050dba78924699fd3a24e752",
+    "server/games/deadOrGold.ts": "bdb8e8ae3f012918514357a9b2b3ade053d8c97e27ce7f0ae63413a67105200b",
+    "server/gameWalletRoutes.ts": "43496da5466dfd8f62ae81c0ef9577541cca5b9006d249138d688b6ba90ec34c",
+    "src/shared/gameStakes.ts": "7cd8c9a9bcb0ae4016a98f3340b046f958270b8d9b014c967e2010e8ff82ad18",
+    "src/shared/casinoExpansion.ts": "3dffafd3b01eb3e7b225bfbdd511a3d9d3806c6d2a9781b67d55265a6594905d",
+    "src/shared/roundPrecision.ts": "65d394ddf20429bb507f767d01cc038310f20162a23a5407d28e0d93384e0ee6",
+    "src/shared/arcadeCatalog.ts": "eee9e97d94a6e0961b391af6ec05a9d539f295154cebd99601f1c83adb000d86",
+    "server/demoExpansion.ts": "cd4d0fb2e4e0be6e5f7d0cc919ab5c570773acd4404e9b5d896cfc35f5916392",
+    "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
+    "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
+    "server/demoWalletRoutes.ts": "405e3bc450c7c7edb1b4ee9bae4c4a5783b6652f44527ef802ba453c124f9446",
+    "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118",
+    "src/wallet/ExpansionClient.ts": "63b8cbe7c429a16663f152c040a297cd50fb6fc3d9aee4a3e7f323bf27e54cd4",
+    "src/wallet/WalletClient.ts": "de9425dbb35715b72d3b3b3b6a1edbdca10cd07a355d0cee7b2c8bfc467d8c2f",
+    "scripts/game-math/dead-or-gold-model.mjs": "8b791db12e40888eea255771604ca081453ccfad40fb9f093fbb979329e7e264",
+    "scripts/game-math/stake-runtime.mjs": "9beb96a01cb0448301b9921e104e8039de4c35d468258e287c8e07bed1163585",
+    "scripts/game-math/stakes-wallet.ts": "e6940f4122b6252ca6a9b576af8d9622f2393b9bec9e7fa4d8af1a7a58af81da",
+    "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
+    "scripts/game-math/manual-stake-case.mjs": "e5c05f3f31216551449fdf3e4af414db3370b170946964a70c9bb91ddeeb949a",
+    "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
+    "scripts/game-math/manual-stake-worker.mjs": "54d7257363c6d1cd4ff071197e42a99f9e6a644344a58708d66f11a59ddad5c4",
+    "server-tests/dead-or-gold-math.test.mjs": "96eb376de1654f39e7c674e98fa9f42724a17e2eac113c4ac4eb6ceb8d3b00bd",
+    "server-tests/dead-or-gold-round.test.mjs": "197541e437206a4d4f3146ac93c7f01eb70ac0b40f7ed896b83a3713582a6b8c",
+    "server-tests/dead-or-gold-wallet.test.ts": "040c6363021361cfc172fa15422a0b8612a2afa34b9fad3b4df57dfdfc575b42",
+    "scripts/game-math/dead-or-gold-sim.mjs": "b372a2db3a0412ca12a67110dacd87f7b6fe887ecf1e4de32be2eabe59d5ce13",
+    "scripts/game-math/rtp-stakes.mjs": "e9ed4991223ae523d103897a6cffb460c19003412fca4595c8477b0a2d90afb6"
+  },
+  "policySha256": "be019feb16167a63ee21806abd914e392ce94d1481e2ea9224b25f5559cbf185",
+  "method": "full-round-unbiased-cent-policy-v1",
+  "precisionLaw": {
+    "method": "Independent uniform final ticket; exact BigInt rational accumulation and integer settlement",
+    "identity": "For exact reward n/d, let q=floor(n/d), r=n mod d and uniform U in {0,...,d-1}. Pay q+1 if U<r, otherwise q. The sum over all tickets is q*d+r=n.",
+    "stopping": "The ticket is drawn only after the final player choice and every free continuation. No future rounding ticket is exposed to adaptive choices.",
+    "preservation": "Every intermediate discarded fraction is restored before the final ticket. For a fixed consumed path the expected credit equals its capped exact reward, and the actual credit never falls below the original sum of floors.",
+    "caps": "Nonnegative rewards couple every denomination to the same latent capped paid round. Stopping a presentation after its floor reaches the cap does not change that round reward.",
+    "compatibility": "Only starts pinned to stakePolicyVersion=1 use this receipt. Accepted historical rounds and UUID replays retain their original rules and committed credit.",
+    "confidence": "Exact analytical bounds and statistical intervals are labelled separately. A statistical estimate is not an exact RTP. Conditional estimates are per case, not simultaneous confidence guarantees."
+  },
+  "results": [
+    {
+      "choice": "normal",
+      "stakeUnits": 10,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 20,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 50,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 100,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 200,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 500,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 1000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 2000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 5000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 100,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 0.004,
+      "capProbability": "1/14000000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 10,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 20,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 50,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 100,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 200,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 500,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 1000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 2000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 5000,
+      "kind": "exact",
+      "rtp": 0.96,
+      "rtpBounds": [
+        0.96,
+        0.96
+      ],
+      "fraction": {
+        "numerator": "24",
+        "denominator": "25"
+      },
+      "priceHundredths": 10000,
+      "maximumRoundStakes": 10000,
+      "bonusProbability": 1,
+      "capProbability": "1/56000",
+      "method": "Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round."
+    }
+  ],
+  "evidence": {},
+  "replay": {
+    "coverage": [
+      {
+        "choice": "normal",
+        "stakeUnits": 10,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "1b8086d5e263f5e78edd253bd0854b47907dc33e87633d8816d1b5f19d5bfc9b"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 20,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "94a6bbe05918a948fb4fcebf3f533efc044c5d3bba1668c19371309694a4f388"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 50,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "e045f8960ec3d0b2785c5042e4f710de7c832a3078f6f502afe24f7f6f1c2cc3"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 100,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "b06a69c43bfaf70375ea229b8aeb4913b8abc8ff2d54d2b18380ed25d4624897"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 200,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "5a04f58d9093c91412f75c2c465b220664da7e631953d61ff5d6a663353753ba"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 500,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "1f74074f50a3aa8812f671b066401cbd7fd1bff18ac03a6e3e714174ef2d2d69"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 1000,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "d4ba17e8dd0fd331c6dc5227245575dfdadc365bf5d82118edadb8323c01f418"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 2000,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "019d8076f7140cc8b42395e8146fa623b539272fed271d8d12f0c2e873d4a6a3"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 5000,
+        "paidRounds": 512,
+        "spins": 526,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "230650a65a6ccd5a62503f2a8b2b9e45fc511298ee9e98beb564ef9decba00f4"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 10,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "87c560e3af72d8e136ef739ba5eeb81200812d3af019a8c6d1dbaaf9438cbec2"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 20,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "6bb40265397c940e7c130d0872134732818ebdfd65a94a3144e2b5d683633895"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 50,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "62dc340273c3e71d835cbf76a168210b2a78b07a672e6c7fa55f5394c1784918"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 100,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "840d52d86b7e2070103a8458b57b4c04c2db8e89186fc3c7639025342ba24a41"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 200,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "9ed9cd6b70fd15246d3a8beb7fd162ed50d07c66c6bd0915375894b7e61eff54"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 500,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "2bde51876dfbf3f220a5700e0c7d9a762fcbf436901fbde68b8295fc25b08753"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 1000,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "d67e0b0210a5383cde4fb6ca7278acc7b50f62cc28a237b736190f89a10d5b34"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 2000,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "085c2ac341a75530af466ba23a8a728e414044401dcd03de1d9729117b2c5828"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 5000,
+        "paidRounds": 512,
+        "spins": 4132,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "ec6139a900401b4bebab7e7534fb682572f51707d50e4abe85f1137c4e9ffc98"
+      }
+    ]
+  },
+  "serverReplayChecks": 9216,
+  "walletEvidence": {
+    "passed": true,
+    "native": {
+      "passed": true,
+      "virtualOnly": true,
+      "journalBalanced": true
+    },
+    "gameId": "studio-dead-or-gold",
+    "cases": 38,
+    "freeContinuationChecks": 133,
+    "replayAndRestartCases": 38,
+    "oneDebitAndCredit": true,
+    "clientVerified": true,
+    "sha256": "ef2cf93a25c9a5ed0cc3d97675331e54aa9162c4acd7a6c7de0ae1ee3b1fa81c"
+  },
+  "manualStakes": {
+    "range": {
+      "minimumCents": 10,
+      "maximumCents": 10000,
+      "stepCents": 1
+    },
+    "checks": 19982,
+    "cases": [
+      {
+        "choice": "normal",
+        "seed": 48219043,
+        "denominations": 9991,
+        "sha256": "5760fccdc553b645af6870261dc8ecf13b9527f95090365ebbfe456cf66a5518"
+      },
+      {
+        "choice": "buy",
+        "seed": 48226962,
+        "denominations": 9991,
+        "sha256": "49a109c978729d27c4f14b0d0ed00085676f02ebca36351e271f18aa3b2149cf"
+      }
+    ],
+    "interpretation": "Exhaustive accepted-cent runtime replay per allowed mode or choice. The reviewed stake-independent latent full-round model and exact rational final-ticket identity apply to every accepted cent. Bought Caribbean rounds normalize to the actual charged integer price. These replays are compatibility and scaling checks, not a statistical RTP estimate."
+  }
+}

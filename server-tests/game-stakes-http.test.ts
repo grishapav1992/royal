@@ -6,6 +6,7 @@ import {once} from 'node:events';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import express from 'express';
+import {DEAD_OR_GOLD_CLIENT_HEADER} from '../src/shared/deadOrGoldRound';
 import {ExpansionClient} from '../src/wallet/ExpansionClient';
 import {COSMIC_STAKE_LIMIT_HEADER} from '../src/shared/cosmicStakeProtocol';
 import {CARAMEL_STAKE_LIMIT_HEADER} from '../src/shared/caramelCarnival';
@@ -45,6 +46,19 @@ for(const native of [false,true])test(`${native?'USDT financial socket':'common 
   try{
    const core=game==='royal-plinko'||game==='royal-roulette',path=core?'/operations':'/expansion';
    const op:any=core?{id:randomUUID(),kind:'play',gameId:game,rulesVersion:1,amount:.1,input:game==='royal-plinko'?{rows:8,risk:'easy'}:{bet:'number',number:7}}:{id:randomUUID(),gameId:game,action:'start',stakeUnits:'10',settings:settingsFor(game,p.choices[0])};
+   // A registered but still hidden game has a distinct contract on both transports.
+   if(game==='studio-dead-or-gold'){
+    const before=await balance();
+    for(const mode of ['normal','buy']){
+     const request={...op,id:randomUUID(),settings:settingsFor(game,mode)};
+     assert.equal((await post(path,request)).status,410);
+     const current=await post(path,{...request,id:randomUUID(),stakePolicyVersion:1},{...headers,[DEAD_OR_GOLD_CLIENT_HEADER]:'1'});
+     assert.equal(current.status,410);
+     assert.equal(await balance(),before);
+    }
+    if(c)await c.ledger.audit();
+    continue;
+   }
    const before=await balance();assert.equal((await post(path,op)).status,409,game+' cached client must refresh before a new debit');assert.equal(await balance(),before);
    if(game==='studio-caribbean-treasures'){const old=structuredClone(op);delete old.settings.caribbean.stakeBasis;assert.equal((await post(path,{...old,stakePolicyVersion:1})).status,400);assert.equal(await balance(),before);}
    if(game==='studio-flooded-temple'){const old={...op,settings:{temple:{mode:'normal'}},stakePolicyVersion:1};assert.equal((await post(path,old)).status,409);assert.equal(await balance(),before);}

@@ -8,6 +8,8 @@ import {qualifyTsuDuelStakes,validateTsuDuelStakes} from './rtp-tsu-duel-stakes.
 import {qualifyManualStakes,validateManualStakes,walletStakes} from './manual-stakes.mjs';
 import { analyzeDragonPath } from './dragon-path-model.mjs';
 import { DRAGON_PATH_GAME, DRAGON_PATH_REWARDS } from '../../src/shared/dragonPathProtocol.ts';
+import { DEAD_OR_GOLD_GAME, DG_MAX_WIN, DG_BUY_COST } from '../../src/shared/deadOrGoldMath.ts';
+import { exactModel as deadOrGoldModel } from './dead-or-gold-model.mjs';
 import { analyzeHeatwave } from './heatwave-model.mjs';
 import { HEATWAVE_GAME, HW_MODES } from '../../src/shared/heatwaveMath.ts';
 import { model as miraBarModel } from './mira-bar-model.mjs';
@@ -81,6 +83,24 @@ function models(game,p,evidence){
   checkEstimate(p,{rtp:m.rtp,interval95});assert(m.maxRoundStakes<m.cap,'The win cap must never bind');
   push('normal',{kind:'statistical-estimate',rtp:m.rtp,interval95,baseWaysExact:m.baseWays,bonusRtp:m.bonusRtp,triggerEvery:m.triggerEvery,simulatedBonuses:3*p.modelBonuses,maximumRoundStakes:m.maxRoundStakes,
    estimator:'Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket.'});
+  return rows;
+ }
+ if(p.kind==='dead-or-gold'){
+  assert.equal(game,DEAD_OR_GOLD_GAME);
+  assert.deepEqual(p.choices,['normal','buy']);
+  const model=deadOrGoldModel();
+  assert.equal(model.normal.trigger.exact,'1/250');
+  assert.equal(model.bonus.mean.exact,'96/1');
+  for(const choice of p.choices){
+   const ratio=choice==='normal'?model.normal.rtp:model.buyRtp;
+   assert.equal(ratio.exact,'24/25');
+   assert(Math.abs(ratio.value-p.target)<=p.tolerance);
+   push(choice,{kind:'exact',rtp:ratio.value,rtpBounds:[ratio.value,ratio.value],fraction:{numerator:'24',denominator:'25'},
+    priceHundredths:choice==='normal'?100:DG_BUY_COST*100,maximumRoundStakes:DG_MAX_WIN,
+    bonusProbability:choice==='normal'?model.normal.trigger.value:1,
+    capProbability:choice==='normal'?model.normal.cap.exact:model.bonus.cap.exact,
+    method:'Exact gallery expectation and weighted enumeration of all vault prizes and ordered draws through the last shot. Given the revealed history every unopened position is exchangeable, including for adaptive choices. The cap applies once to the complete round.'});
+  }
   return rows;
  }
  if(p.kind==='heatwave'){
@@ -180,6 +200,11 @@ export function validateStakeProof(game,inputs,proof){
   assert.equal(proof.walletEvidence.rulesVersion,p.rulesVersion,'Wallet evidence must use the qualified rules version');
   // An older version is not started any more: its evidence is the preservation of accepted rounds and the refusal of new ones.
   if(p.rulesVersion!==MB_RULES_VERSION)assert.equal(proof.walletEvidence.historicalRounds,proof.walletEvidence.cases,'Every older-rules case must be an accepted historical round');
+ }
+ if(p.kind==='dead-or-gold'){
+  assert.equal(proof.walletEvidence.native.virtualOnly,true);
+  assert(proof.walletEvidence.freeContinuationChecks>=3*proof.walletEvidence.cases,'All purchases require at least six free shots');
+  assert(proof.replay.coverage.filter(c=>c.choice==='buy').every(c=>c.spins>=7*c.paidRounds&&c.spins<=9*c.paidRounds));
  }
  if(p.kind==='heatwave'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);

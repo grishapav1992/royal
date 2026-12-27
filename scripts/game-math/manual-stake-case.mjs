@@ -11,7 +11,7 @@ export function manualStakeCase(runtime,game,policy,index){
   const {runtimeRound,gameBetCents,parseGameStake,validGameStake}=runtime;
   const choice=policy.choices[index],seed=(policy.seeds[1]+index*7919)>>>0;
   const base=runtimeRound(game,choice,'100',seed,policy.rulesVersion),digest=createHash('sha256');
-  const priced=choice.includes('-buy-')&&game==='studio-caribbean-treasures',heatwave=game==='studio-heatwave'||game==='studio-thunder-hall';
+  const priced=choice.includes('-buy-')&&game==='studio-caribbean-treasures',heatwave=game==='studio-heatwave'||game==='studio-thunder-hall'||game==='studio-dead-or-gold';
   // HEATWAVE and «Чертог грома» pay in proportion to the charged whole-cent price of the chosen mode.
   const cost=priced?BigInt(base.view.costUnits):heatwave?BigInt(base.view.priceUnits):100n;
   for(let stake=minimumCents;stake<=maximumCents;stake+=stepCents){
