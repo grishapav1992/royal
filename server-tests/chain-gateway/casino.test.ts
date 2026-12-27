@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChainCasino, safeSite, type SafeSite } from '../../server/chain-gateway/casino';
+import { WALLET_WATCH_MS } from '../../server/chain-gateway/payouts';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { SAFE_NETWORKS } from '../../server/chain-gateway/config';
@@ -85,6 +86,22 @@ async function stand(t: TestContext, options: Parameters<typeof safePayments>[2]
   };
   return api;
 }
+
+test('the watch of the casino wallet knows the money the owner asked for in the cabinet, also when the site of Safe carried it out', async t => {
+  const f = await stand(t), look = async () => { f.advanceClock(WALLET_WATCH_MS); await f.payouts.step(); await f.store.flush(); };
+  await look();
+  const asked = await f.ask();
+  f.sign(asked.safeHash);
+  await f.execute(asked.safeHash);
+  // The cabinet has not seen it yet: the request still waits for its signature.
+  assert.equal((await f.rowOf(asked.id)).state, 'signing');
+  await look();
+  assert.deepEqual(await f.alertCodes(), ['casino-request']);
+  // The same sum to another address is not that request.
+  assert.ok(await f.exec(f.node.usdc, transferCall('0x' + '9'.repeat(40), 100n * USD)));
+  await look();
+  assert.deepEqual(await f.alertCodes(), ['casino-request', 'casino-outflow']);
+});
 
 test('the owner takes the casino money: asked in the cabinet, signed by the phone, sent by the server, final', async t => {
   const f = await stand(t), before = await f.free();

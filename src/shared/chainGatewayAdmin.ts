@@ -19,7 +19,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
   | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst'
-  | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid'
+  | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid' | 'casino-outflow'
   | 'provider-spare' | 'provider-back' | 'provider-down' | 'provider-spare-bad' | 'payout-slow';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
@@ -49,7 +49,8 @@ export type ChainNetworkStatus = { id: string; name: string;
    * not counted. Absent in an older report.
    */
   risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; crediting: number; frozen: number;
-    units: string; addresses: number; stranded?: { units: string; addresses: number } };
+    /** Transfers below the smallest deposit nobody is asked about: until they reach it together, or until the checks of a new day. Absent in an older report. */
+    small?: number; tomorrow?: number; units: string; addresses: number; stranded?: { units: string; addresses: number } };
   /**
    * Deposits credited at the safe block (owner decision of 17.12.2026), present while the network credits there (creditAt) or has such
    * deposits: provisional ones not final yet (units: their credited money, stuck: those without a clear finality answer after 10 checks,
@@ -406,7 +407,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-safe-pause': 'critical', 'payout-safe-owner': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
-  'casino-request': 'warning', 'casino-cancelled': 'info', 'casino-slow': 'warning', 'casino-paid': 'info',
+  'casino-request': 'warning', 'casino-cancelled': 'info', 'casino-slow': 'warning', 'casino-paid': 'info', 'casino-outflow': 'critical',
   'provider-spare': 'warning', 'provider-back': 'info', 'provider-down': 'critical', 'provider-spare-bad': 'warning', 'payout-slow': 'warning',
 };
 
@@ -514,6 +515,7 @@ export const CHAIN_DEPOSIT_NO_REQUEST_TEXT: Record<string, string> = {
   budget: 'Суточный лимит запросов к MistTrack (mistTrackDailyRequests) исчерпан.',
   'no-budget': 'В файле настроек шлюза нет суточного лимита запросов к MistTrack (mistTrackDailyRequests).',
   queue: 'Очередь проверки не дошла до этого пополнения за час.',
+  share: 'Игрок сегодня пополнял со слишком многих разных кошельков: его доля проверок MistTrack за сутки кончилась.',
 };
 /**
  * What «Заморозить» does to this deposit, for the confirmation in the cabinet. A transfer a sweep already moved (swept) is in the casino
@@ -645,6 +647,7 @@ const DEPOSIT_NO_REQUEST_ADVICE: Record<string, string> = {
     + 'не зачислится: реши на «Главной» кабинета.',
   'no-budget': 'Добавь mistTrackDailyRequests в файл настроек шлюза и перезапусти платёжный сервис. Пополнение само не зачислится: реши '
     + 'на «Главной» кабинета.',
+  share: 'Один игрок может занять не больше четверти суточных проверок, чтобы их хватило остальным. Пополнение само не зачислится: реши на «Главной» кабинета.',
   queue: 'Переводов на проверку больше, чем запросов к MistTrack за шаг. Пополнение само не зачислится: реши на «Главной» кабинета.',
 };
 
@@ -1427,6 +1430,9 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         + 'отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет. Посмотри вкладку «Деньги казино».' };
     case 'casino-paid': return { title: `Сеть ${name}: деньги казино выведены, ${money(text('units') || '0')} ${text('token') || 'USDC'}.`,
       advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Делать ничего не нужно.` };
+    case 'casino-outflow': return { title: `Сеть ${name}: из кошелька казино ушло ${money(text('units') || '0')} ${text('token')} не через кассу.`,
+      advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Если это твой перевод на сайте Safe, делать ничего не нужно. Если нет, ключ выводов или твой телефон в чужих руках: `
+        + 'сразу поставь модуль вывода на паузу в Safe и переведи остаток на новый кошелёк.' };
     case 'balance-credit': return {
       title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
       advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от своей почты, `

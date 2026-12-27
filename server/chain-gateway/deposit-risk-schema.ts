@@ -56,3 +56,18 @@ export const DEPOSIT_RISK_USAGE_MIGRATION = { id: 'chain-gateway-deposit-risk-v9
     `CREATE TABLE chain_risk_usage(day TEXT PRIMARY KEY CHECK(day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),requests BIGINT NOT NULL CHECK(requests>=1),
       updated_at BIGINT NOT NULL)`,
   ] };
+
+// Migration v25, applied after the wallet watch v24. Transfers below the smallest deposit may not spend the paid requests of everybody:
+// chain_deposit_checks.waits: 'small', the player's small transfers do not reach the smallest deposit together, so nothing could be credited
+//   and nobody is asked; 'share', the requests for small transfers are spent today. NULL: checked as usual. asked_from: the hour without an
+//   answer (RISK_ANSWER_MS) counts from here once the wait is over, not from created_at.
+// chain_risk_usage.small: how many of the day's requests were for such transfers, against their common share.
+// chain_risk_players: MistTrack requests of the deposit check per player and UTC day, against the player's share of mistTrackDailyRequests.
+export const SMALL_CHECKS_MIGRATION = { id: 'chain-gateway-small-checks-v25',
+  statements: [
+    `ALTER TABLE chain_deposit_checks ADD COLUMN waits TEXT CHECK(waits IN ('small','share')),ADD COLUMN asked_from BIGINT`,
+    `CREATE INDEX chain_deposit_checks_waiting ON chain_deposit_checks(account_id) WHERE state='checking' AND waits IS NOT NULL`,
+    `ALTER TABLE chain_risk_usage ADD COLUMN small BIGINT NOT NULL DEFAULT 0 CHECK(small>=0)`,
+    `CREATE TABLE chain_risk_players(day TEXT NOT NULL CHECK(day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),account_id TEXT NOT NULL,
+      requests BIGINT NOT NULL CHECK(requests>=1),PRIMARY KEY(day,account_id))`,
+  ] };

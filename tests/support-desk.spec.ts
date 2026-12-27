@@ -73,7 +73,7 @@ test('the owner changes the assistant, its hints, limits and operators', async (
   const kept = await hints.inputValue(); await expect(save).toBeDisabled(); await hints.fill(text); await expect(badge).toHaveText('Правка не сохранена'); await expect(page.locator('[data-size]')).toHaveText(`${text.length} из 2000`);
   await page.getByRole('button', { name: 'Когда ответит оператор?' }).click();
   await expect(page.locator('.support-answer')).toHaveCount(2); await expect(page.locator('.support-answer.is-own')).toContainText(text); await expect(page.locator('.support-answer').first()).not.toContainText(text);
-  await page.getByLabel('Вопрос от имени игрока').fill('Промокод не принимается'); await page.getByRole('button', { name: 'Спросить' }).click(); await expect(page.locator('.support-answer .badge').first()).toHaveText('Предлагает оператора');
+  await page.getByLabel('Вопрос от имени игрока').fill('Промокод не принимается'); await page.getByRole('button', { name: 'Спросить' }).click(); await expect(page.locator('.support-answer .badge').first()).toHaveText('Отвечает сам');
   await fits(page);
   // Another part of the cabinet and back: the edit is still there.
   await page.locator('nav [data-section="games"]').click(); await page.locator('nav [data-section="support"]').click(); await page.locator('.tabs').getByRole('button', { name: 'Настройки' }).click(); await expect(hints).toHaveValue(text);

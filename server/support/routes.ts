@@ -97,28 +97,21 @@ export function installSupport(app: Application, options: SupportOptions) {
     const work = handing.get(accountId) ?? makeTicket(accountId).finally(() => handing.delete(accountId));
     handing.set(accountId, work); return work;
   };
-  /** The assistant is switched off: the question becomes a ticket. When the tickets of the day are used up, the button under the line says so. */
-  const makeTicket = async (accountId: string) => {
-    if (!await support.owed(accountId)) return;
-    try { await support.callOperator(accountId, true); }
-    catch (error) {
-      if (!(error instanceof AuthError)) throw error;
-      await support.answer(accountId, (await support.history(accountId)).upTo, { text: '', note: 'unavailable', offer: true });
-    }
-  };
+  /** The assistant is switched off: the question becomes a ticket. */
+  const makeTicket = async (accountId: string) => { if (await support.owed(accountId)) await support.callOperator(accountId, (await support.history(accountId)).upTo); };
   const thinking = new Set<string>(), running = new Set<Promise<void>>(); let stopped = false;
   const answer = async (accountId: string, address: string) => {
     const [{ talk, upTo }, data] = await Promise.all([support.history(accountId), facts.forAssistant(accountId)]), question = talk.filter(line => line.player).at(-1);
     if (!question) return;
     const { assistant: on, hints, limits } = await settings.read();
     if (!on) return handOver(accountId);
-    if (!assistant.available) return support.answer(accountId, upTo, { text: '', note: 'unavailable', offer: true });
+    if (!assistant.available) return support.silent(accountId, upTo);
     // An account that has brought no money costs nothing to make, so such accounts are also counted by their address.
     const newcomer = data.paid ? undefined : address, allowed = await support.consume(accountId, newcomer, limits);
     const reply = allowed === 'ok' ? await assistant.ask(data.text, talk, hints) : undefined;
     if (!reply && allowed === 'ok') await support.release(accountId, newcomer);
-    if (!reply) return support.answer(accountId, upTo, { text: '', note: allowed === 'account' ? 'limit' : 'unavailable', offer: true });
-    return support.answer(accountId, upTo, { text: reply.reply, offer: reply.next === 'offer', operation: reply.operation === null ? undefined : data.operations[reply.operation] },
+    if (!reply) return allowed === 'account' ? support.answer(accountId, upTo, { text: '', note: 'limit' }) : support.silent(accountId, upTo);
+    return support.answer(accountId, upTo, { text: reply.reply, operation: reply.operation === null ? undefined : data.operations[reply.operation] },
       reply.next === 'operator' ? { reason: reply.reason, topic: reply.topic || question.text, why: reply.why } : undefined);
   };
   /** The page does not wait for the answer in one long request: it asks for the state again. */
@@ -130,7 +123,7 @@ export function installSupport(app: Application, options: SupportOptions) {
       try { while (!stopped && await support.owed(accountId)) await answer(accountId, address); }
       catch (error) {
         logFailure('support-answer', error);
-        await support.history(accountId).then(({ upTo }) => support.answer(accountId, upTo, { text: '', note: 'unavailable', offer: true })).catch(() => {});
+        await support.history(accountId).then(({ upTo }) => support.silent(accountId, upTo)).catch(() => {});
       } finally { thinking.delete(accountId); }
     })();
     running.add(work); void work.finally(() => running.delete(work));
@@ -175,7 +168,6 @@ export function installSupport(app: Application, options: SupportOptions) {
     await support.post(accountId, fields(req, 'id', 'text', 'files'));
     return state(accountId, req);
   }));
-  app.post(SUPPORT_PATH + '/operator', json, player(async (accountId, req) => { fields(req); await support.callOperator(accountId); return state(accountId, req); }));
   app.post(SUPPORT_PATH + '/seen', json, player(async (accountId, req) => { await support.markSeen(accountId, fields(req, 'seq').seq); return support.unread(accountId); }));
   app.post(SUPPORT_PATH + '/new', json, player(async (accountId, req) => { fields(req); await support.startOver(accountId); return state(accountId, req); }));
   app.use(SUPPORT_PATH, badBody);

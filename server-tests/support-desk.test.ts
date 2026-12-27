@@ -6,6 +6,7 @@ import express from 'express';
 import sharp from 'sharp';
 import { accounts } from '../server/accounts';
 import { AdminConfirmation } from '../server/admin/confirmation';
+import { recordDemoUnits } from '../server/demoWalletAmounts';
 import { installFinanceAdmin } from '../server/admin/routes';
 import { installPromoCodes } from '../server/promo/routes';
 import { SupportAssistant, type AssistantReply, type Service } from '../server/support/assistant';
@@ -62,6 +63,8 @@ const call = async (who: Signed, path: string, body?: unknown, headers: Record<s
 };
 const settled = async (who: Signed): Promise<SupportState> => { for (let i = 0; i < 200; i++) { const { body } = await call(who, '/api/support'); if (!body.thinking) return body; await new Promise(resolve => setTimeout(resolve, 10)); } throw new Error('still thinking'); };
 const write = async (who: Signed, text: string, files: string[] = [], id = randomUUID()) => { const res = await call(who, '/api/support/messages', { id, text, files }); assert.equal(res.status, 200, JSON.stringify(res.body)); return settled(who); };
+/** A ticket made at once, as with the assistant switched off. */
+const handOver = async (who: Signed) => { await support.callOperator(who.account.id, (await support.history(who.account.id)).upTo); return (await support.view(who.account.id)).ticket!; };
 const last = (state: SupportState) => state.messages.at(-1)!;
 const picture = (width = 60) => sharp({ create: { width, height: 40, channels: 3, background: '#a03040' } }).withExif({ IFD0: { Copyright: 'home address' } }).png().toBuffer();
 
@@ -77,7 +80,7 @@ test('a question is answered by the first service and makes no ticket', async ()
   assert.match(sent, /\[почта\]/); assert.match(sent, /\[адрес кошелька\]/);
 });
 
-test('the second service replaces the first, then both failing offers an operator', async () => {
+test('the second service replaces the first; only a silence that lasts goes to a person', async () => {
   const before = asked.length;
   answers = { a6api: () => 500, codex: () => said({ reply: 'Запасной ответ.' }) };
   assert.equal(last(await write(boris, 'Первый вопрос')).text, 'Запасной ответ.');
@@ -86,15 +89,57 @@ test('the second service replaces the first, then both failing offers an operato
   await write(boris, 'Второй вопрос');
   assert.deepEqual(asked.slice(before + 2).map(a => a.service), ['codex']);
   answers = { a6api: () => 503, codex: () => 429 };
-  const state = await write(boris, 'Третий вопрос');
-  assert.deepEqual([last(state).note, last(state).offer, state.ticket], ['unavailable', true, null]);
-  assert.ok(!JSON.stringify(state).includes('secret of the service'));
-  const called = await call(boris, '/api/support/operator', {});
-  assert.equal(called.body.ticket.status, 'new'); assert.equal(last(called.body).note, 'ticket');
-  const ticket = (await call(owner, '/api/admin/support/tickets/' + called.body.ticket.number)).body as DeskTicket;
-  assert.deepEqual([ticket.reason, ticket.topic, ticket.messages.length], ['failed', 'Первый вопрос', 7]);
-  assert.equal((await call(boris, '/api/support/operator', {})).body.ticket.number, ticket.number, 'a second press makes no second ticket');
-  now += 61_000; answers = { a6api: () => said(), codex: () => said() };
+  for (const text of ['Третий вопрос', 'Ещё раз', 'И ещё']) {
+    const state = await write(boris, text); now += MINUTE;
+    assert.deepEqual([last(state).note, state.ticket], ['unavailable', null], 'a short failure makes no ticket');
+    assert.ok(!JSON.stringify(state).includes('secret of the service'));
+  }
+  now += 10 * MINUTE; const state = await write(boris, 'Вы где?');
+  assert.deepEqual([state.ticket!.status, last(state).note], ['new', 'ticket']);
+  const ticket = (await call(owner, '/api/admin/support/tickets/' + state.ticket!.number)).body as DeskTicket;
+  assert.deepEqual([ticket.reason, ticket.topic], ['failed', 'Третий вопрос']);
+  now += 2 * MINUTE; answers = { a6api: () => said(), codex: () => said() };
+});
+
+test('the player cannot make a ticket, and the assistant tries twice before a person is asked', async () => {
+  const who = await signIn('tries') as Signed; answers.a6api = () => said({ reply: 'Передаю оператору.', next: 'operator', reason: 'person' });
+  for (const text of ['Позови оператора', 'Живого человека!']) {
+    now += MINUTE; const state = await write(who, text);
+    assert.equal(state.ticket, null); assert.match(last(state).text, /Давай разберёмся здесь/, 'no promise of an operator who is not coming');
+  }
+  assert.match(asked.at(-1)!.body.messages[0].content, /уже ответил в этом разговоре: 1\. Поэтому "operator" сейчас возможен только/);
+  assert.equal((await call(who, '/api/support/operator', {})).status, 405); assert.equal((await call(who, '/api/support')).body.ticket, null);
+  now += MINUTE; assert.equal((await write(who, 'Ничего не помогло')).ticket!.status, 'new');
+  assert.doesNotMatch(asked.at(-1)!.body.messages[0].content, /сейчас возможен только/);
+  // A stranger in the account waits for nobody's tries, and an English speaker is asked in English.
+  const urgent = await signIn('urgent') as Signed; answers.a6api = () => said({ next: 'operator', reason: 'access' });
+  assert.ok((await write(urgent, 'В мой аккаунт вошёл чужой')).ticket);
+  const english = await signIn('english') as Signed; answers.a6api = () => said({ next: 'operator', reason: 'unknown' });
+  assert.match(last(await write(english, 'operator please')).text, /sort this out/);
+  answers.a6api = () => said();
+});
+
+test('the assistant sees the last rounds, an unfinished one and why the balance changed', async () => {
+  const who = await signIn('rounds') as Signed, id = who.account.id, db = accounts.financeAdmin.db; await accounts.wallet.ready;
+  const record = (operation: string, kind: 'deposit' | 'bet' | 'win', amount: number, balance: number, source: string) => recordDemoUnits(db, id, operation, kind, amount, balance, source);
+  await record('d', 'deposit', 2000, 2000, 'royal-coins');
+  await db.prepare("INSERT INTO demo_casino_sessions(account_id,id,game_id,state,payload,reserved_units) VALUES(?,'s','studio-dracona','active','{}',0)").run(id);
+  for (const step of ['s1', 's2']) await db.prepare("INSERT INTO demo_casino_requests(account_id,id,request_key,session_id,created_at) VALUES(?,?,'k','s',1)").run(id, step);
+  await record('s1', 'bet', -500, 1500, 'studio-dracona'); await record('s2', 'win', 120, 1620, 'studio-dracona');
+  await record('f', 'bet', -300, 1320, 'club-fine');
+  const { games } = JSON.parse((await new SupportFacts(store, money).forAssistant(id)).text);
+  assert.match(games.balanceKind, /тестовый/); assert.deepEqual(games.unfinishedRounds, ['Дракона']);
+  assert.deepEqual(games.lastChanges.map((line: string) => line.replace(/^.*?\d\d:\d\d: /, '')), ['штраф клуба 3.00 USD, баланс после этого 13.20 USD',
+    'игра «Дракона»: ставка 5.00 USD, выигрыш 1.20 USD, баланс после этого 16.20 USD', 'начисление 20.00 USD, баланс после этого 20.00 USD']);
+  assert.match(games.lastDayByGame[0], /^«Дракона»: раундов 1, ставок на 5\.00 USD, выигрышей на 1\.20 USD, самый большой 1\.20 USD в /); assert.equal(games.lastDayByGame.length, 1, 'a fine is no game');
+  // A round cut by the end of what is read would show a wrong stake, so it is left out.
+  await record('long', 'bet', -100, 900, 'royal-plinko'); for (let i = 0; i < 160; i++) await record('long', 'win', 1, 900, 'royal-plinko');
+  const later = JSON.parse((await new SupportFacts(store, money).forAssistant(id)).text).games;
+  assert.deepEqual(later.lastChanges.map((line: string) => /штраф|начисление|игра/.exec(line)![0]), ['штраф', 'начисление'], 'a fine is still seen behind many rounds');
+  assert.match(later.lastDayByGame[0], /раундов 1, ставок на 1\.00 USD, выигрышей на 1\.60 USD/);
+  // Money of the cashier is read from its own ledger.
+  const cash = { active: () => true, ready: Promise.resolve(), db } as never;
+  assert.equal(JSON.parse((await new SupportFacts(store, money, undefined, cash).forAssistant(id)).text).games.balanceKind, 'деньги кассы');
 });
 
 test('the same message sent twice is one line and one paid question', async () => {
@@ -127,7 +172,7 @@ test('a line written during an answer gets its own, and an answer cut by a resta
 
 test('an answer to a ticket the player has left is refused', async () => {
   const who = await signIn('left') as Signed; await write(who, 'Вопрос');
-  const { ticket } = (await call(who, '/api/support/operator', {})).body as SupportState, path = '/api/admin/support/tickets/' + ticket!.number;
+  const path = '/api/admin/support/tickets/' + (await handOver(who)).number;
   await call(operator, path + '/status', { status: 'solved', basis: ALL }); await call(who, '/api/support/new', {});
   const seen = (await call(operator, path)).body as DeskTicket; assert.equal(seen.shown, false);
   const sent = letters.length, refused = await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis: seen.messages.at(-1)!.seq });
@@ -158,7 +203,7 @@ test('pictures are redrawn, belong to their player and reach the assistant', asy
   assert.equal((await call(gleb, '/api/support/files/' + saved.body.id)).status, 404);
   // The desk sees pictures of tickets only.
   assert.equal((await call(operator, '/api/admin/support/files/' + saved.body.id)).status, 404);
-  await call(vera, '/api/support/operator', {});
+  await handOver(vera);
   assert.equal((await call(operator, '/api/admin/support/files/' + saved.body.id)).status, 200);
 });
 
@@ -226,10 +271,9 @@ test('the player sees only the own talk and is refused without an account or fro
   assert.equal((await call(anna, '/api/support/messages', { id: randomUUID(), text: 'x' }, { Origin: 'https://evil.example' })).status, 403);
   for (const body of [{}, { id: 'x', text: 'x' }, { id: randomUUID(), text: '  ' }, { id: randomUUID(), text: 'x'.repeat(2001) }, { id: randomUUID(), text: 5 }, { id: randomUUID(), text: 'x', role: 'operator' }, { id: randomUUID(), text: 'x', files: [randomUUID(), randomUUID(), randomUUID(), randomUUID()] }])
     assert.equal((await call(anna, '/api/support/messages', body)).status, 400, JSON.stringify(body).slice(0, 80));
-  assert.equal((await call(dina, '/api/support/operator', {})).status, 400, 'nothing to hand over yet');
 });
 
-test('the questions of a day end with an offer and the paid service is not asked', async () => {
+test('the questions of a day end with a word to write tomorrow and the paid service is not asked', async () => {
   answers.a6api = () => said();
   for (let i = 0; i < 6; i++) { now += 20_000; await write(dina, 'Вопрос ' + i); }
   const before = asked.length; now += 20_000;
@@ -264,7 +308,7 @@ test('every state of a transfer has its reason', () => {
 });
 
 /** A ticket made without the network, for the limits that need many lines. */
-const ticketOf = async (name: string) => { const who = await signIn(name) as Signed; await support.post(who.account.id, { id: randomUUID(), text: 'Вопрос ' + name }); return { id: who.account.id, who, number: (await support.callOperator(who.account.id)).number }; };
+const ticketOf = async (name: string) => { const who = await signIn(name) as Signed; await support.post(who.account.id, { id: randomUUID(), text: 'Вопрос ' + name }); return { id: who.account.id, who, number: (await handOver(who)).number }; };
 const post = (id: string, text = 'ещё') => { now += MINUTE; return support.post(id, { id: randomUUID(), text }); };
 
 test('a flood stops at ten lines without an answer, the operator can always answer, and a day has its own limit', async () => {
@@ -325,7 +369,7 @@ test('accounts without money cannot use up the questions of the others', async (
 
 test('a question no service answered is given back', async () => {
   const who = await signIn('outage') as Signed; answers = { a6api: () => 503, codex: () => 503 };
-  for (let i = 0; i < 8; i++) { now += MINUTE; assert.equal(last(await write(who, 'Вопрос ' + i)).note, 'unavailable'); }
+  for (let i = 0; i < 8; i++) { now += 10_000; assert.equal(last(await write(who, 'Вопрос ' + i)).note, 'unavailable'); }
   now += 2 * MINUTE; answers = { a6api: () => said(), codex: () => said() };
   assert.equal(last(await write(who, 'Снова')).text, 'Ответ.');
 });

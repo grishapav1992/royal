@@ -101,6 +101,8 @@ export class OwnerNotices {
   private test: boolean;
   private nextAt = 0;
   private fault: { cause: ChainTelegramFault; since: number; failures: number } | null = null;
+  /** Since when messages wait; the fault above stays for the cabinet also when what waited is too old to send. */
+  private stuckSince = 0;
   /** Accepted by Telegram and not yet written to the database; nothing more is sent before it is. */
   private accepted: { rows: Covered[]; at: number } | null = null;
   private stopping = new AbortController();
@@ -161,7 +163,7 @@ export class OwnerNotices {
     await this.store.flush().catch(() => {});
     const notices = await this.waiting(now, enabledAt);
     await this.follow(now);
-    if (!notices.length) return;
+    if (!notices.length) { this.stuckSince = 0; return; }
     const { text, sent } = noticeMessage(notices, this.names, this.test);
     await this.tell(text, sent.map(({ row }) => ({ network: row.network, key: row.key, at: row.lastAt, day: row.day, repeats: row.repeats })));
   }
@@ -175,7 +177,7 @@ export class OwnerNotices {
       return;
     }
     if (this.fault) this.log('Chain gateway Telegram notices are delivered again');
-    this.fault = null;
+    this.fault = null; this.stuckSince = 0;
     this.accepted = { rows, at: this.now() };
     await this.record();
   }
@@ -184,6 +186,7 @@ export class OwnerNotices {
     const now = this.now(), failures = (this.fault?.failures ?? 0) + 1;
     const wait = error.retryAfterMs ?? Math.min(NOTICE_RETRY_MAX_MS, MINUTE * 2 ** Math.min(failures - 1, 10));
     this.fault = { cause: error.fault, since: this.fault?.since ?? now, failures };
+    this.stuckSince ||= now;
     this.nextAt = now + wait;
     this.log(`Chain gateway Telegram notice not delivered (${error.fault}); next try at ${new Date(this.nextAt).toISOString()}`);
   }
@@ -207,6 +210,9 @@ export class OwnerNotices {
     return { ...status, telegram: { lastSentAt: last?.at === null || last?.at === undefined ? null : Number(last.at), waiting: waiting.length,
       fault: this.fault && { cause: this.fault.cause, since: this.fault.since, retryAt: this.nextAt } } };
   }
+
+  /** For how long Telegram has not taken a message that still waits for it; 0 while nothing waits. */
+  silentFor(): number { return this.stuckSince ? this.now() - this.stuckSince : 0; }
 
   stop() { this.stopping.abort(); }
 }

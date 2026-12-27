@@ -21,6 +21,7 @@ import { ONLY_SENDER_SQL } from '../../server/chain-gateway/sender-schema';
 import { tronSkipCall } from '../../server/chain-gateway/transaction';
 import { SUN, TRON_TX_MS, readTronSigned, tronAddress, tronDigest, tronSigned } from '../../server/chain-gateway/tron';
 import { TronClient } from '../../server/chain-gateway/tron-rpc';
+import { vaultPayCall } from '../../server/chain-gateway/vault';
 import { GAS, PAYER, SENDER, TRX, USD, VAULT_DELAY, mintCall, ownerOrder, tronChain, wallet as walletOf, type VaultLimits, wrongTime } from './tron-fixture';
 
 // Payouts end to end on the local node of TRON: the vault as compiled, real signatures, the real client. The ledger and the rows are real.
@@ -309,6 +310,20 @@ test('a number taken past the service: payouts stop, and the key pauses the vaul
   assert.deepEqual([f.codes('payout-key').length, f.codes('payout-safe-pause').map(a => a.params?.state)], [1, ['sent']]);
 });
 
+test('a stolen payout key is found on TRON while nobody asks for a payout: the vault is paused and the owner hears where the money went', async () => {
+  const f = await setup(), player = await f.player();
+  const first = await f.approved(player, 100n * USD);
+  await f.drive(4);
+  assert.equal((await f.row(first.id)).state, 'paid');
+  await f.outside(vaultPayCall(1n, randomUUID(), randomUUID(), OTHER, 7n * USD, BigInt(Math.floor(f.now / 1000)) + 900n));
+  await f.block(); f.node.finalize();
+  assert.equal(await f.paid(OTHER), 7n, 'the thief is paid within the limits of the vault');
+  await f.drive(4);
+  assert.deepEqual(await f.stop(), { stopped_reason: 'foreign transaction at nonce 1', pause_state: 'paused' }, f.lines.join('\n'));
+  const told = (await f.db.prepare("SELECT params FROM chain_alerts WHERE code='casino-outflow'").all()).map(row => JSON.parse(String(row.params)));
+  assert.deepEqual(told.map(a => [a.units, a.token, a.address]), [[String(7n * USD), 'USDT', tronAddress(OTHER)]]);
+});
+
 test('a number taken past the service while a payment waits: its attempt fails in a block, the payout goes to the owner and payouts stop', async () => {
   const f = await setup(), player = await f.player(), release = f.node.hold();
   // The stranger's transaction is ahead of ours in the pool.
@@ -384,6 +399,12 @@ test('the wallet offered for a withdrawal is one of the same kind of network', a
   assert.equal((await f.payouts.player(player)).networks[0].depositSender, tronAddress(DESTINATION));
   const only = async (network: string) => (await f.db.prepare(ONLY_SENDER_SQL).get(player, network, network))?.sender;
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia'), await only('tron')], [DESTINATION, OTHER, undefined]);
+  // Confirmed with a code on TRON: known there, for this player and this wallet only, and not on the networks of the other kind.
+  const known = async (who: string, address: string) => (await f.payouts.addressKnown(who, { id: randomUUID(), network: 'tron-nile', address: tronAddress(address) })).known;
+  assert.equal(await known(player, DESTINATION), false);
+  await f.payouts.confirmAddress(player, { network: 'tron-nile', address: tronAddress(DESTINATION) });
+  assert.deepEqual([await known(player, DESTINATION), await known(player, OTHER), await known(await f.player(), DESTINATION)], [true, false, false]);
+  assert.deepEqual(await f.db.prepare('SELECT tron,address FROM chain_payout_addresses').all(), [{ tron: true, address: DESTINATION }]);
   await deposit('tron-nile', OTHER);
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia')], [undefined, OTHER]);
 });
