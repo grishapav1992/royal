@@ -6558,3 +6558,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала fd536e2999bfa91b4fa9193fa20f346ce1aad156
+
+- Коммит: fd536e2999bfa91b4fa9193fa20f346ce1aad156
+- Основа: 35bd64f771f5f4f80c92b158d121d57c82ecf2dc
+- Причина: Образы в ателье и у Жоры за деньги кассы (cash-wardrobe-20261228-v1)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
