@@ -3,10 +3,11 @@ import { accounts, AuthError, type AccountStore } from '../accounts';
 import { applySchemaMigration } from '../database-migrations';
 import { ADMIN_IDLE_MS, type AdminAccessState, type AdminAssertion, type AdminRegistration } from '../../src/shared/adminAccess';
 
-// The second step of the cabinet: a key of the owner's device (WebAuthn: Touch ID, Face ID, a phone). A session of the club opens the
-// club only. The mailbox alone opens the cabinet once, to add the first key; after that neither the entry nor a money action uses letters.
+// The way into the cabinet. A session of the club opens the club only. By the decision of the owner of 27.12.2026 a code from a letter
+// opens the cabinet and confirms its money actions. ROYAL_ADMIN_KEYS=on asks for a key of the owner's device instead (WebAuthn: Touch ID,
+// Face ID, a phone): then the mailbox opens the cabinet once, to add the first key, and neither the entry nor a money action uses letters.
 
-const MINUTE = 60_000, CHALLENGE_AGE = 10 * MINUTE, LONGEST_ENTRY = 12 * 60 * MINUTE, SEEN_STEP = MINUTE;
+const MINUTE = 60_000, CHALLENGE_AGE = 10 * MINUTE, LONGEST_ENTRY = 12 * 60 * MINUTE, SEEN_STEP = MINUTE, FRESH_SIGN_IN = 5 * MINUTE;
 const MAX_KEYS = 10, CODES = 10;
 /** The journal and the keys change together, so both use the lock of the journal (FinanceAdminStore.command). */
 const LOCK = { lockKey: 'admin-commands' };
@@ -50,7 +51,7 @@ function publicKey(spki: Buffer, algorithm: unknown) {
 export class AdminAccess {
   private db;
   readonly ready: Promise<void>;
-  constructor(private store: AccountStore = accounts, private now = () => Date.now()) {
+  constructor(private store: AccountStore = accounts, private now = () => Date.now(), readonly keysRequired = process.env.ROYAL_ADMIN_KEYS === 'on') {
     this.db = store.financeAdmin.db;
     this.ready = store.ready.then(() => applySchemaMigration(this.db, { id: 'admin-access-v1', statements: [
       `CREATE TABLE admin_access_keys(
@@ -88,7 +89,7 @@ export class AdminAccess {
   async state(account: { id: string; name: string }, session: string): Promise<AdminAccessState> {
     const entered = !!await this.entry(session);
     const hosts = (await this.db.prepare('SELECT DISTINCT host FROM admin_access_keys WHERE account_id=?').all(account.id)).map(row => String(row.host));
-    return { account: { id: account.id, name: account.name }, entered, hosts };
+    return { account: { id: account.id, name: account.name }, entered, keys: this.keysRequired, hosts };
   }
   async keys(accountId: string) {
     await this.ready;
@@ -172,6 +173,21 @@ export class AdminAccess {
     const now = this.now();
     await this.db.prepare(`INSERT INTO admin_access_entries(session_id,entered_at,seen_at) VALUES(?,?,?)
       ON CONFLICT(session_id) DO UPDATE SET entered_at=excluded.entered_at,seen_at=excluded.seen_at`).run(session, now, now);
+  }
+  /** Whoever signed in by a code a moment ago has shown the mailbox already. A session carried over from an older sign-in has an end of its own. */
+  async justSignedIn(session: string) {
+    await this.ready;
+    return !!await this.db.prepare('SELECT 1 FROM session_families WHERE id=? AND previous_hash IS NULL AND ends IS NULL AND rotated_at>?').get(session, this.now() - FRESH_SIGN_IN);
+  }
+  /** The caller has checked the code. */
+  async enterByLetter(accountId: string, session: string) {
+    await this.db.transaction(async () => { await this.open(session); await this.record(accountId, 'access-enter', 'Вход по коду из письма'); }, LOCK);
+  }
+  async confirmByLetter(accountId: string, session: string) {
+    await this.require(session);
+    const until = await this.store.confirmAdmin(session);
+    await this.record(accountId, 'access-confirm', 'Денежные действия открыты на 10 минут кодом из письма');
+    return until;
   }
   async enter(accountId: string, session: string, origin: string, body: { key?: AdminAssertion; code?: unknown }) {
     const { by, name } = await this.prove(accountId, session, 'enter', origin, body);

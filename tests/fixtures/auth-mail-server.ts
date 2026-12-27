@@ -36,7 +36,8 @@ const { promo } = installPromoCodes(app, { env: admin, worker: false, inviteApi,
 installAuth(app, { codes, promo });
 installFinanceAdmin(app, accounts, admin, { confirmation });
 installProgression(app);
-await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', type: 'freespin_instant',
+// The second server of the suite asks for keys and shares this database.
+if (process.env.ROYAL_ADMIN_KEYS !== 'on') await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', type: 'freespin_instant',
   title: 'Подарок', description: '', freeSpinCount: 30, freeSpinStakeUnits: '200000', bonusPercent: null,
   maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 });
 /** Signs the owner in without a letter: these tests are about the cabinet. */
@@ -44,9 +45,11 @@ app.post('/api/test-owner', async (_, res) => { const { token, refresh } = await
 /** Every browser has a key of its own. */
 const db = accounts.financeAdmin.db;
 app.post('/api/test-no-keys', async (_, res) => { await db.prepare('DELETE FROM admin_access_keys').run(); await db.prepare('DELETE FROM admin_access_entries').run(); res.sendStatus(204); });
+/** The sign-in was long ago, so it opens no cabinet by itself. One owner serves every test, and the letters of an hour are limited. */
+app.post('/api/test-old-session', async (_, res) => { await db.prepare('DELETE FROM auth_code_letters').run(); await db.prepare('UPDATE session_families SET rotated_at=rotated_at-600000').run(); res.sendStatus(204); });
 app.post('/api/test-idle', async (_, res) => { await db.prepare('UPDATE admin_access_entries SET seen_at=0').run(); res.sendStatus(204); });
 app.post('/api/test-dispatch', async (_, res) => { await sendInvitations(promo.db, inviteApi); res.sendStatus(204); });
 app.post('/api/test-spend', async (_, res) => { await promo.db.prepare('UPDATE progression_rewards SET remaining=0').run(); res.sendStatus(204); });
 app.get('/api/test-message/:email', (req, res) => res.json(messages.get(req.params.email) ?? {}));
 app.get('/api/mail/subscription', (_, res) => res.json({ available: false }));
-app.listen(25696, '127.0.0.1');
+app.listen(Number(process.env.FIXTURE_PORT ?? 25696), '127.0.0.1');

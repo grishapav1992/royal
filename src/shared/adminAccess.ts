@@ -1,8 +1,8 @@
 /** The cabinet closes after this long without a request or a touch. */
 export const ADMIN_IDLE_MS = 30 * 60_000;
 
-/** hosts: the sites the keys of the owner work on; empty until the first key is added. */
-export type AdminAccessState = { account: { id: string; name: string }; entered: boolean; hosts: string[] };
+/** keys: whether this server asks for a key of a device; without it a code from a letter is enough. hosts: the sites the keys of the owner work on. */
+export type AdminAccessState = { account: { id: string; name: string }; entered: boolean; keys: boolean; hosts: string[] };
 export type AdminAccessKey = { id: string; name: string; host: string; createdAt: number; usedAt: number };
 /** What a browser is asked to sign. user and algorithms come with the question for a new key. */
 export type AdminQuestion = { challenge: string; host: string; keys: { id: string; transports: string[] }[];
