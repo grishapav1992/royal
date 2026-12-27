@@ -6,9 +6,11 @@ import { DEALER_ACTIONS, DEALER_SIZE, drawDealer } from './dealerArt';
 import { drawVice, loadViceArt, viceForGame, REACTION_SECONDS, VICE_STYLE, type Vice } from './viceDealers';
 import { CRITTER_SIZE, FLOOR_PROPS, drawCritter, floorCritters, loadViceDecor, propImage, type Critter } from './viceDecor';
 
+import { drawCabinetStool, type CabinetStool } from './cabinetStoolArt';
+import { nearCamera } from './offscreen';
+
 /** Vice dealers are repainted on the floor at most every VICE_FRAME_MS, at VICE_DENSITY pixels per unit. */
 const VICE_FRAME_MS = 80, VICE_DENSITY = 2;
-import { drawCabinetStool, type CabinetStool } from './cabinetStoolArt';
 
 const TABLE_SIZE = { width: 232, height: 126 };
 const DEALER_SCALE = .8;
@@ -161,13 +163,16 @@ export class CardTablesRenderer {
   private paintVice(actor: TableActor, vice: Vice, action: DealerAction, elapsed: number, time: number) {
     const stamp = this.reducedMotion ? action : action + ':' + Math.floor(time / VICE_FRAME_MS);
     if (actor.frame === stamp) return;
+    // The first picture and a new action are painted anywhere, so a dealer is never blank or late when the camera arrives.
+    if (actor.frame.startsWith(action) && !nearCamera(this.scene, actor.body.x, actor.body.y, 200)) return;
     const texture = this.scene.textures.get(actor.profile.id + '-body') as Phaser.Textures.CanvasTexture;
     const ctx = texture.context; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, texture.width, texture.height);
     ctx.scale(VICE_DENSITY, VICE_DENSITY); ctx.beginPath(); ctx.rect(0, 0, DEALER_SIZE.width, BODY_HEIGHT); ctx.clip();
     const painted = drawVice(ctx, vice, action, (action === 'idle' ? time : elapsed) / 1000, this.reducedMotion, actor.profile.index * 3.7);
+    // Nothing to show yet: uploading the empty canvas on every frame made Safari on a phone drop the graphics.
+    if (!painted) { actor.frame = ''; loadViceArt(); return; }
     texture.refresh();
-    actor.frame = painted ? stamp : '';
-    if (!painted) loadViceArt();
+    actor.frame = stamp;
   }
   setAction(gameId: string, action: DealerAction) {
     const actor = this.actors.get(gameId); if (!actor) return;

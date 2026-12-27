@@ -102,6 +102,12 @@ function lighten(object: Placed) {
   } else if (object.type === 'Container') for (const child of children(object)) if (child.visible) lighten(child);
 }
 
+/** A canvas that is repainted live is a new upload each time, so it rests outside the camera. Before its first frame the camera has no view, and everything counts as seen. */
+export function nearCamera(scene: Phaser.Scene, x: number, y: number, margin: number) {
+  const view = scene.cameras.main.worldView;
+  return view.right <= view.x || x > view.x - margin && x < view.right + margin && y > view.y - margin && y < view.bottom + margin;
+}
+
 /**
  * Phaser draws everything on a floor, however far it is from the camera. A phone shows a tenth of the floor, but got
  * 70 000 vertices a frame for all of it: 13 frames a second, and Safari dropped the picture after a minute.
