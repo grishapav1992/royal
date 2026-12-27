@@ -40,7 +40,7 @@ export function freeFigure(view: ChainCasinoView | null | undefined) {
 export function homeView(all: FinanceReport, period: FinanceReport, periodText: string, casino: ChainCasinoView | null | undefined) {
   const b = all.balances, players = String(BigInt(b.players) + BigInt(b.reserved));
   // An older game server does not count the games on the cashier's money by period: then the figure is honest only for all time.
-  const old = b.gamesResult !== undefined && !period.cashPlay, earned = old ? String(BigInt(all.totals.ggr) + BigInt(b.gamesResult!)) : period.totals.ggr;
+  const old = b.gamesResult !== undefined && !period.cashPlay, earned = old ? String(BigInt(all.totals.ggr) + BigInt(b.gamesResult!)) : String(BigInt(period.totals.ggr) + BigInt(period.totals.purchases));
   return `<div class="metrics">${figure('Все деньги казино', b.treasury === null ? 'Нет данных' : money(b.treasury), b.waiting === undefined ? 'на кошельках казино' : `ещё ${money(b.waiting)} подтверждает сеть`, b.treasury === null ? 'text' : '')}
       ${figure('Из них у игроков', money(players), 'их баланс и выводы', 'players')}<div id="free-figure">${freeFigure(casino)}</div>${figure('Казино заработало', signed(earned), 'USDT ' + (old ? 'за всё время' : periodText), 'earned ' + tone(earned))}</div>
     ${b.note || !all.enabled ? `<div class="undated">${h(!all.enabled ? 'Приём платежей отключён. ' : '')}${h(b.note ?? '')}</div>` : ''}

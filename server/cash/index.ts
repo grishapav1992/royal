@@ -3,6 +3,7 @@ import { PostgresDatabase } from '../database';
 import { CashGames } from './store';
 import { CryptoError } from '../crypto/config';
 import { PLAY_ONLY } from '../../src/shared/cashBalance';
+import { paySkinsWithCash } from '../skinPayments';
 
 /** CASH_GAMES_ENABLED=true lets players of the own gateway play the casino games with the money of the cashier. Off by default. */
 export function cashGamesEnabled(env: NodeJS.ProcessEnv = process.env) {
@@ -14,7 +15,10 @@ export function cashGamesEnabled(env: NodeJS.ProcessEnv = process.env) {
 
 /** The cash balance of the running game server; undefined while the games run on the test balance only. */
 export const cashGames = cashGamesEnabled() ? new CashGames(accounts.cryptoWallet, { db: new PostgresDatabase('royal_cash') }) : undefined;
-if (cashGames) accounts.paymentCredits.useGames((accountId, eventId, units) => cashGames.deposit(accountId, eventId, units));
+if (cashGames) {
+  accounts.paymentCredits.useGames((accountId, eventId, units) => cashGames.deposit(accountId, eventId, units));
+  paySkinsWithCash((accountId, orderId) => cashGames.skins.payments(accountId, orderId));
+}
 
 /** The owner's block of the account, then the balance: stakes of matches against other players use the test balance only. */
 export async function assertPlayMoney(accountId: string) {
