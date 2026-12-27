@@ -1,10 +1,11 @@
 import type { PostgresDatabase } from './database';
 import { CryptoError } from './crypto/config';
 import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from './demoWalletAmounts';
-import { SKIN_PRICE_UNITS,SKIN_OFFERS, SKIN_UUID, type SkinPurchase,type SkinPaymentTerms } from '../src/shared/skinStudio';
+import { SKIN_PRICE_UNITS,SKIN_OFFERS, SKIN_SOURCES, SKIN_UUID, type SkinPurchase,type SkinPaymentTerms } from '../src/shared/skinStudio';
 import type { SkinPayments } from './skinStudio';
 
-export class CommonSkinPayments implements SkinPayments {
+/** Purchases of looks from the balance of one database: reserved once, then captured or given back once. */
+export class SkinPurchases implements SkinPayments {
   constructor(private db: PostgresDatabase, private ready: Promise<void>) {}
   async skinPurchase(accountId: string, id: string, action: 'reserve' | 'capture' | 'refund',terms?:SkinPaymentTerms): Promise<SkinPurchase> {
     await this.ready;
@@ -18,7 +19,7 @@ export class CommonSkinPayments implements SkinPayments {
       if (row && row.account_id !== accountId) throw new CryptoError(409, 'Покупка принадлежит другому игроку.');
       if(row&&terms&&(Number(row.amount_cents)!==requestedCents||row.offer_id!==offerId))throw new CryptoError(409,'Нельзя изменить условия принятой покупки.');
       const cents=row?Number(row.amount_cents):requestedCents,seller=row?.offer_id??offerId;
-      const gameId=seller==='janitor'?'janitor-skins':'atelier',gameName=seller==='janitor'?'Жора: образы':'Ателье';
+      const gameId=SKIN_SOURCES[seller as keyof typeof SKIN_SOURCES],gameName=seller==='janitor'?'Жора: образы':'Ателье';
       let state = row?.state as SkinPurchase['state'] | undefined;
       if (!row) {
         if (action === 'capture') throw new CryptoError(409, 'Сначала зарезервируй оплату образа.');
@@ -42,5 +43,16 @@ export class CommonSkinPayments implements SkinPayments {
       } else if (state === 'captured' && action === 'refund') throw new CryptoError(409, 'Завершённая генерация уже оплачена.');
       return { id, state: state!, amountUnits: String(BigInt(cents)*10000n) };
     }, { lockKey: 'account:' + accountId });
+  }
+}
+
+let onCash: ((accountId: string, id: string) => Promise<SkinPayments | undefined>) | undefined;
+/** Orders accepted on the money of the cashier are paid there (server/cash/skins.ts). An error of the search is not an answer: the payment is tried again. */
+export function paySkinsWithCash(find: typeof onCash) { onCash = find; }
+/** The shop of the club: the test balance, or the money of the cashier for the orders accepted on it. */
+export class CommonSkinPayments extends SkinPurchases {
+  async skinPurchase(...purchase: Parameters<SkinPayments['skinPurchase']>): Promise<SkinPurchase> {
+    const cash = await onCash?.(purchase[0], purchase[1]);
+    return cash ? cash.skinPurchase(...purchase) : super.skinPurchase(...purchase);
   }
 }

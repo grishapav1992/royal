@@ -1,4 +1,4 @@
-import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
+import { API_CREDENTIALS, apiUrl, cashGamesShown } from '../network/apiBase';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
 import { SKIN_VARIANTS,SKIN_OFFERS,SKIN_PRICE_UNITS,type SkinOfferId, skinAssetUrl } from '../shared/skinStudio';
@@ -18,6 +18,8 @@ const statuses = {
   selected: '', refunding: '', failed: '',
 };
 type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId;locomotion?:SkinLocomotion };
+/** The order as it was pressed, with the balance the player saw: sent again later, it is never charged to the other one. */
+type SavedOrder = { operation: Pending; balance?: 'cash' | 'play' };
 /** A shop takes new orders at its counter. The wardrobe, opened from the profile, only tries on and equips. */
 export type SkinStudioView = SkinOfferId | 'wardrobe';
 type Tab = 'order' | 'wardrobe';
@@ -43,6 +45,7 @@ export class SkinStudioUI {
   private selected = '';
   private closetPick = '';
   private pending?: Pending;
+  private pendingBalance?: SavedOrder['balance'];
   private poll?: ReturnType<typeof setTimeout>;
   private walletPoll?: ReturnType<typeof setTimeout>;
   private message = '';
@@ -137,7 +140,7 @@ export class SkinStudioUI {
     this.dialog.querySelector('form')!.addEventListener('submit', event => {
       event.preventDefault(); if (this.mode !== 'shop') return;
       void this.perform(async () => {
-        const user = this.account(), epoch = this.epoch; if (!user) return;
+        const user = this.account(), epoch = this.epoch, balance = cashGamesShown() ? 'cash' as const : 'play' as const; if (!user) return;
         if (!this.pending) {
           await this.send('');
           if (epoch !== this.epoch) throw new Error('Аккаунт изменился.');
@@ -145,7 +148,7 @@ export class SkinStudioUI {
           const travel = grant && this.locomotion !== 'walk' ? { locomotion: this.locomotion } : {};
           const operation:Pending = { id: crypto.randomUUID(), prompt: this.prompt.value.trim(),offerId:this.offerId,...(grant?{rewardGrantId:grant.id}:{}),...travel };
           // Persist before sending so a lost HTTP response cannot charge another generation.
-          sessionStorage.setItem(this.key(), JSON.stringify(operation)); this.pending = operation;
+          sessionStorage.setItem(this.key(), JSON.stringify({ operation, balance } satisfies SavedOrder)); this.pending = operation; this.pendingBalance = balance;
         }
         await this.send('/generations', this.pending);
         this.pending = undefined; sessionStorage.removeItem(this.key());
@@ -159,7 +162,11 @@ export class SkinStudioUI {
       this.epoch++; this.busy = false; this.accountId = id; this.data = undefined; this.pending = undefined; this.selected = ''; this.closetPick = ''; this.prompt.value = '';
       this.trying = ''; this.fittingJob = ''; this.lastJobState = ''; this.fitting.setSkin('', '');
       this.message = ''; this.failedRequest = false; clearTimeout(this.poll); clearTimeout(this.walletPoll); this.dialog.close();
-      if (id) try { this.pending = JSON.parse(sessionStorage.getItem(this.key()) || 'null') ?? undefined; } catch { /* No stored request. */ }
+      if (id) try {
+        // A page from before the money of the cashier kept the order alone; it could only order on the test balance.
+        const saved = JSON.parse(sessionStorage.getItem(this.key()) || 'null') as SavedOrder | Pending | null;
+        this.pending = saved ? 'operation' in saved ? saved.operation : saved : undefined; this.pendingBalance = saved && 'operation' in saved ? saved.balance : 'play';
+      } catch { /* No stored request. */ }
     });
   }
   private key() { return 'royal-skin-generation:' + this.accountId; }
@@ -194,7 +201,8 @@ export class SkinStudioUI {
   private async send(path: string, body?: unknown) {
     const epoch = this.epoch, id = this.accountId;
     const requestId = ++this.requestId;
-    const response = await fetch(apiUrl('/api/skin-studio' + path+(this.offerId==='janitor'?'?offerId=janitor':'')), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, signal: AbortSignal.timeout(20000),
+    const query = new URLSearchParams({ ...(this.offerId === 'janitor' ? { offerId: 'janitor' } : {}), ...(path === '/generations' && this.pendingBalance ? { balance: this.pendingBalance } : {}) }).toString();
+    const response = await fetch(apiUrl('/api/skin-studio' + path + (query && '?' + query)), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, signal: AbortSignal.timeout(20000),
       headers: { [WALLET_ACCOUNT_HEADER]: id ?? '', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const result = await response.json();
     if (epoch !== this.epoch) throw new Error('Аккаунт изменился.');
@@ -202,6 +210,8 @@ export class SkinStudioUI {
     if (!response.ok) {
       if (path === '/generations' && [400, 401, 403, 409, 413, 429].includes(response.status)) {
         this.pending = undefined; sessionStorage.removeItem(this.key());
+        // The balance of the page may be the reason: it is read again.
+        void this.syncWallet();
       }
       throw new Error(result.error || 'Не удалось проверить образ.');
     }

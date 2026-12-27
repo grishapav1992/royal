@@ -1,6 +1,7 @@
 import { openPlayerMenu } from './entry-mode';
 import { test, expect } from '@playwright/test';
 import { SKIN_OFFERS, SKIN_THEME } from '../src/shared/skinStudio';
+import { ORDER_BALANCE_CHANGED } from '../src/shared/cashBalance';
 import sharp from 'sharp';
 import { misalignedSkinSheet } from './fixtures/skin-walk-sheet';
 
@@ -167,10 +168,10 @@ test('two variants, explicit single choice, wardrobe, preview controls and mobil
 });
 
 test('lost creation response retries the same operation after reopening and account switch clears the wardrobe', async ({ page }) => {
-  const sent: any[] = [];
+  const sent: any[] = [], balances: (string | null)[] = [];
   await page.route('**/api/skin-studio**', async route => {
     if (route.request().method() === 'POST') {
-      sent.push(route.request().postDataJSON());
+      sent.push(route.request().postDataJSON()); balances.push(new URL(route.request().url()).searchParams.get('balance'));
       if (sent.length === 1) { await route.abort('failed'); return; }
     }
     await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, job: sent.length > 1 ? { id: sent[0].id, prompt: sent[0].prompt, state: 'generating', variants: [], error: '', selectedId: null, createdAt: Date.now() } : null, wardrobe: [], equippedId: null } });
@@ -183,6 +184,7 @@ test('lost creation response retries the same operation after reopening and acco
   await openAtelier(page);
   await page.getByRole('button', { name: 'Проверить отправленный запрос' }).click();
   expect(sent).toHaveLength(2); expect(sent[0]).toEqual(sent[1]);
+  expect(balances).toEqual(['play', 'play']);
   await expect(page.locator('#skin-status')).toContainText('Рисуем два образа');
   // Each step keeps its number in the dot and its explanation beside the title.
   await expect(page.locator('.skin-step-dot')).toHaveText(['✓', '2', '3']);
@@ -192,6 +194,44 @@ test('lost creation response retries the same operation after reopening and acco
   await page.evaluate(() => (window as any).skinPreview.setAccount(null));
   await expect(page.locator('#skin-studio-dialog')).toBeHidden();
   await openPlayerMenu(page);await expect(page.getByRole('button', { name: 'Гардероб', exact: true })).toBeHidden();
+});
+
+test('an order keeps the balance the player saw when it was pressed, also after the page turned to the other one', async ({ page }) => {
+  const balances: (string | null)[] = [];
+  await page.route('**/api/skin-studio**', async route => {
+    if (route.request().method() === 'POST') {
+      balances.push(new URL(route.request().url()).searchParams.get('balance'));
+      if (balances.length === 1) { await route.abort('failed'); return; }
+      if (balances.length === 2) { await route.fulfill({ status: 409, json: { error: ORDER_BALANCE_CHANGED } }); return; }
+    }
+    await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, job: null, wardrobe: [], equippedId: null } });
+  });
+  await page.goto('/tests/fixtures/skin-studio.html');
+  const cash = (shown: boolean) => page.evaluate(async on => { const path = '/src/network/apiBase.ts'; (await import(path)).showCashGames(on); }, shown);
+  await openAtelier(page);
+  await page.getByLabel('Опиши новый образ').fill('Золотая куртка');
+  await page.getByRole('button', { name: 'Создать за $1', exact: true }).click();
+  const again = page.getByRole('button', { name: 'Проверить отправленный запрос' });
+  await expect(again).toBeEnabled(); await cash(true); await again.click();
+  // The refusal is said in words, the old order is dropped, and a new press names the balance shown now.
+  await expect(page.locator('#skin-status')).toContainText('Баланс сменился');
+  await page.getByRole('button', { name: 'Создать за $1', exact: true }).click();
+  await expect.poll(() => balances).toEqual(['play', 'play', 'cash']);
+});
+
+test('an unanswered order kept by an earlier page is never sent as an order for the money of the cashier', async ({ page }) => {
+  const balances: (string | null)[] = [];
+  await page.route('**/api/skin-studio**', async route => {
+    if (route.request().method() === 'POST') { balances.push(new URL(route.request().url()).searchParams.get('balance')); await route.fulfill({ status: 409, json: { error: ORDER_BALANCE_CHANGED } }); return; }
+    await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, job: null, wardrobe: [], equippedId: null } });
+  });
+  await page.addInitScript(([account, id]) => { if (!sessionStorage.length) sessionStorage.setItem('royal-skin-generation:' + account, JSON.stringify({ id, prompt: 'Золотая куртка', offerId: 'atelier' })); }, [user, jobId]);
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(async () => { const path = '/src/network/apiBase.ts'; (await import(path)).showCashGames(true); });
+  await openAtelier(page);
+  await page.getByRole('button', { name: 'Проверить отправленный запрос' }).click();
+  await expect(page.locator('#skin-status')).toContainText('Баланс сменился');
+  expect(balances).toEqual(['play']);
 });
 
 test('Phaser replaces the fallback atlas after download and renders distinct turns, walking and sitting frames', async ({ page }) => {
