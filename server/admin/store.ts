@@ -6,6 +6,12 @@ import { CryptoError } from '../crypto/config';
 import { logFailure } from './failure';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import type { FinanceReport } from '../../src/shared/financeAdmin';
+import { PROGRESSION_CURRENCY, PROGRESSION_LOCATION } from '../../src/shared/progression';
+
+const levelScope = PROGRESSION_CURRENCY + ':' + PROGRESSION_LOCATION;
+const playerFields = `a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked,coalesce(p.level,1) AS level`;
+const playerTables = `accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id
+  LEFT JOIN progression_players p ON p.account_id=a.id AND p.scope=?`;
 
 export class FinanceCommandRejected extends CryptoError {
   constructor(status:number,message:string,readonly commandId:string){super(status,message);}
@@ -50,13 +56,13 @@ export class FinanceAdminStore {
   async search(query:string){
     await this.ready;
     if(query.length>254)throw new CryptoError(400,'Слишком длинный поиск.');
-    return this.db.prepare(`SELECT a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id
-      WHERE position(lower(?) in lower(a.id||' '||a.name||' '||a.email))>0 ORDER BY lower(?) IN (lower(a.id),lower(a.email)) DESC,a.created_at DESC,a.id LIMIT 101`).all(query.trim(),query.trim());
+    return this.db.prepare(`SELECT ${playerFields} FROM ${playerTables}
+      WHERE position(lower(?) in lower(a.id||' '||a.name||' '||a.email))>0 ORDER BY lower(?) IN (lower(a.id),lower(a.email)) DESC,a.created_at DESC,a.id LIMIT 101`).all(levelScope,query.trim(),query.trim());
   }
   async player(id:string){
     await this.ready;if(!gameAccountId(id))throw new CryptoError(400,'Некорректный игрок.');
-    const row=await this.db.prepare(`SELECT a.id,a.name,a.email,a.created_at AS joinedAt,coalesce(c.blocked,false) AS blocked,c.reason AS blockReason
-      FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id WHERE a.id=?`).get(id);
+    const row=await this.db.prepare(`SELECT ${playerFields},a.created_at AS joinedAt,c.reason AS blockReason
+      FROM ${playerTables} WHERE a.id=?`).get(levelScope,id);
     if(!row)throw new CryptoError(404,'Игрок не найден.');return row;
   }
   /** Names and emails of up to 50 game accounts, for lists that come from another service. */
@@ -67,10 +73,10 @@ export class FinanceAdminStore {
   }
   async enrich(report:FinanceReport){
     const ids=[...new Set([...report.rows.flatMap(r=>[r.playerId,r.opponentId,r.actorId]),...report.players.map(r=>r.id)])].filter(Boolean);
-    const rows=ids.length?await this.db.prepare(`SELECT a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id WHERE a.id=ANY(?::text[])`).all(ids):[];
+    const rows=ids.length?await this.db.prepare(`SELECT ${playerFields} FROM ${playerTables} WHERE a.id=ANY(?::text[])`).all(levelScope,ids):[];
     const players=new Map(rows.map(r=>[r.id,r]));
     report.rows=report.rows.map(r=>({...r,playerName:players.get(r.playerId)?.name,playerEmail:players.get(r.playerId)?.email,opponentName:players.get(r.opponentId)?.name,actorName:players.get(r.actorId)?.name,blocked:players.get(r.playerId)?.blocked}));
-    report.players=report.players.map(r=>({...r,name:players.get(r.id)?.name,email:players.get(r.id)?.email,blocked:players.get(r.id)?.blocked}));
+    report.players=report.players.map(r=>({...r,name:players.get(r.id)?.name,email:players.get(r.id)?.email,blocked:players.get(r.id)?.blocked,level:players.get(r.id)?.level}));
     return report;
   }
   private async audit(op:any,state:string){

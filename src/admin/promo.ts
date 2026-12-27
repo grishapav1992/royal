@@ -1,5 +1,6 @@
 import { FREE_SPIN_NOMINAL_UNITS } from '../shared/progression';
 import { plural } from './format';
+import { setupLevelIssue } from './promoLevels';
 import {
   PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_TYPES, PROMO_MAX_ISSUE_PLAYERS, PROMO_MAILING_MAX_DAILY, PROMO_MAILING_ROWS, normalizePromoCode, promoTermsError,
   type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult, type PromoMailing, type PromoType,
@@ -196,6 +197,19 @@ export function createPromoTab(deps: Deps) {
       ${inviting ? '<label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>' : ''}
       <p class="form-error" role="alert"></p><button class="primary">${inviting ? 'Отправить приглашения' : 'Выдать промокоды'}</button></form><div id="issue-result"></div>`);
     const form = el.querySelector<HTMLFormElement>('#issue-form')!, id = crypto.randomUUID();
+    const resultBox = el.querySelector<HTMLElement>('#issue-result')!;
+    const issued = (result: PromoIssueResult) => {
+      if (!resultBox.isConnected) return;
+      form.remove();
+      el.querySelector('.promo-methods')?.remove();
+      el.querySelector('.level-picker')?.remove();
+      resultBox.innerHTML = `<dl class="details"><div><dt>Создано</dt><dd>${result.created}${result.replayed ? ' (повтор той же выдачи)' : ''}</dd></div>
+        <div><dt>Уже есть живой код</dt><dd>${result.skipped.length ? h(result.skipped.join(', ')) : 'нет'}</dd></div>
+        <div><dt>Не найдены</dt><dd>${result.notFound.length ? h(result.notFound.join(', ')) : 'нет'}</dd></div></dl>
+        <p class="muted">${mail === 'disabled' ? 'Почта не подключена: письма не уйдут, экземпляры останутся «Новыми».' : 'Письма получат только подписанные игроки с подтверждённой почтой и отметкой 18+. Остальным сообщи слово другим способом.'}</p>`;
+      void load(content);
+    };
+    if (!inviting) setupLevelIssue(form, c, api, issued);
     form.onsubmit = async event => {
       event.preventDefault(); const button = form.querySelector('button')!, error = form.querySelector('.form-error')!; error.textContent = '';
       const v = new FormData(form), players = String(v.get('players') ?? '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
@@ -211,13 +225,7 @@ export function createPromoTab(deps: Deps) {
           void load(content);
           return;
         }
-        const result: PromoIssueResult = await api('promo/issue', command);
-        form.remove();
-        el.querySelector('#issue-result')!.innerHTML = `<dl class="details"><div><dt>Создано</dt><dd>${result.created}${result.replayed ? ' (повтор той же выдачи)' : ''}</dd></div>
-          <div><dt>Уже есть живой код</dt><dd>${result.skipped.length ? h(result.skipped.join(', ')) : 'нет'}</dd></div>
-          <div><dt>Не найдены</dt><dd>${result.notFound.length ? h(result.notFound.join(', ')) : 'нет'}</dd></div></dl>
-          <p class="muted">${mail === 'disabled' ? 'Почта не подключена: письма не уйдут, экземпляры останутся «Новыми».' : 'Письма уйдут в течение минуты тем, кто подписан и подтвердил почту. Остальным сообщи слово другим способом.'}</p>`;
-        void load(content);
+        issued(await api('promo/issue', command));
       } catch (e) { error.textContent = (e as Error).message; button.disabled = false; }
     };
   }

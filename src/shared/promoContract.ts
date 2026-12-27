@@ -59,7 +59,14 @@ export type PromoRedeemResult = { promo: PlayerPromo; outcome: 'rewarded' | 'act
 export type PromoCampaignRequest = Omit<PromoTerms, 'validUntil'> & { id: string; code: string; validUntil: number };
 export type PromoCampaign = PromoCampaignRequest & { state: 'active' | 'paused'; createdAt: number; createdBy: string;
   counts: Partial<Record<PromoStatus, number>> };
-export type PromoIssueRequest = { id: string; campaignId: string; players: string[] };
+export const PROMO_PREVIEW_PAGE_SIZE = 25;
+export type PromoLevels = { min: number; max: number };
+export type PromoRecipient = { id: string; name: string; maskedEmail: string; level: number;
+  status: 'available' | 'issued' | 'invited' | 'blocked' | 'cash' };
+export type PromoPreview = { rows: PromoRecipient[]; total: number; available: number; issued: number;
+  /** Absent when the complete selection would exceed the issue limit. */
+  availableIds?: string[] };
+export type PromoIssueRequest = { id: string; campaignId: string; players: string[]; levels?: PromoLevels };
 export type PromoIssueResult = { id: string; campaignId: string; created: number; replayed: boolean;
   notFound: string[]; skipped: string[] };
 export type AdminPromoCode = { id: string; campaignId: string; code: string; type: PromoType; status: PromoStatus;

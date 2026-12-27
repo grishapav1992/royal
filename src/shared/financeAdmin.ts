@@ -18,7 +18,7 @@ export type FinanceOperation = {
 export type FinanceTotals = { count: number; rounds:number; deposits: string; withdrawals: string; stakes: string; payouts: string;
   ggr: string; adjustments: string; fees:string; purchases:string; pending: number; undated: number };
 export type FinanceGroup = { id: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string;
-  payouts: string; ggr: string; adjustments: string; fees:string; purchases:string; name?: string; email?: string; blocked?: boolean };
+  payouts: string; ggr: string; adjustments: string; fees:string; purchases:string; name?: string; email?: string; blocked?: boolean; level?: number };
 export type FinanceBalances = { players: string; reserved: string; treasury: string | null; house: string | null;
   checkedAt: number | null; note?: string;
   /** Money of the cashier in the casino games: the part of players that is in the games now, and what the casino won there so far. */
