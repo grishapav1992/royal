@@ -98,7 +98,9 @@ export function createSupportTab({ api, notice, active, owner, unanswered }: Dep
       overtaken = undefined;
       if (drafts.get(number)?.id === draft.id) { drafts.delete(number); const field = $<HTMLTextAreaElement>('.desk-form textarea'); if (field && chosen === number) field.value = ''; }
       take(answer);
-    } catch (error) { if ((error as { code?: string }).code === 'support_newer') overtaken = number; notice((error as Error).message, true); }
+    } catch (error) { // Said beside the buttons: a notice would cover them and the new line.
+      if ((error as { code?: string }).code === 'support_newer') { overtaken = number; drawn = ''; } else notice((error as Error).message, true);
+    }
     finally { button.disabled = false; }
     await again();
   }
@@ -126,8 +128,9 @@ export function createSupportTab({ api, notice, active, owner, unanswered }: Dep
     talk.querySelector('.desk-head small')!.textContent = `${ticket.person.name}, создана ${moment(ticket.createdAt)}`;
     talk.querySelector('select')!.value = ticket.status;
     talk.querySelectorAll<HTMLInputElement>('.desk-form textarea,.desk-form .primary').forEach(field => { field.disabled = !ticket!.shown; });
-    talk.querySelector<HTMLElement>('[data-desk-force]')!.hidden = overtaken !== chosen || !ticket.shown;
-    talk.querySelector('.desk-form small')!.textContent = !ticket.shown ? 'Игрок уже начал новый разговор. Ответить в этой заявке нельзя.' : ticket.letters ? 'Игрок увидит ответ в чате и получит письмо.' : 'Игрок увидит ответ в чате и отметку на кнопке «Поддержка».';
+    const late = overtaken === chosen && ticket.shown;
+    talk.querySelector<HTMLElement>('[data-desk-force]')!.hidden = !late; talk.querySelector('.desk-form')!.classList.toggle('is-overtaken', late);
+    talk.querySelector('.desk-form small')!.textContent = !ticket.shown ? 'Игрок уже начал новый разговор. Ответить в этой заявке нельзя.' : late ? 'Ответ не отправлен: игрок написал ещё. Прочитай новое сообщение и отправь ответ снова.' : ticket.letters ? 'Игрок увидит ответ в чате и получит письмо.' : 'Игрок увидит ответ в чате и отметку на кнопке «Поддержка».';
     const key = JSON.stringify([ticket.number, ticket.messages, ticket.seen]);
     if (key !== drawn) {
       const log = talk.querySelector<HTMLElement>('.desk-log')!, atEnd = !drawn || log.scrollHeight - log.scrollTop - log.clientHeight < 80;

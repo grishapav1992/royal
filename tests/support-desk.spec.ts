@@ -37,6 +37,7 @@ test('the owner opens the section from the menu of a phone and goes back to the 
   await page.locator('[data-more-menu]').click(); await page.locator('#more [data-section="support"]').click();
   await expect(page.locator('.desk-list li')).toHaveCount(6); await fits(page);
   await page.locator('[data-ticket="1002"]').click(); await expect(page.getByRole('heading', { name: 'Заявка № 1002' })).toBeVisible();
+  await expect(page.locator('.desk-filters')).toBeHidden();
   await expect(page.locator('.desk-list')).toBeHidden(); await expect(page.locator('.desk-person')).toContainText('@'); await fits(page);
   await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeInViewport();
   await page.getByRole('button', { name: 'К списку заявок' }).click(); await expect(page.locator('.desk-list')).toBeVisible(); await expect(page.locator('.desk-talk')).toBeHidden();
