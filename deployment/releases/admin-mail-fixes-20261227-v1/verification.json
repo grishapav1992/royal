@@ -1,0 +1,141 @@
+{
+  "release": "admin-mail-fixes-20261227-v1",
+  "releasedAt": "2026-12-27T14:19:33Z",
+  "sourceCommit": "3eebfd838ad964557b35decf33f68362c5b9de48",
+  "baseCommit": "3c548f8f6ff9dfdc360e83f11e9f992f06eba064",
+  "mergeCommits": {
+    "149": "3eebfd838ad964557b35decf33f68362c5b9de48"
+  },
+  "githubActions": {
+    "pullRequests": [
+      149
+    ],
+    "prChecks": [
+      52120957454
+    ],
+    "mainChecks": [
+      52121041161
+    ],
+    "conclusion": "success",
+    "note": "the merge came before the end of the check; nothing was installed until it had passed"
+  },
+  "scope": "backend",
+  "image": "sha256:0f8d48b3f9fc7220656d4442761f019a5d0c13ae0c348e04ea6cf8f39cea6d5b",
+  "rollbackImage": "sha256:bb931626247d554a6d7004a252512cca01791a224cbe396a55cc5d1f34b52d0b",
+  "rollbackTag": "royal-game:before-admin-mail-fixes-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/admin-mail-fixes-20261227-v1",
+  "sha256": {
+    "releaseManifest": "93851ad340ec5acf245a5638faeaa4510c1ac6274d428c17833d478028af5e45",
+    "backendProjection": "e1237cb27efd6489ed38dad9c6490f0493dca4b91693b0b8874f2c59241449cd",
+    "distServer": {
+      "index.js": "317b77c01169ebee6d5ece1e91e53d954d7fb53762eefe61ed72b28c9b345118"
+    },
+    "sourceArchive": "d6aef9a9f22a2a7af0668cef822093543074d24d4fa0f7c8c76a83d0f9a6bfce",
+    "financialBackup": "d85fc0d8a72c19b566528be5daa08ffc1ff6f817463afd24786f39116d60c08e",
+    "composeYaml": "32c0be125941edaba514228bf82946c6757a9d7d766a90f2d85ddb48ade4f405"
+  },
+  "sources": {
+    "server/admin/access.ts": "498986834808afa97391ea0ca4a0881d86f1280e344a65ddb88fe297028b0915",
+    "server/admin/confirmation.ts": "913176208c4829cc0e639319dbf856ab26516c31247736e45562e48e26d22a08",
+    "server/admin/routes.ts": "05eb0f1472267c238da056293796da4a531c29e993c41a0859e524b437be11e1",
+    "server/mail/authApi.ts": "aed9f4d3ab64dd28835a97eb1185275f98b780cff9ae8029fdb41be5fd195d07",
+    "server/mail/authCodes.ts": "5b45378e9304e41497ba7e5b6074e6c1ba40ac2ef14e69f3627fd3465e49826b"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "mirror": {
+    "commit": "3eebfd838ad964557b35decf33f68362c5b9de48",
+    "run": 52121893101,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "cabinetEntry": "15 of 15",
+    "lettersAndInvitations": "15 of 15",
+    "signInBrowser": "19 of 19",
+    "adminBrowser": "18 of 18",
+    "split": "38 of 38",
+    "releaseTools": "78 of 78",
+    "builtServer": "starts with an empty ROYAL_ADMIN_KEYS and stops with a clear error on \"true\"",
+    "moneyLetter": "rendered from the code the mail server runs, without a network; not delivered for real"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cabinetWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "cabinetPage": "served, the published program holds the new text; not opened under an account",
+    "retention": "completed",
+    "freeBytes": 19544514560
+  },
+  "notVerified": [
+    "entering the cabinet in production and the delivery of the letter with a money code: they need the mailbox of an owner"
+  ],
+  "setting": {
+    "file": "/opt/royal/compose.yaml",
+    "added": "ROYAL_ADMIN_KEYS: ${ROYAL_ADMIN_KEYS:-}",
+    "value": "",
+    "resolvedConfiguration": "nothing else changed",
+    "container": "recreated under the financial gate, same image and mounts"
+  }
+}
