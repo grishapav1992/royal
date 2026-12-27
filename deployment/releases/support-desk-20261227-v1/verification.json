@@ -1,0 +1,138 @@
+{
+  "release": "support-desk-20261227-v1",
+  "sourceCommit": "7501cec5b32d6b9466bbf1468bbf3e129963b747",
+  "baseCommit": "3eebfd838ad964557b35decf33f68362c5b9de48",
+  "mergeCommits": {
+    "150": "7501cec5b32d6b9466bbf1468bbf3e129963b747"
+  },
+  "scope": "backend",
+  "image": "sha256:5723304731368b82adfcec5e34aa8e6e6553956b7003e747b7a61744773048b9",
+  "rollbackImage": "sha256:0f8d48b3f9fc7220656d4442761f019a5d0c13ae0c348e04ea6cf8f39cea6d5b",
+  "rollbackTag": "royal-game:before-support-desk-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/support-desk-20261227-v1",
+  "sha256": {
+    "releaseManifest": "35eb61ac1804f96f4623ef1250657bcf78e3be6f0f0444d3484242e9cb6446c6",
+    "backendProjection": "64d8c7fec3149f3dd9faea2bd0b82da7ca4fe8326168d5c8460023f2bed98356",
+    "distServer": {
+      "index.js": "8b5d5d6d1d9fe6dc35b9f462604e34e71c2501dfce51002d5bca904c19b14b4a"
+    },
+    "sourceArchive": "3e57010f0767a0ae822c0a510820e07122264c8d062d3632efface7b993b66de",
+    "financialBackup": "228f70b5fc6379d31d4b53b23a7c6ea071147a4d8bf7d273ee2a73be8ab92023"
+  },
+  "sources": {
+    "server/admin/routes.ts": "c6ab82a7d35d601c8259496930153d951d3c74fe3a65c015bbf4790d6987cf1a",
+    "server/admin/validation.ts": "c7ee0a3397a14dff9e9c1965a2fbcf337dbf126092b51224409b3cb80493f522",
+    "server/index.ts": "8e5f3cbec26b06c52f58db5536fb3b2afb93a3417a3183053e6fbc5d9a59675f",
+    "server/mail/emailApi.ts": "c9c72814a19aa01997b15f4b7f756b7d57a3b89e083dbfcf032b6aaed5f6c1d6",
+    "server/support/assistant.ts": "be115ae7b635e80ea01963688d0db8983f3673b8046e67d71a398406c3e214a2",
+    "server/support/facts.ts": "a787b74fec29abb13ab297c523c96a449d1b5b6757b241b1aba5ae703a0513cc",
+    "server/support/letter.ts": "3ad6e631ea772cc0f5325d529fc8b9b7fe421aa246146847f39f3e0e27221237",
+    "server/support/routes.ts": "d308c15bd0fff5f3928d89c779f8beb9bb51cd8685b82f9ed54712d3ff9f5f1d",
+    "server/support/store.ts": "9f7970b7a0772634539f1946e0ccf18fe8b71110ce12aaece25b37cc824f9689",
+    "src/legal/owner.ts": "44be303f688f81b4e504b319989db50e056db90798dbb1a073b4c518f86e6c93",
+    "src/legal/sections.ts": "0c55fcf9bc2dd1d962e2b03d286ffe581c3abab3673046eac5971a04c00670a3",
+    "src/shared/support.ts": "119dbdcaaa722b5a180558d519916c921ce05795aa60b377ccd4cb1f3455f803"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "database": {
+    "addedTables": [
+      "support_tickets",
+      "support_messages",
+      "support_files",
+      "support_usage",
+      "support_mutes"
+    ],
+    "changedTables": []
+  },
+  "mirror": {
+    "commit": "81d36e602928ed0826d49ee31415a0da9f37c024",
+    "run": 52123120727,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "support": "24 of 24",
+    "supportCabinetBrowser": "4 of 4",
+    "adminAndSignIn": "29 of 29",
+    "split": "38 of 38",
+    "builtServer": "on one temporary database: the previous server, the new one, the previous again and the new again; a question, a screenshot and a ticket survive"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "supportWithoutSession": 401,
+    "deskWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "pictureOf4900000BytesPassesTheMirror": true,
+    "assistant": "one invented question to each service from the running container: a6api 3.8 s, codex.sale 3.7 s, both name the reason of the cashier",
+    "retention": "completed",
+    "freeBytes": 19542007808
+  },
+  "notVerified": [
+    "the chat and the desk under a real account in production: signing in needs a mailbox"
+  ],
+  "switchedOff": [
+    "letters about an answer: the mail service has no template supportReply yet"
+  ]
+}
