@@ -26,7 +26,7 @@
   ],
   "sourceUpdates": {},
   "backend": {
-    "server/admin/routes.ts": "96795e2b16ce2280c57f7a466ff48cb6c846c5dec38b27b13cb1120c83ab8c66",
+    "server/admin/routes.ts": "c6ab82a7d35d601c8259496930153d951d3c74fe3a65c015bbf4790d6987cf1a",
     "server/admin/validation.ts": "c7ee0a3397a14dff9e9c1965a2fbcf337dbf126092b51224409b3cb80493f522",
     "server/index.ts": "8e5f3cbec26b06c52f58db5536fb3b2afb93a3417a3183053e6fbc5d9a59675f",
     "server/mail/emailApi.ts": "c9c72814a19aa01997b15f4b7f756b7d57a3b89e083dbfcf032b6aaed5f6c1d6",

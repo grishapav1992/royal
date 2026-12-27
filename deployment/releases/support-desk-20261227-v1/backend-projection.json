@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "3c548f8f6ff9dfdc360e83f11e9f992f06eba064",
+  "productionCommit": "3eebfd838ad964557b35decf33f68362c5b9de48",
   "entries": [
     "server/index.ts"
   ],
@@ -62,10 +62,10 @@
       "sha256": "ae3f98ceab754b047784961286855c6e6339f94fec42a78828edd4087b440b1e"
     },
     "server/admin/access.ts": {
-      "commit": "af12d47951dcbd1a99b2afe1a780db01e4971fad",
+      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
       "path": "server/admin/access.ts",
-      "baseSha256": "21733f8a96430cf3edcb81d3565259ca864491a186f63a1e16b926bb7c755da9",
-      "sha256": "21733f8a96430cf3edcb81d3565259ca864491a186f63a1e16b926bb7c755da9"
+      "baseSha256": "498986834808afa97391ea0ca4a0881d86f1280e344a65ddb88fe297028b0915",
+      "sha256": "498986834808afa97391ea0ca4a0881d86f1280e344a65ddb88fe297028b0915"
     },
     "server/admin/accessRoutes.ts": {
       "commit": "af12d47951dcbd1a99b2afe1a780db01e4971fad",
@@ -74,10 +74,10 @@
       "sha256": "0204b9456e87eafbde46ed88b097016b02f3157ee530d685dd4310348aa45fc6"
     },
     "server/admin/confirmation.ts": {
-      "commit": "af12d47951dcbd1a99b2afe1a780db01e4971fad",
+      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
       "path": "server/admin/confirmation.ts",
-      "baseSha256": "85ce1a866c4a7ff8a354aedfe66006a200f13dfecdc4af0a277f819884e38f1e",
-      "sha256": "85ce1a866c4a7ff8a354aedfe66006a200f13dfecdc4af0a277f819884e38f1e"
+      "baseSha256": "913176208c4829cc0e639319dbf856ab26516c31247736e45562e48e26d22a08",
+      "sha256": "913176208c4829cc0e639319dbf856ab26516c31247736e45562e48e26d22a08"
     },
     "server/admin/failure.ts": {
       "commit": "1a8eb6f0e1fe073cd32c293d754a499f1dec4907",
@@ -86,10 +86,10 @@
       "sha256": "1759e5c2c5f69dec751c7f61412f8eee6080fbe5b6fa381bd50f6260bec3b273"
     },
     "server/admin/routes.ts": {
-      "commit": "af12d47951dcbd1a99b2afe1a780db01e4971fad",
+      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
       "path": "server/admin/routes.ts",
-      "baseSha256": "789bd5d32c2686391788434c563753ca0c659b0b0002df39d8e087f2f998799c",
-      "sha256": "96795e2b16ce2280c57f7a466ff48cb6c846c5dec38b27b13cb1120c83ab8c66",
+      "baseSha256": "cd3eda848415fc837ec8022063894bf31dd4c88aaec3c85a06a2d94b2eab6b5d",
+      "sha256": "c6ab82a7d35d601c8259496930153d951d3c74fe3a65c015bbf4790d6987cf1a",
       "patches": [
         {
           "from": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){\n",
@@ -128,7 +128,7 @@
       "sha256": "523b0376309426b16d15f91b84daa78ae2f17ffee4af23b7a56ca9a3f0c984d0"
     },
     "server/admin/validation.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/admin/validation.ts",
       "baseSha256": "c7ee0a3397a14dff9e9c1965a2fbcf337dbf126092b51224409b3cb80493f522",
       "sha256": "c7ee0a3397a14dff9e9c1965a2fbcf337dbf126092b51224409b3cb80493f522"
@@ -980,19 +980,19 @@
       "sha256": "a65fdb48822ab46fc913b72cd4c70fc904b0d66c97e7ebc7c0960899c1849edd"
     },
     "server/mail/authApi.ts": {
-      "commit": "34e73874c0c3a13902e93ff8c9390b4a77c8218f",
+      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
       "path": "server/mail/authApi.ts",
-      "baseSha256": "3d2f70409d88c2fe0efe0153c7f821b660818fcbaa36efb913f5af3c30dde5f8",
-      "sha256": "3d2f70409d88c2fe0efe0153c7f821b660818fcbaa36efb913f5af3c30dde5f8"
+      "baseSha256": "aed9f4d3ab64dd28835a97eb1185275f98b780cff9ae8029fdb41be5fd195d07",
+      "sha256": "aed9f4d3ab64dd28835a97eb1185275f98b780cff9ae8029fdb41be5fd195d07"
     },
     "server/mail/authCodes.ts": {
-      "commit": "34e73874c0c3a13902e93ff8c9390b4a77c8218f",
+      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
       "path": "server/mail/authCodes.ts",
-      "baseSha256": "79ba2e55939780eb502ba905321877c1e6aea9aa0c0ec90ff5f583363cd1db15",
-      "sha256": "79ba2e55939780eb502ba905321877c1e6aea9aa0c0ec90ff5f583363cd1db15"
+      "baseSha256": "5b45378e9304e41497ba7e5b6074e6c1ba40ac2ef14e69f3627fd3465e49826b",
+      "sha256": "5b45378e9304e41497ba7e5b6074e6c1ba40ac2ef14e69f3627fd3465e49826b"
     },
     "server/mail/emailApi.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/mail/emailApi.ts",
       "baseSha256": "c9c72814a19aa01997b15f4b7f756b7d57a3b89e083dbfcf032b6aaed5f6c1d6",
       "sha256": "c9c72814a19aa01997b15f4b7f756b7d57a3b89e083dbfcf032b6aaed5f6c1d6"
@@ -1458,31 +1458,31 @@
       "sha256": "a950d7c8cb06be4707848d4a9c50fd9d566010c97e298413df0531df006db2b6"
     },
     "server/support/assistant.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/support/assistant.ts",
       "baseSha256": "be115ae7b635e80ea01963688d0db8983f3673b8046e67d71a398406c3e214a2",
       "sha256": "be115ae7b635e80ea01963688d0db8983f3673b8046e67d71a398406c3e214a2"
     },
     "server/support/facts.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/support/facts.ts",
       "baseSha256": "a787b74fec29abb13ab297c523c96a449d1b5b6757b241b1aba5ae703a0513cc",
       "sha256": "a787b74fec29abb13ab297c523c96a449d1b5b6757b241b1aba5ae703a0513cc"
     },
     "server/support/letter.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/support/letter.ts",
       "baseSha256": "3ad6e631ea772cc0f5325d529fc8b9b7fe421aa246146847f39f3e0e27221237",
       "sha256": "3ad6e631ea772cc0f5325d529fc8b9b7fe421aa246146847f39f3e0e27221237"
     },
     "server/support/routes.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/support/routes.ts",
       "baseSha256": "d308c15bd0fff5f3928d89c779f8beb9bb51cd8685b82f9ed54712d3ff9f5f1d",
       "sha256": "d308c15bd0fff5f3928d89c779f8beb9bb51cd8685b82f9ed54712d3ff9f5f1d"
     },
     "server/support/store.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "server/support/store.ts",
       "baseSha256": "9f7970b7a0772634539f1946e0ccf18fe8b71110ce12aaece25b37cc824f9689",
       "sha256": "9f7970b7a0772634539f1946e0ccf18fe8b71110ce12aaece25b37cc824f9689"
@@ -1636,13 +1636,13 @@
       "sha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
     },
     "src/legal/owner.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "src/legal/owner.ts",
       "baseSha256": "44be303f688f81b4e504b319989db50e056db90798dbb1a073b4c518f86e6c93",
       "sha256": "44be303f688f81b4e504b319989db50e056db90798dbb1a073b4c518f86e6c93"
     },
     "src/legal/sections.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "src/legal/sections.ts",
       "baseSha256": "0c55fcf9bc2dd1d962e2b03d286ffe581c3abab3673046eac5971a04c00670a3",
       "sha256": "0c55fcf9bc2dd1d962e2b03d286ffe581c3abab3673046eac5971a04c00670a3"
@@ -1850,7 +1850,7 @@
       "sha256": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447"
     },
     "src/shared/chainPayouts.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "src/shared/chainPayouts.ts",
       "baseSha256": "2f1ef86b0da76d8faad6e98b02eb99282a65c771d3dc9a494a3fb4797681c003",
       "sha256": "2f1ef86b0da76d8faad6e98b02eb99282a65c771d3dc9a494a3fb4797681c003"
@@ -2476,7 +2476,7 @@
       "sha256": "5be1d552e408e7a2fe1d1cff923b70bdda059a57847c46db09c96dc2ae63e29a"
     },
     "src/shared/support.ts": {
-      "commit": "75aeb8c21e7a080c3af7fa960a5f1410fe022451",
+      "commit": "a38530a4b507cc598a5d0f77e287c7161eb65d78",
       "path": "src/shared/support.ts",
       "baseSha256": "119dbdcaaa722b5a180558d519916c921ce05795aa60b377ccd4cb1f3455f803",
       "sha256": "119dbdcaaa722b5a180558d519916c921ce05795aa60b377ccd4cb1f3455f803"
