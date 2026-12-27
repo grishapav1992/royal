@@ -1,0 +1,127 @@
+{
+  "release": "support-self-service-20261227-v1",
+  "sourceCommit": "e11ae1957eb95f4ee6230f16a8e5cfc7c864d295",
+  "baseCommit": "5026cb8dd3d21dcd45ac6f0b078dc9fbfa11f6fa",
+  "mergeCommits": {
+    "166": "e11ae1957eb95f4ee6230f16a8e5cfc7c864d295"
+  },
+  "scope": "backend, then the mirror",
+  "image": "sha256:d38c92cfad8a853df9b924c41b0a4b1bdf2dcdf76c748dacb0ce38e05a8a4b61",
+  "rollbackImage": "sha256:d0f24d595720c6486191706c425dc5175d8194b691e471e720306a4cd78f4640",
+  "rollbackTag": "royal-game:before-support-self-service-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/support-self-service-20261227-v1",
+  "sha256": {
+    "releaseManifest": "2d91958df269f0bd3440937265251d1c92df8e55f8344a2b6de4960c3f11d79b",
+    "installManifest": "575f11f5e273e9e6e537d4c0e1b71bd91e955aa3d59bba83bdc5709d2afd6476",
+    "backendProjection": "b8e0739cda55e84959933f12e0a8be1f774908006e4b44cb4a439be99a4997b7",
+    "distServer": {
+      "index.js": "bad71bedea1daab94955556390c6db6f04cc408ae6592ee8de5c00b93295b8aa"
+    },
+    "financialBackup": "90fd45717ce7df4cf849b37cfe24891f98a4998bb8489a62eaccfb553f9a84cc"
+  },
+  "sources": {
+    "server/index.ts": "f0f490c54017cc80cb8a526802989875b9838097f336fabbeb62b8be14f06121",
+    "server/support/assistant.ts": "208554ae8bd816d846112178e03de416773d1c26d90c64e9282fce871b81f593",
+    "server/support/facts.ts": "abed4a39ab782c5fe7dae98944e9462f71fe07ceadde5c39db9f9e7e8a2e5107",
+    "server/support/games.ts": "fc2826d0defdf03d47e9e1aa91b8ef6fc29fd7cef470cb1e8cf4e6a806a2e09a",
+    "server/support/routes.ts": "84b124b253e737e64936f3a7467ea7aab150b3121a4ecb3b488ee7647382c4c8",
+    "server/support/store.ts": "a09cb4fc42c2b3a8b3d20bdb12fae60086d345a1f7ae95cdab844bcb3d071153",
+    "src/admin/gameNames.ts": "676c421d702fd1993b23e4f62315c0cea84910cd3d9848d0b06241df02f9d326",
+    "src/legal/sections.ts": "ce8b938d3b62cee4a4e9062433446f051a34017ff97f5d5a43193cd45dd77f3d",
+    "src/shared/support.ts": "c6677aa3799b1d47f4b6703d1585757b01433b3d4cd987bcb1c0a067d2edcd49"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "database": {
+    "addedTables": [],
+    "changedTables": []
+  },
+  "mirror": {
+    "commit": "0308a6b5de6e3250cdde0a51763bfb7e1581987e",
+    "run": 52166243129,
+    "conclusion": "success",
+    "alsoCarries": "the cashier client of PR 167, whose server part is not on production: read against the running server, a withdrawal request keeps its form and the code is asked for only when the server wants it; the networks of the cashier are off"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "support": "34 of 34",
+    "supportBrowser": "6 of 6",
+    "gitHub": "application-checks, split-checks and rtp-gate of PR 166 passed",
+    "builtServer": "on one temporary database: the previous server, the new one, the previous again and the new again; an early request for a person is answered twice before a ticket, the route of the button is gone, a rollback keeps the tickets, the cabinet stays locked without a code",
+    "assistant": "on invented players 44 of 47 with the real model; the ten questions affected afterwards, the three misses among them, were asked again: 10 of 10"
+  },
+  "production": {
+    "containerStartedAt": "2026-12-27T20:20:26Z",
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "supportWithoutSession": 401,
+    "settingsWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "buttonInCurrentBundle": "absent; files of the previous bundle stay for open tabs",
+    "retention": "completed",
+    "freeBytes": 16697475072
+  },
+  "notVerified": [
+    "a conversation under a real account in production"
+  ]
+}
