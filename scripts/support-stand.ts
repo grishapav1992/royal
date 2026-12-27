@@ -55,8 +55,8 @@ installAuth(app); installPromoCodes(app, { worker: false, confirmation });
 // The assistant of the stand asks no paid service: it repeats what it was told, so an edit of the hints is seen in the trial.
 const said = (async (_url: string, init: RequestInit) => {
   const { messages } = JSON.parse(String(init.body)), hints = /ПОДСКАЗКИ АДМИНИСТРАТОРА КЛУБА\n([\s\S]*?)\n\nКак пользоваться/.exec(messages[0].content)?.[1], question = JSON.stringify(messages.at(-1));
-  const reply = question.includes('ромокод не') ? 'Проверь срок кода и почту, с которой ты входишь. Если всё верно, могу передать вопрос оператору.' : hints ? 'По подсказке: ' + hints : 'Точного времени я не знаю. Ответ оператора появится здесь, в чате.';
-  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply, next: question.includes('ромокод не') ? 'offer' : 'answer', reason: 'unknown', topic: '', why: '', operation: null }) } }] });
+  const reply = question.includes('ромокод не') ? 'Проверь срок кода и почту, с которой ты входишь. Если всё верно, напиши, что показывает страница после ввода.' : hints ? 'По подсказке: ' + hints : 'Точного времени я не знаю. Ответ оператора появится здесь, в чате.';
+  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply, next: 'answer', reason: 'unknown', topic: '', why: '', operation: null }) } }] });
 }) as unknown as typeof fetch;
 const assistant = new SupportAssistant(said, () => [{ name: 'a6api', key: 'stand', model: 'stand', url: 'http://stand.test' }]);
 const desk = installSupport(app, { assistant, store: accounts, support, facts: new SupportFacts(withCashier, money as never), confirmation, worker: false, env: process.env });
