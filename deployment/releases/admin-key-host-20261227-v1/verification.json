@@ -1,0 +1,127 @@
+{
+  "release": "admin-key-host-20261227-v1",
+  "releasedAt": "2026-12-27T12:49:28Z",
+  "sourceCommit": "c7d558bb83fb0b82f568f5f587e0f87d013272d5",
+  "baseCommit": "964d8dbbcb38c2e0c9062e48b9208adf5680d5f0",
+  "mergeCommits": {
+    "144": "c7d558bb83fb0b82f568f5f587e0f87d013272d5"
+  },
+  "githubActions": {
+    "pullRequests": [
+      144
+    ],
+    "prChecks": [
+      52110181643
+    ],
+    "mainChecks": [
+      52110676157
+    ],
+    "conclusion": "success"
+  },
+  "scope": "backend",
+  "image": "sha256:778a1c7c15f69031c8aea2a831688c61b305839e63297db3915f13e2e3180521",
+  "rollbackImage": "sha256:d002d5bf82ddf04ba516b630a20e2e5d41240de7b6e004aac996ddea480bb30e",
+  "rollbackTag": "royal-game:before-admin-key-host-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/admin-key-host-20261227-v1",
+  "sha256": {
+    "releaseManifest": "e3a7640545a123e920faa282a64c7ca758b80bc1f2dbc208efc599da4984b964",
+    "backendProjection": "8073106d3f5300a04a09a3521a3103b8cfee3f12066834ca86426f74171ec4bc",
+    "distServer": {
+      "index.js": "818628d2336e852f6da202c631188a31a7b1895bf6b09c1c376e7fba74da3819"
+    },
+    "sourceArchive": "3e06f664ef160d5147de5fefb1c1b632c26afc855ecadf1cb0b5f848ddf4949b",
+    "financialBackup": "51753cd2aca1d6a0eb10ec841ebf6d3518b2da2e0f98dffc462ababf9b3afed6"
+  },
+  "sources": {
+    "server/admin/accessRoutes.ts": "86d04f88080af0a025ce7058cf36a1b8e5240b9ec1d33edb4941dc30dc3e17c9"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "mirror": {
+    "commit": "c7d558bb83fb0b82f568f5f587e0f87d013272d5",
+    "run": 52111149592,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "keys": "11 of 11",
+    "adminBrowser": "18 of 18",
+    "split": "passed",
+    "releaseTools": "passed",
+    "serverSuites": "cabinet and promo codes: 45 of 46, the failure also happens without this release",
+    "behindMirror": "Chromium with a virtual authenticator at https://royal-park.top through a proxy that replaces Origin as the mirror does: without the new header the refusal of production repeats, with it the key is created and opens the cabinet again"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cabinetWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "cabinetPage": "opens in Chromium and WebKit at 390 px, names its site, no script errors",
+    "retention": "completed",
+    "freeBytes": 19570548736
+  },
+  "notVerified": [
+    "creating a key in production: it needs the mailbox and the device of an owner",
+    "real Touch ID and Face ID"
+  ]
+}
