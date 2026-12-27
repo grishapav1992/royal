@@ -163,9 +163,9 @@ export class SkinStudioUI {
       this.trying = ''; this.fittingJob = ''; this.lastJobState = ''; this.fitting.setSkin('', '');
       this.message = ''; this.failedRequest = false; clearTimeout(this.poll); clearTimeout(this.walletPoll); this.dialog.close();
       if (id) try {
-        // A page from before the money of the cashier kept the order alone.
+        // A page from before the money of the cashier kept the order alone; it could only order on the test balance.
         const saved = JSON.parse(sessionStorage.getItem(this.key()) || 'null') as SavedOrder | Pending | null;
-        this.pending = saved ? 'operation' in saved ? saved.operation : saved : undefined; this.pendingBalance = saved && 'operation' in saved ? saved.balance : undefined;
+        this.pending = saved ? 'operation' in saved ? saved.operation : saved : undefined; this.pendingBalance = saved && 'operation' in saved ? saved.balance : 'play';
       } catch { /* No stored request. */ }
     });
   }

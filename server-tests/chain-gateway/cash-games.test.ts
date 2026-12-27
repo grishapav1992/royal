@@ -45,7 +45,7 @@ const { cashGamesEnabled } = await import('../../server/cash');
 const { cashierWithGames, installCashWallet, installPlayOnly } = await import('../../server/cash/routes');
 const { AuthCodes } = await import('../../server/mail/authCodes');
 const { PayoutConfirmation } = await import('../../server/payoutConfirmation');
-const { chooseSkinBalance } = await import('../../server/cash/skins');
+const { SkinOrders } = await import('../../server/cash/skins');
 const { CommonSkinPayments, paySkinsWithCash } = await import('../../server/skinPayments');
 const { SkinStudioStore } = await import('../../server/skinStudio');
 const { installSkinStudio } = await import('../../server/skinStudioRoutes');
@@ -1496,12 +1496,12 @@ test('the numbers of the automatic attempts are valid, stay the same after a res
 
 /** The shop of the club on this game server, with a tailor who draws nothing: the same orders, payments and refunds as in the atelier. */
 async function shop(f: Fixture) {
-  const db = accounts.progression.db, tailor = { fails: false }, lost = { search: false }, clock = { ahead: 0 };
-  paySkinsWithCash(async (account, id) => { if (lost.search) throw new Error('the database of the cash balance does not answer'); return f.cash.skins.payments(account, id); });
-  open.push(async () => paySkinsWithCash(undefined));
+  const db = accounts.progression.db, tailor = { fails: false }, clock = { ahead: 0 };
+  const orders = new SkinOrders(db, accounts.ready, f.cash), off = new SkinOrders(db, accounts.ready);
+  paySkinsWithCash(orders.payments); open.push(async () => paySkinsWithCash(undefined));
   const store = new SkinStudioStore(db, new CommonSkinPayments(db, accounts.wallet.ready), { available: () => true, generate: async () => { if (tailor.fails) throw new Error('no drawing'); return Buffer.from('look'); } },
     () => true, () => {}, accounts.skinStudio.ready, () => Date.now() + clock.ahead);
-  open.push(await installSkinStudio(f.app, store, token => accounts.session(token), false, chooseSkinBalance(accounts, f.cash)));
+  open.push(await installSkinStudio(f.app, store, token => accounts.session(token), false, orders.choose));
   const order = async (p: Player, offerId: 'atelier' | 'janitor' = 'janitor', balance: string | null = 'cash', id = randomUUID(), extra = {}) => {
     await db.prepare('UPDATE accounts SET skin=0 WHERE id=?').run(p.id);
     return { id, ...await p.call('/api/skin-studio/generations?' + new URLSearchParams({ offerId, ...(balance ? { balance } : {}) }), { id, prompt: 'Рыцарь', offerId, ...extra }) };
@@ -1509,7 +1509,9 @@ async function shop(f: Fixture) {
   const job = async (id: string) => (await db.prepare('SELECT state,error FROM skin_jobs WHERE id=?').get(id)) as { state: string; error: string } | undefined;
   // Several passes, each after the pause that follows a payment without an answer.
   const work = async () => { clock.ahead += 20_000; for (let i = 0; i < 3; i++) await store.tick(); };
-  return { tailor, lost, order, job, work, test: (p: Player) => demoBalanceUnits(db, p.id),
+  /** A restart of the game server with the cash games switched off, or on again. */
+  const restart = (cash: boolean) => paySkinsWithCash(cash ? orders.payments : off.payments);
+  return { tailor, orders, restart, order, job, work, test: (p: Player) => demoBalanceUnits(db, p.id),
     topUp: (p: Player, amount: number) => accounts.wallet.operate(p.id, { id: randomUUID(), kind: 'deposit', amount: amount as 50 }) };
 }
 const quiet = async (run: () => Promise<unknown>) => { const error = console.error; console.error = () => {}; try { await run(); } finally { console.error = error; } };
@@ -1549,8 +1551,7 @@ test('a look that was not drawn gives the money back to the cash balance once, a
   const f = await fixture(), s = await shop(f), p = await f.player(20n * USD);
   const { id } = await s.order(p); let during = 0n, open = false;
   s.tailor.fails = true;
-  const reserved = f.cash.skins.payments.bind(f.cash.skins);
-  paySkinsWithCash(async (account, order) => { const shop = await reserved(account, order); return shop && { skinPurchase: async (...v) => { if (v[2] === 'refund') { during = await p.games(); open = await f.cash.openRound(p.id); } return shop.skinPurchase(...v); } }; });
+  paySkinsWithCash(async (account, order) => { const shop = await s.orders.payments(account, order); return shop && { skinPurchase: async (...v) => { if (v[2] === 'refund') { during = await p.games(); open = await f.cash.openRound(p.id); } return shop.skinPurchase(...v); } }; });
   await quiet(s.work);
   assert.deepEqual([(await s.job(id))!.state, during, open], ['failed', 15n * USD, true]);
   assert.equal(await p.games(), 20n * USD); assert.equal(await f.cash.openRound(p.id), false);
@@ -1576,17 +1577,27 @@ test('an order never moves to the other balance: too little cash, a page that sh
   assert.deepEqual([(await s.job(accepted.id))!.state, await p.games(), await s.test(p)], ['ready', 20n * USD, 4500]);
 });
 
-test('without an answer about the balance of an order nothing is charged, and the payment is tried again', async () => {
+test('with the cash games switched off an order waits: no charge and no refund on the test balance, then it goes on', async () => {
   const f = await fixture(), s = await shop(f), p = await f.player(20n * USD); await s.topUp(p, 50);
-  const { id } = await s.order(p); s.lost.search = true;
+  const { id } = await s.order(p); s.restart(false);
   await quiet(s.work);
   assert.deepEqual([(await s.job(id))!.state, await p.games(), await s.test(p)], ['reserving', 20n * USD, 5000]);
-  s.lost.search = false; await s.work();
+  s.restart(true); await s.work();
   assert.deepEqual([(await s.job(id))!.state, await p.games(), await s.test(p)], ['ready', 15n * USD, 5000]);
+  // The same between the payment and its return: the tailor was interrupted, and the money waits for the balance it came from.
+  const db = accounts.progression.db; await db.prepare("UPDATE skin_jobs SET state='failed' WHERE id=?").run(id);
+  const second = await s.order(p); await f.cash.purchases.skinPurchase(p.id, second.id, 'reserve', { priceUnits: '5000000', offerId: 'janitor' });
+  await db.prepare("UPDATE skin_jobs SET state='generating' WHERE id=?").run(second.id);
+  s.restart(false); await quiet(s.work);
+  assert.deepEqual([(await s.job(second.id))!.state, await p.games(), await s.test(p)], ['refunding', 10n * USD, 5000]);
+  assert.equal(await db.prepare('SELECT 1 FROM skin_purchases WHERE id=?').get(second.id), undefined, 'nothing is noted on the test balance');
+  s.restart(true); await s.work();
+  assert.deepEqual([(await s.job(second.id))!.state, await p.games(), await s.test(p)], ['failed', 15n * USD, 5000]);
+  assert.equal(await f.cash.openRound(p.id), false);
 });
 
 test('a stopped account buys no look, a free order of a level needs no balance, and nobody orders for another player', async () => {
-  const f = await fixture(), s = await shop(f), p = await f.player(20n * USD), q = await f.player(20n * USD), other = await f.player(20n * USD), marks = async () => Number((await f.cashDb.prepare('SELECT count(*) AS n FROM cash_skin_orders').get())!.n);
+  const f = await fixture(), s = await shop(f), p = await f.player(20n * USD), q = await f.player(20n * USD), other = await f.player(20n * USD), marks = async () => Number((await accounts.progression.db.prepare('SELECT count(*) AS n FROM cash_skin_orders WHERE account_id=ANY(?::text[])').get([p.id, q.id, other.id]))!.n);
   await accounts.progression.db.prepare('INSERT INTO finance_player_controls(player_id,blocked,reason,actor_id,updated_at) VALUES(?,TRUE,?,?,?)').run(p.id, 'Проверка', p.id, Date.now());
   const refused = await s.order(p); assert.equal(refused.status, 403); assert.match(refused.body.error, /приостановлены/); assert.equal(await s.job(refused.id), undefined);
   // The right itself is checked by the rewards of the levels; the balance of the page does not matter.
@@ -1596,7 +1607,7 @@ test('a stopped account buys no look, a free order of a level needs no balance, 
   const { id } = await s.order(q); await s.work();
   assert.equal((await s.order(q, 'janitor', 'cash', id)).status, 200); assert.equal((await s.order(other, 'janitor', 'cash', id)).status, 409, 'the number of another player');
   assert.deepEqual([await marks(), await p.games(), await q.games(), await other.games()], [1, 20n * USD, 15n * USD, 20n * USD]);
-  assert.equal(await f.cash.skins.payments(other.id, id), undefined);
+  assert.equal(await s.orders.payments(other.id, id), undefined);
   // A number marked by one player whose order the shop refused cannot move the order of another player to the test balance.
   await s.topUp(other, 50);
   const taken = await s.order(q); assert.equal(taken.status, 409, 'the first look is not chosen yet'); assert.equal(await marks(), 2);

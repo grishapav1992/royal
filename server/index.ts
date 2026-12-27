@@ -36,7 +36,8 @@ import { installRiskLimits } from './risk/routes';
 import { assertPlayMoney, cashGames, startCashWorker } from './cash';
 import { startAutoWriteOff } from './cash/autoWriteOff';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
-import { chooseSkinBalance } from './cash/skins';
+import { SkinOrders } from './cash/skins';
+import { paySkinsWithCash } from './skinPayments';
 import { installPromoCodes } from './promo/routes';
 import { SupportFacts } from './support/facts';
 import { supportLetters } from './support/letter';
@@ -115,7 +116,10 @@ const server = defineServer({
     stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames), undefined, new PayoutConfirmation(accounts.cryptoWallet, codes));
       installPaymentCredits(app, accounts.paymentCredits, accounts.paymentEventSecret);
     await installMira(app);
-    stopSkinStudio = await installSkinStudio(app, undefined, undefined, undefined, chooseSkinBalance(accounts, cashGames));
+    // Also with the cash games switched off: an order accepted on that money must not be paid or returned on the test balance.
+    const skinOrders = new SkinOrders(accounts.progression.db, accounts.ready, cashGames);
+    paySkinsWithCash(skinOrders.payments);
+    stopSkinStudio = await installSkinStudio(app, undefined, undefined, undefined, skinOrders.choose);
     app.get('/healthz', async (_req, res) => {
       try { await accounts.health(); res.json({ ok: true, service: 'royal-arcade' }); }
       catch { res.status(503).json({ ok: false, service: 'royal-arcade' }); }
