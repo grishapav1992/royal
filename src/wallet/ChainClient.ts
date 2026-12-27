@@ -142,7 +142,7 @@ export const chainDeposits = new ChainClient();
 /** A payout request as the browser sends it; the id is made once per confirmed request and kept until the cashier answers. */
 export type ChainPayoutRequest = { id: string; network: string; token: 'USDC' | 'USDT'; address: string; amountUnits: string };
 /** The cashier refused the request with a definite answer: no payout was made with this id. */
-class ChainRefusal extends Error { constructor(message: string, readonly code = '', readonly retryAt = 0) { super(message); } }
+class ChainRefusal extends Error { constructor(message: string, readonly code = '', readonly retryAt = 0, readonly status = 0) { super(message); } }
 /**
  * A text of the payment service in the player's language. The service writes amounts as the Russian cashier does (1 234,50 USD);
  * the English cashier shows them as it shows its own amounts (1,234.50 USD).
@@ -192,10 +192,10 @@ export class ChainPayoutClient extends EventTarget {
   pending?: ChainPayoutRequest; sentAt = 0;
   /**
    * The request goes to a wallet the casino does not know with this player: it needs the code from a letter. challenge: what the letter
-   * was asked with, empty until one was sent; resendAt: when another letter may be asked for. A code belongs to the wallet, so another request
+   * was asked with, empty until one was sent; resendAt: when another letter may be asked for; known: no code is needed after all. A code belongs to the wallet, so another request
    * to the same one is asked with the same challenge.
    */
-  letter?: { request: ChainPayoutRequest; challenge: string; resendAt: number };
+  letter?: { request: ChainPayoutRequest; challenge: string; resendAt: number; known?: true };
   /** The payout being cancelled now; voiding: the request without an answer is being voided. */
   cancelling = ''; voiding = false;
   private revision = 0; private loads = 0;
@@ -241,7 +241,7 @@ export class ChainPayoutClient extends EventTarget {
       const message = typeof value?.error === 'string' ? serverText(value.error) : t('Касса не ответила. Проверь статус чуть позже.');
       // A server failure may come after the payout was made: only a refusal of the request itself is final.
       const code = typeof value?.code === 'string' ? value.code : '', retryAt = time(value?.retryAt) ? value.retryAt : 0;
-      throw response.status < 500 || code === 'mail_failed' || code === 'mail_unavailable' ? new ChainRefusal(message, code, retryAt) : new Error(message);
+      throw response.status < 500 || code === 'mail_failed' || code === 'mail_unavailable' ? new ChainRefusal(message, code, retryAt, response.status) : new Error(message);
     }
     return value;
   }
@@ -288,8 +288,9 @@ export class ChainPayoutClient extends EventTarget {
         if (revision !== this.revision) return undefined;
       } else if (error instanceof ChainRefusal) {
         this.remember(undefined); this.error = error.message;
-        // The code was right, or was not looked at: whatever is asked next starts without one.
-        if (error.code !== 'signup_code_invalid') this.letter = undefined;
+        // The code was right and is used up, so whatever is asked next starts without one. After too many requests or a lost sign-in it was
+        // not looked at and still works.
+        if (error.code !== 'signup_code_invalid' && error.status !== 429 && error.status !== 401) this.letter = undefined;
       }
       else this.error = (error instanceof Error ? error.message + ' ' : '') + t('Заявка сохранена: отправь её ещё раз, второго вывода не будет.');
     }
@@ -332,8 +333,8 @@ export class ChainPayoutClient extends EventTarget {
     try {
       const value = await this.request('chain/payouts/letter', { id: request.id, network: request.network, address: request.address, ...(known ? { challenge: known } : {}) });
       if (revision !== this.revision) return;
-      // The wallet became known meanwhile: the request goes without a code.
-      if (value?.known === true) { this.letter = undefined; return; }
+      // The wallet became known meanwhile: the request, maybe under a new id, goes without a code.
+      if (value?.known === true) { this.letter = { request, challenge: '', resendAt: 0, known: true }; return; }
       if (typeof value?.challenge !== 'string' || !Number.isSafeInteger(value.retryIn)) throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
       this.letter = { request, challenge: value.challenge, resendAt: Date.now() + value.retryIn * 1000 };
     } catch (error) {

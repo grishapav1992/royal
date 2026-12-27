@@ -40,18 +40,24 @@ class Bench:
 
 
 class CashierWatchTests(unittest.TestCase):
+    def calm(self, b):
+        """Nothing goes on and nothing waits; only the time of the last trouble may be kept."""
+        return all({**b.state[name], 'over': 0} == watch.CALM for name in ('down', 'mute')) and not b.state['unsent']
+
     def test_a_short_restart_wakes_nobody_and_a_real_stop_is_told_once_and_its_end_too(self):
         b = Bench()
         b.step(OK), b.step(GONE, 2), b.step(OK), b.step(SICK, 2), b.step(OK, 15)
-        self.assertEqual([b.sent, b.state], [[], watch.BLANK])
+        self.assertEqual([b.sent, b.state], [[], watch.blank()])
+        b.step(GONE), b.step(OK, 3)
+        began = b.now
         b.step(SICK, 10)
         self.assertEqual(len(b.sent), 1)
         self.assertIn('Сайт отвечает, но касса не работает.', b.sent[0])
-        self.assertIn('уже 4 мин', b.sent[0])
+        self.assertIn(f'Не работает с {watch.moscow(began)}, уже 4 мин', b.sent[0], 'a single miss before is not its beginning')
         b.step(OK, 2)
         self.assertEqual(len(b.sent), 1)
         b.step(OK, 5)
-        self.assertEqual([len(b.sent), b.state], [2, watch.BLANK])
+        self.assertEqual([len(b.sent), self.calm(b)], [2, True])
         self.assertIn('Касса снова работает.', b.sent[1])
         self.assertIn('20 мин', b.sent[1])
 
@@ -66,37 +72,39 @@ class CashierWatchTests(unittest.TestCase):
         self.assertEqual(len(b.sent), 2)
         self.assertIn('повторно', b.sent[1])
 
-    def test_a_message_telegram_did_not_take_goes_with_the_next_look(self):
+    def test_a_message_telegram_did_not_take_goes_with_a_later_look(self):
         b = Bench()
         b.telegram = GONE
         self.assertFalse(b.step(SICK, 5))
         b.telegram = (200, {'ok': True})
         self.assertTrue(b.step(SICK))
         self.assertEqual(len(b.sent), 1)
+        # The end waits for Telegram, and a new stop is told in the meantime.
         b.telegram = (429, {'ok': False})
         self.assertFalse(b.step(OK, 4))
-        b.telegram = (200, {'ok': True})
-        self.assertTrue(b.step(OK))
-        self.assertEqual([len(b.sent), b.state], [2, watch.BLANK])
-        # A new stop is told at once, also when Telegram never took the message about the end of the last one.
-        b.step(SICK, 3)
-        b.telegram = GONE
-        b.step(OK, 3)
-        b.telegram = (200, {'ok': True})
+        self.assertEqual(len(b.state['unsent']), 1)
         again = b.now
-        b.step(GONE, 3)
-        self.assertEqual(len(b.sent), 4)
-        self.assertIn('Не работает с ' + watch.moscow(again), b.sent[3])
-        self.assertNotIn('повторно', b.sent[3])
-        # The end is not told when the stop never was.
-        quiet = Bench()
-        quiet.telegram = GONE
-        quiet.step(SICK, 5)
-        quiet.telegram = (200, {'ok': True})
-        quiet.step(OK, 15)
-        self.assertEqual([quiet.sent, quiet.state], [[], watch.BLANK])
+        self.assertFalse(b.step(GONE, 3))
+        b.telegram = (200, {'ok': True})
+        self.assertTrue(b.step(GONE))
+        self.assertEqual(len(b.sent), 3)
+        self.assertIn('Не работает с ' + watch.moscow(again), b.sent[1])
+        self.assertNotIn('повторно', b.sent[1])
+        self.assertIn('Касса снова работает.', b.sent[2])
+        self.assertEqual(b.state['unsent'], [])
 
-    def test_a_cashier_that_works_now_and_then_is_told_once_until_it_works_for_good(self):
+    def test_a_stop_that_ended_before_telegram_took_anything_is_told_afterwards(self):
+        b = Bench()
+        b.telegram = GONE
+        began = b.now
+        b.step(SICK, 30), b.step(OK, 10)
+        self.assertEqual(b.sent, [])
+        b.telegram = (200, {'ok': True})
+        b.step(OK)
+        self.assertEqual([len(b.sent), self.calm(b)], [1, True])
+        self.assertIn(f'Перерыв был с {watch.moscow(began)}, 1 ч 0 мин. Написать об этом сразу не вышло', b.sent[0])
+
+    def test_a_cashier_that_works_now_and_then_does_not_write_all_day(self):
         b = Bench()
         for _ in range(12):
             b.step(SICK, 2), b.step(OK)
@@ -105,31 +113,42 @@ class CashierWatchTests(unittest.TestCase):
         b.step(OK, 2)
         self.assertEqual(len(b.sent), 2)
         self.assertIn('Касса снова работает.', b.sent[1])
-
-    def test_a_cashier_that_only_cannot_write_is_told_as_that_and_a_stop_after_it_at_once(self):
+        # Two hours of stops of six minutes: the first and its end, the second, and its end once all is well for half an hour.
         b = Bench()
-        b.step(MUTE, 5)
+        for _ in range(10):
+            b.step(SICK, 3), b.step(OK, 3)
+        self.assertEqual(len(b.sent), 3)
+        b.step(OK, 15)
+        self.assertEqual([len(b.sent), self.calm(b)], [4, True])
+
+    def test_a_cashier_that_only_cannot_write_is_told_as_that_and_a_stop_after_it_on_its_own(self):
+        b = Bench()
+        b.step(MUTE, 30)
         self.assertEqual(len(b.sent), 1)
         self.assertIn('Касса работает, но её сообщения сюда не доходят.', b.sent[0])
         self.assertNotIn('Пополнения и выводы стоят', b.sent[0])
+        # A restart in the meantime wakes nobody.
+        b.step(GONE, 2), b.step(MUTE, 15)
+        self.assertEqual(len(b.sent), 1)
+        began = b.now
         b.step(SICK, 3)
         self.assertEqual(len(b.sent), 2)
-        self.assertIn('касса не работает', b.sent[1])
+        self.assertIn(f'Не работает с {watch.moscow(began)}, уже 4 мин', b.sent[1])
         b.step(OK, 3)
-        self.assertIn('Касса снова работает.', b.sent[2])
-        only = Bench()
-        only.step(MUTE, 3), only.step(OK, 3)
-        self.assertIn('Сообщения кассы снова доходят.', only.sent[1])
+        self.assertEqual([len(b.sent), self.calm(b)], [4, True])
+        self.assertIn(f'Касса снова работает. Перерыв был с {watch.moscow(began)}, 6 мин.', b.sent[2])
+        self.assertIn('Сообщения кассы снова доходят.', b.sent[3])
 
     def test_the_state_survives_between_looks_and_a_broken_file_starts_anew(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 'state.json')
-            state = {'looks': '0111', 'since': START, 'ended': 0, 'told': START + 360, 'kind': 'cashier'}
+            state = {**watch.blank(), 'down': {**watch.CALM, 'looks': '0111', 'since': START, 'run': START, 'told': START + 360}, 'unsent': ['x']}
             watch.save_state(path, state)
             self.assertEqual([watch.load_state(path), os.listdir(folder)], [state, ['state.json']])
-            for broken in ('', '[]', *(json.dumps({**state, **change}) for change in ({'looks': '2'}, {'since': -1}, {'told': True}, {'kind': 'x'}, {'looks': 5}))):
+            spoiled = [{**state, 'down': {**state['down'], **change}} for change in ({'looks': '2'}, {'since': -1}, {'told': True}, {'looks': 5})]
+            for broken in ('', '[]', '{}', *map(json.dumps, [*spoiled, {**state, 'mute': None}, {**state, 'unsent': [1]}, {**state, 'unsent': ['x'] * 6}])):
                 Path(path).write_text(broken)
-                self.assertEqual(watch.load_state(path), watch.BLANK)
+                self.assertEqual(watch.load_state(path), watch.blank(), broken)
 
     def test_settings_and_token_come_only_from_closed_files(self):
         with tempfile.TemporaryDirectory() as folder:

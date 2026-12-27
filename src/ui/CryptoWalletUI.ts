@@ -255,7 +255,10 @@ export class CryptoWalletUI {
     this.code = '';
   }
   /** The request on the card goes to a wallet the casino does not know yet: its card asks for the code from the letter. */
-  private needsCode() { return !chainPayouts.pending && !!this.request && chainPayouts.letter?.request.id === this.request.id; }
+  private needsCode() {
+    const letter = chainPayouts.letter;
+    return !chainPayouts.pending && !!this.request && letter?.request.id === this.request.id && !letter.known;
+  }
   /** Why a fixed request would not pass now: its network or coin closed, or the limits or the balance changed since it was fixed. */
   private requestProblem(request: ChainPayoutRequest) {
     const network = chainPayouts.network(request.network);

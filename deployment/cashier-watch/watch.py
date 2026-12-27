@@ -14,8 +14,11 @@ STATE = '/var/lib/royal-cashier-watch/state.json'
 FAILURES = 3
 # A cashier that works only now and then: this many missing answers among the last LOOKS.
 LOOKS, OFTEN = 15, 5
-# All is well again after this many good answers in a row.
-WELL = 3
+# All is well again after this many good answers in a row; after LOOKS of them when the trouble came back within AGAIN, so a cashier that
+# stops and starts all day does not write all day.
+WELL, AGAIN = 3, 3600
+# Messages about the past that wait for Telegram.
+UNSENT = 5
 REMIND = 6 * 3600
 MAX_ANSWER = 64 * 1024
 TOKEN = re.compile(r'[1-9]\d{4,19}:[A-Za-z0-9_-]{30,128}')
@@ -69,22 +72,30 @@ def load_settings(path):
     return {'url': value['url'], 'chatId': value['chatId'], 'token': token}
 
 
-BLANK = {'looks': '', 'since': 0, 'ended': 0, 'told': 0, 'kind': ''}
+# One trouble. looks: the last answers, 1 is a bad one; since: when it began; run: when the bad answers in a row began; ended: the first good
+# answer after it; told: when the owner was last written to about it; due: he should have been, but Telegram did not take the message;
+# over: when the last trouble ended; again: this one began soon after it. 0 stands for no.
+TIMES = ('since', 'run', 'ended', 'told', 'due', 'over', 'again')
+CALM = {'looks': '', **dict.fromkeys(TIMES, 0)}
+
+
+def blank():
+    """down: the cashier or its server does not work; mute: it works, but its messages to the owner do not arrive. They are followed apart."""
+    return {'down': dict(CALM), 'mute': dict(CALM), 'unsent': []}
 
 
 def load_state(path):
-    """looks: the last answers, 1 is a missing one; since: when the trouble began; ended: the first good answer after it (0: none yet);
-    told: when the owner was written to about it (0: not yet), kind: what was told, see look()."""
     try:
         with open(path, encoding='utf-8') as source:
             value = json.load(source)
-        state = {key: value[key] for key in BLANK}
-        if (re.fullmatch('[01]{0,%d}' % LOOKS, state['looks']) and state['kind'] in ('', 'mute', 'cashier', 'server')
-                and all(type(state[key]) is int and state[key] >= 0 for key in ('since', 'ended', 'told'))):
+        state = {'unsent': value['unsent'], **{name: {key: value[name][key] for key in CALM} for name in ('down', 'mute')}}
+        if (isinstance(state['unsent'], list) and len(state['unsent']) <= UNSENT and all(isinstance(text, str) and text for text in state['unsent'])
+                and all(re.fullmatch('[01]{0,%d}' % LOOKS, state[name]['looks']) for name in ('down', 'mute'))
+                and all(type(state[name][key]) is int and state[name][key] >= 0 for name in ('down', 'mute') for key in TIMES)):
             return state
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return dict(BLANK)
+    return blank()
 
 
 def save_state(path, state):
@@ -119,52 +130,65 @@ def look(settings, ask=request):
     return 'mute' if value.get('state') == 'mute' else 'cashier'
 
 
-def down(what, state, now):
-    head = '🔴 Важно, сторож кассы' + (', повторно' if state['told'] else '') + '\n'
+def follow(trouble, bad, now):
+    """The trouble after one more answer, and what the owner has to hear: 'alarm', 'over' or nothing."""
+    looks = (trouble['looks'] + ('1' if bad else '0'))[-LOOKS:]
+    row = looks.endswith('1' * FAILURES)
+    if bad:
+        trouble = {**trouble, 'looks': looks, 'ended': 0, 'run': trouble['run'] or now, 'since': trouble['since'] or now,
+                   'again': trouble['again'] if trouble['since'] else int(0 < trouble['over'] and now - trouble['over'] < AGAIN)}
+        if trouble['told']:
+            return trouble, 'alarm' if now - trouble['told'] >= REMIND else None
+        if row and not trouble['due']:
+            # A single bad answer some time before is not its beginning.
+            trouble['since'] = trouble['run']
+        return trouble, 'alarm' if row or looks.count('1') >= OFTEN else None
+    trouble = {**trouble, 'looks': looks, 'run': 0, 'ended': trouble['ended'] or (now if trouble['since'] else 0)}
+    if trouble['told'] or trouble['due']:
+        return trouble, 'over' if looks.endswith('0' * (LOOKS if trouble['again'] else WELL)) else None
+    return trouble if '1' in looks else {**CALM, 'over': trouble['over']}, None
+
+
+def alarm(what, trouble, now):
+    head = '🔴 Важно, сторож кассы' + (', повторно' if trouble['told'] else '') + '\n'
+    since = f'с {moscow(trouble["since"])}, уже {lasted(now - trouble["since"])}. '
     if what == 'mute':
-        return (head + 'Касса работает, но её сообщения сюда не доходят.\n'
-                + f'Так с {moscow(state["since"])}, уже {lasted(now - state["since"])}. О новых заявках и тревогах она сейчас не напишет: '
-                + 'смотри их в кабинете. Нужно проверить связь сервера с Телеграмом.')
+        return (head + 'Касса работает, но её сообщения сюда не доходят.\nТак ' + since
+                + 'О новых заявках и тревогах она сейчас не напишет: смотри их в кабинете. Нужно проверить связь сервера с Телеграмом.')
     title = 'Сайт отвечает, но касса не работает.' if what == 'cashier' else 'Сервер казино не отвечает: сайт и касса недоступны.'
-    if not state['looks'].endswith('1' * FAILURES):
-        missed = state['looks'].count('1')
-        title += f'\nЭто то проходит, то начинается снова: {missed} из последних {len(state["looks"])} проверок не удались.'
-    return (head + title + f'\nНе работает с {moscow(state["since"])}, уже {lasted(now - state["since"])}. Пополнения и выводы стоят, сама касса об этом '
-            + 'не напишет. Деньги в кошельке казино остаются на месте. Нужно проверить сервер.')
+    if not trouble['looks'].endswith('1' * FAILURES):
+        title += f'\nЭто то проходит, то начинается снова: {trouble["looks"].count("1")} из последних {len(trouble["looks"])} проверок не удались.'
+    return (head + title + '\nНе работает ' + since + 'Пополнения и выводы стоят, сама касса об этом не напишет. '
+            + 'Деньги в кошельке казино остаются на месте. Нужно проверить сервер.')
 
 
-def well(state):
-    what = 'Сообщения кассы снова доходят.' if state['kind'] == 'mute' else 'Касса снова работает.'
-    return f'🟢 Сторож кассы\n{what} Перерыв был с {moscow(state["since"])}, {lasted(state["ended"] - state["since"])}.'
+def over(name, trouble):
+    what = 'Касса снова работает.' if name == 'down' else 'Сообщения кассы снова доходят.'
+    late = '' if trouble['told'] else ' Написать об этом сразу не вышло: Телеграм не принял сообщение.'
+    return f'🟢 Сторож кассы\n{what} Перерыв был с {moscow(trouble["since"])}, {lasted(trouble["ended"] - trouble["since"])}.{late}'
 
 
 def step(settings, state, now, ask=request, send=None):
     """One look: the state to keep and whether every message that had to go was accepted."""
     send = send or (lambda text: tell(settings, text, ask))
-    what = look(settings, ask)
-    over = state['looks'].endswith('0' * WELL)
-    if what == 'ok':
-        state = {**state, 'looks': (state['looks'] + '0')[-LOOKS:], 'ended': state['ended'] or now}
-        if state['told']:
-            if not state['looks'].endswith('0' * WELL):
-                return state, True
-            # The end the owner could not be told yet is told with a later look, unless a new trouble begins before.
-            return (dict(BLANK), True) if send(well(state)) else (state, False)
-        return state if '1' in state['looks'] else dict(BLANK), True
-    if over:
-        # The last trouble was over, also when Telegram did not take the message about it: this is a new one.
-        state = dict(BLANK, looks='' if state['told'] else state['looks'])
-    state = {**state, 'looks': (state['looks'] + '1')[-LOOKS:], 'since': state['since'] or now, 'ended': 0}
-    row = state['looks'].endswith('1' * FAILURES)
-    # The cashier stopped after the owner heard only of its messages: that is news, whenever the last one went.
-    worse = state['kind'] == 'mute' and what != 'mute' and row
-    if state['told'] and not worse and now - state['told'] < REMIND or not state['told'] and not row and state['looks'].count('1') < OFTEN:
-        return state, True
-    if worse:
-        state = {**state, 'told': 0}
-    if not send(down(what, state, now)):
-        return state, False
-    return {**state, 'told': now, 'kind': what}, True
+    what, state, accepted = look(settings, ask), {**state, 'unsent': list(state['unsent'])}, True
+    # Whether the messages arrive is not known while the cashier itself does not work.
+    for name, bad in (('down', what in ('cashier', 'server')), ('mute', what == 'mute'))[:1 if what in ('cashier', 'server') else 2]:
+        trouble, news = follow(state[name], bad, now)
+        if news == 'alarm':
+            taken = send(alarm(what, trouble, now))
+            accepted = accepted and taken
+            trouble = {**trouble, 'told': now, 'due': 0} if taken else {**trouble, 'due': 1}
+        elif news == 'over':
+            # Kept apart from the trouble, so a new one is told whether or not Telegram takes this.
+            state['unsent'] = (state['unsent'] + [over(name, trouble)])[-UNSENT:]
+            trouble = {**CALM, 'over': trouble['ended']}
+        state[name] = trouble
+    while accepted and state['unsent']:
+        accepted = send(state['unsent'][0])
+        if accepted:
+            state['unsent'].pop(0)
+    return state, accepted
 
 
 def tell(settings, text, ask=request):
@@ -190,8 +214,9 @@ def main():
         return
     state, told = step(settings, load_state(options.state), int(time.time()))
     save_state(options.state, state)
-    if state['looks'].endswith('1'):
-        print('cashier does not work: ' + state['looks'])
+    for name in ('down', 'mute'):
+        if state[name]['looks'].endswith('1'):
+            print(name + ': ' + state[name]['looks'])
     if not told:
         raise SystemExit('Telegram did not accept the message; the next look tries again')
 
