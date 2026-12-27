@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { joinNetworks, nodeVariables, report, serviceConfig } from '../../scripts/crypto-gateway/join-networks';
 import { complete, launchSettings, type Row } from '../../scripts/crypto-gateway/mainnet-launch';
 import { completeTron, tronSettings } from '../../scripts/crypto-gateway/tron-launch';
-import { filled, newKeys } from './launch-fixture';
+import { filled, NETWORK_EXAMPLES, newKeys } from './launch-fixture';
+import type { UsdtNetwork } from './safe-fixture';
 import { filled as filledTron } from './tron-launch-fixture';
 
 const at = (n: number) => '0x' + n.toString(16).padStart(40, '0'), keys = newKeys();
@@ -39,8 +40,10 @@ test('three launches become one file the service takes, with every network as it
 test('the files of the rehearsals become one file for the server on test coins, and never together with a real network', () => {
   const s = launchSettings(filled(keys), true), v = tronSettings(filledTron(), true);
   const sepolia = { ...complete(s.gateway, { safe: at(0xa1), module: at(0xa2), factory: at(0xa3) } as never, s.delay), ...shared };
+  const others = (Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]).map(id => { const o = launchSettings(filled(keys, undefined, false, id), true); return file(id, { ...complete(o.gateway, { safe: at(0xa1), module: at(0xa2), factory: at(0xa3) } as never, o.delay), ...shared }); });
   const nile = { ...completeTron(v.gateway, { vault: at(0xc1), factory: at(0xc2) }, v.delay), ...shared };
   assert.deepEqual(serviceConfig(joinNetworks([file('sepolia', sepolia), file('nile', nile)])).networks.map(n => n.id), ['base-sepolia', 'tron-nile']);
+  assert.deepEqual(serviceConfig(joinNetworks([file('sepolia', sepolia), ...others, file('nile', nile)])).networks.map(n => n.id), ['base-sepolia', 'ethereum-sepolia', 'optimism-sepolia', 'bnb-testnet', 'polygon-amoy', 'arbitrum-sepolia', 'avalanche-fuji', 'tron-nile']);
   assert.throws(() => serviceConfig(joinNetworks([file('base', base), file('nile', nile)])), /Платёжный сервис не принял бы этот файл/);
 });
 

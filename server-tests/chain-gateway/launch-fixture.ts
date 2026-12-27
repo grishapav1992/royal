@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { privateToAddress } from '@ethereumjs/util';
 import { hex, NodeError, EvmNode } from '../../scripts/crypto-gateway/evm-node';
-import { LAUNCH_NETWORKS, REHEARSAL, REHEARSAL_USDC } from '../../scripts/crypto-gateway/launch-networks';
+import { LAUNCH_NETWORKS, REHEARSAL_USDC, REHEARSALS } from '../../scripts/crypto-gateway/launch-networks';
 import { launch, launchPlan, launchSettings, type LaunchSettings } from '../../scripts/crypto-gateway/mainnet-launch';
 import { safeExecCall } from '../../scripts/crypto-gateway/safe-abi';
 import { safeRelease, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE } from '../../scripts/crypto-gateway/safe-contracts';
@@ -60,23 +60,24 @@ export function signHash(key: TestKey, hash: string, eth = false) {
   const { yParity, r, s } = key.sign(eth ? keccak256(Buffer.concat([Buffer.from('\x19Ethereum Signed Message:\n32'), bytes])) : bytes);
   return '0x' + word(r) + word(s) + ((eth ? 31 : 27) + yParity).toString(16);
 }
-/** A local chain with the number and the contracts of Base (of the test network of the rehearsal, of `usdt`), the keys and a settings file. */
+/** A local chain with the number and the contracts of Base (of `usdt`, in a `rehearsal` of the test network of either), the keys and a settings file. */
 export async function fixture(t: TestContext, o: { rehearsal?: boolean; usdt?: UsdtNetwork; trial?: boolean; edit?: (file: File) => void; without?: 'safe' | 'usdc'; deployerEth?: bigint } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'royal-launch-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const keys = newKeys(), release = safeRelease(), network = o.rehearsal ? REHEARSAL : LAUNCH_NETWORKS[o.usdt ?? 'base'];
+  const keys = newKeys(), release = safeRelease(), network = (o.rehearsal ? REHEARSALS : LAUNCH_NETWORKS)[o.usdt ?? 'base'];
   // Without `l1Fee` the oracle of the OP Stack is not there, as on the networks that have none.
   const node = await EvmNode.blank(network.chainId, { ...(network.opStack ? { l1Fee: 20_000_000n } : {}),
     funded: [[keys.deployer.address, o.deployerEth ?? ETH / 100n], ...(['phone', 'gas', 'payer'] as const).map((k): [string, bigint] => [keys[k].address, ETH / 100n])] });
   await node.mine([], 1_800_000_000);
   await node.preinstall(SINGLETON_FACTORY, SINGLETON_FACTORY_CODE);
   if (o.without !== 'safe') for (const c of [release.singleton, release.proxyFactory, release.fallbackHandler]) await node.preinstall(c.address, c.code);
-  const real = BASE_USDC_STATE, tether = o.usdt && USDT_STATE[o.usdt], usdc = tether ? tether.usdt : o.rehearsal ? REHEARSAL_USDC : real.usdc;
+  // The rehearsals with USDT deploy a coin of their own.
+  const real = BASE_USDC_STATE, tether = !o.rehearsal && o.usdt && USDT_STATE[o.usdt], usdc = network.coinBuild ? network.token.contract : tether ? tether.usdt : o.rehearsal ? REHEARSAL_USDC : real.usdc;
   if (tether) {
     await node.preinstall(tether.usdt, tether.code);
     if (tether.implementation) await node.preinstall(tether.implementation, tether.implementationCode!);
     for (const [slot, value] of Object.entries(tether.storage)) await node.evm.stateManager.putStorage(A(tether.usdt), toBytes(word(BigInt(slot))), toBytes(value));
-  } else if (o.without !== 'usdc') {
+  } else if (o.without !== 'usdc' && !network.coinBuild) {
     await node.preinstall(usdc, real.proxyCode);
     await node.preinstall(real.implementation, real.implementationCode);
     for (const [slot, value] of Object.entries(real.storage)) await node.evm.stateManager.putStorage(A(usdc), toBytes(slot), toBytes(value));
