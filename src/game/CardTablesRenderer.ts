@@ -118,7 +118,7 @@ export class CardTablesRenderer {
   private actors = new Map<string, TableActor>();
   private reducedMotion: boolean;
   private unwatch: (() => void)[] = [];
-  constructor(private scene: Phaser.Scene, cabinets: readonly Cabinet[], onApproach: (id: string) => void) {
+  constructor(private scene: Phaser.Scene, cabinets: readonly Cabinet[], onApproach: (id: string) => void, private onLate: (object: Phaser.GameObjects.GameObject) => void = () => {}) {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const stop of this.unwatch) stop(); });
     for (const cabinet of cabinets) {
@@ -150,7 +150,9 @@ export class CardTablesRenderer {
         missing.delete(item);
         if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, image);
         const scale = item.size / Math.max(image.width, image.height);
-        this.scene.add.image(x + item.x, y + item.y, key).setDisplaySize(image.width * scale, image.height * scale).setAngle(item.angle).setDepth(y + item.y).setName('vice-prop-' + vice + '-' + item.prop);
+        const prop = this.scene.add.image(x + item.x, y + item.y, key).setDisplaySize(image.width * scale, image.height * scale).setAngle(item.angle).setDepth(y + item.y).setName('vice-prop-' + vice + '-' + item.prop);
+        // The sheet can arrive after the hall is closed again.
+        this.onLate(prop);
       }
     }));
     return floorCritters(vice, 0).map((pose, index) => this.scene.add.image(x + pose.x, y + pose.y, 'vice-critter-' + pose.kind, '0').setScale(1 / 3).setDepth(y + pose.y + 1).setName('vice-critter-' + vice + '-' + index));

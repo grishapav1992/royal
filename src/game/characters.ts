@@ -70,7 +70,6 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
   }
   const appearance = parseAppearance(serialized);
   const baseKey = appearance ? appearanceKey(appearance) : `citizen-${skin}`;
-  if (!appearance && !isPlayer) return baseKey;
   const key = isPlayer ? `avatar-player-${baseKey}` : baseKey;
   if (!scene.textures.exists(key)) {
     const person = appearance ? 0 : skin;

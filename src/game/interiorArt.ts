@@ -57,8 +57,8 @@ export function drawHallIdentity(scene: Phaser.Scene, hall: HallId) {
   }
 }
 
-export function createInteriorArt(scene: Phaser.Scene, resolution: number) {
-  const make = (key: string, w: number, h: number, draw: (c: Paint) => void) => {
+const maker = (scene: Phaser.Scene, resolution: number) =>
+  (key: string, w: number, h: number, draw: (c: Paint) => void) => {
     if (scene.textures.exists(key)) scene.textures.remove(key);
     const raster = interiorRasterSize(w,h,resolution,key.startsWith('club-floor-')||key.startsWith('club-wall-'));
     const t = scene.textures.createCanvas(key, raster.width, raster.height)!;
@@ -66,53 +66,59 @@ export function createInteriorArt(scene: Phaser.Scene, resolution: number) {
     // The floor gets its second layer in clubArt.
     if (!key.startsWith('club-floor-')) restCanvas(t);
   };
-  for (const hall of ['arcade', 'tables', 'github'] as const) {
-    make('club-wall-' + hall, FLOOR.width, HALL_WALL.height, c => {
-      const h=HALL_WALL.height;
-      const casino = hall !== 'tables';
-      if (casino) {
-        rect(c, 0, 0, FLOOR.width, h, '#2b1323');
-        for(let x=0;x<FLOOR.width;x+=26){
-          rect(c,x,12,13,h-34,'#461b31');
-          line(c,x+3,14,x+3,h-28,'#71304a');
-        }
-        for(const x of [10,365,665,...HALL_WINDOW_DIVIDERS.map(x=>x-FLOOR.x)]){
-          rect(c,x,6,12,h-12,'#a67a36');
-          rect(c,x+3,9,5,h-22,'#f1d190');
-          rect(c,x-4,8,20,5,'#ddb365');rect(c,x-4,h-22,20,15,'#ddb365');
-        }
-        rect(c,0,0,FLOOR.width,8,'#d9b767');line(c,0,10,FLOOR.width,10,'#73512f',2);
-        rect(c,0,h-20,FLOOR.width,20,'#261b25');
-        line(c,0,h-20,FLOOR.width,h-20,'#f2cf7e',3);line(c,0,h-3,FLOOR.width,h-3,'#ad833f',2);
-      }else{
-        rect(c,0,0,FLOOR.width,h,'#b5a58c');
-        for(let y=12;y<h-34;y+=17){
-          line(c,0,y,FLOOR.width,y,'#9c8c76',.7);
-          for(let x=(y%2)*25;x<FLOOR.width;x+=100)line(c,x,y,x,y+17,'#9c8c76',.7);
-        }
-        rect(c,0,0,FLOOR.width,9,'#493b2c');rect(c,0,h-34,FLOOR.width,34,'#4a3d30');
-        for(let x=11;x<FLOOR.width;x+=70){rect(c,x,h-28,58,21,'#624e38',2);line(c,x+4,h-25,x+54,h-25,'#8c7252');}
-        line(c,0,h-34,FLOOR.width,h-34,'#8d7251',3);line(c,0,h-3,FLOOR.width,h-3,'#342b22',3);
-      }
-    });
-    make('club-floor-' + hall, FLOOR.width, FLOOR.height, c => {
-      const casino=hall==='arcade'||hall==='github';
-      rect(c,0,0,FLOOR.width,FLOOR.height,casino?hall==='github'?'#283c43':'#482238':'#95764f');
-      if(casino){
-        for(let y=24;y<FLOOR.height;y+=48)for(let x=26+(Math.floor(y/48)%2)*24;x<FLOOR.width;x+=48){
-          c.strokeStyle=hall==='github'?'#587076':'#856058';c.lineWidth=.9;c.beginPath();c.arc(x,y,8,Math.PI,Math.PI*2);c.stroke();diamond(c,x,y+4,2.4,hall==='github'?'#a8936c':'#9e765e');
-        }
-      }else{
-        for(let y=0,row=0;y<FLOOR.height;y+=24,row++)for(let x=-(row%2)*70;x<FLOOR.width;x+=140){
-          rect(c,x+1,y+1,138,22,['#96764f','#aa875a','#8e704e'][(row+Math.floor(x/140)+3)%3]!);
-          line(c,x+8,y+7,x+104,y+7,'#b7996a',.7);line(c,x+24,y+17,x+121,y+17,'#806244',.5);
-        }
-      }
-      c.strokeStyle='#c1a16e';c.lineWidth=3;c.strokeRect(12,10,FLOOR.width-24,FLOOR.height-20);
-      c.strokeStyle='#69553c';c.lineWidth=1;c.strokeRect(20,18,FLOOR.width-40,FLOOR.height-36);
-    });
-  }
 
+/** The floor and wall of one storey, painted when somebody first sees it. */
+export function createHallArt(scene: Phaser.Scene, hall: 'arcade' | 'tables' | 'github', resolution: number) {
+  if (scene.textures.exists('club-floor-' + hall)) return;
+  const make = maker(scene, resolution);
+  make('club-wall-' + hall, FLOOR.width, HALL_WALL.height, c => {
+    const h=HALL_WALL.height;
+    const casino = hall !== 'tables';
+    if (casino) {
+      rect(c, 0, 0, FLOOR.width, h, '#2b1323');
+      for(let x=0;x<FLOOR.width;x+=26){
+        rect(c,x,12,13,h-34,'#461b31');
+        line(c,x+3,14,x+3,h-28,'#71304a');
+      }
+      for(const x of [10,365,665,...HALL_WINDOW_DIVIDERS.map(x=>x-FLOOR.x)]){
+        rect(c,x,6,12,h-12,'#a67a36');
+        rect(c,x+3,9,5,h-22,'#f1d190');
+        rect(c,x-4,8,20,5,'#ddb365');rect(c,x-4,h-22,20,15,'#ddb365');
+      }
+      rect(c,0,0,FLOOR.width,8,'#d9b767');line(c,0,10,FLOOR.width,10,'#73512f',2);
+      rect(c,0,h-20,FLOOR.width,20,'#261b25');
+      line(c,0,h-20,FLOOR.width,h-20,'#f2cf7e',3);line(c,0,h-3,FLOOR.width,h-3,'#ad833f',2);
+    }else{
+      rect(c,0,0,FLOOR.width,h,'#b5a58c');
+      for(let y=12;y<h-34;y+=17){
+        line(c,0,y,FLOOR.width,y,'#9c8c76',.7);
+        for(let x=(y%2)*25;x<FLOOR.width;x+=100)line(c,x,y,x,y+17,'#9c8c76',.7);
+      }
+      rect(c,0,0,FLOOR.width,9,'#493b2c');rect(c,0,h-34,FLOOR.width,34,'#4a3d30');
+      for(let x=11;x<FLOOR.width;x+=70){rect(c,x,h-28,58,21,'#624e38',2);line(c,x+4,h-25,x+54,h-25,'#8c7252');}
+      line(c,0,h-34,FLOOR.width,h-34,'#8d7251',3);line(c,0,h-3,FLOOR.width,h-3,'#342b22',3);
+    }
+  });
+  make('club-floor-' + hall, FLOOR.width, FLOOR.height, c => {
+    const casino=hall==='arcade'||hall==='github';
+    rect(c,0,0,FLOOR.width,FLOOR.height,casino?hall==='github'?'#283c43':'#482238':'#95764f');
+    if(casino){
+      for(let y=24;y<FLOOR.height;y+=48)for(let x=26+(Math.floor(y/48)%2)*24;x<FLOOR.width;x+=48){
+        c.strokeStyle=hall==='github'?'#587076':'#856058';c.lineWidth=.9;c.beginPath();c.arc(x,y,8,Math.PI,Math.PI*2);c.stroke();diamond(c,x,y+4,2.4,hall==='github'?'#a8936c':'#9e765e');
+      }
+    }else{
+      for(let y=0,row=0;y<FLOOR.height;y+=24,row++)for(let x=-(row%2)*70;x<FLOOR.width;x+=140){
+        rect(c,x+1,y+1,138,22,['#96764f','#aa875a','#8e704e'][(row+Math.floor(x/140)+3)%3]!);
+        line(c,x+8,y+7,x+104,y+7,'#b7996a',.7);line(c,x+24,y+17,x+121,y+17,'#806244',.5);
+      }
+    }
+    c.strokeStyle='#c1a16e';c.lineWidth=3;c.strokeRect(12,10,FLOOR.width-24,FLOOR.height-20);
+    c.strokeStyle='#69553c';c.lineWidth=1;c.strokeRect(20,18,FLOOR.width-40,FLOOR.height-36);
+  });
+}
+
+export function createInteriorArt(scene: Phaser.Scene, resolution: number) {
+  const make = maker(scene, resolution);
   make('window-city', 110, 90, c => {
     rect(c, 3, 2, 104, 84, '#151e2b', 5); rect(c, 6, 4, 98, 78, brass, 4);
     rect(c, 11, 9, 88, 68, '#203345', 3);

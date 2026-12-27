@@ -8,6 +8,9 @@ import type { HallId } from '../shared/world';
 import { rearWindowInterior,type RearInteriorView } from './rearWindowInteriors';
 import {STAIR_WINDOW} from '../shared/stairWindow';
 
+/** Objects of a storey for the view through its windows; the storey is built when a window first needs it. */
+export type FloorObjects=(hall:HallId)=>readonly Phaser.GameObjects.GameObject[]|undefined;
+
 /** Opaque wall surrounds shallow room vignettes, with all visitors clipped behind glass. */
 export type CasinoWindowPane=RearWindow&{width:number;height:number;glass:{x:number;y:number;w:number;h:number};room:RearInteriorView|null};
 export class CasinoFacadeWindows {
@@ -18,13 +21,13 @@ export class CasinoFacadeWindows {
   private captures=new Map<string,Phaser.GameObjects.RenderTexture>();
   private people:Phaser.GameObjects.Container;
   private mask:Phaser.Display.Masks.GeometryMask;
-  private actors:{sprite:Phaser.GameObjects.Sprite;motion:ReturnType<typeof createCharacterMotion>;x:number;y:number;windowIndex:number;personIndex:number;frame:number}[]=[];
+  private actors:{sprite:Phaser.GameObjects.Sprite;motion:ReturnType<typeof createCharacterMotion>;x:number;y:number;windowIndex:number;personIndex:number;frame:number;skin?:number}[]=[];
   private visible=false;
   private onscreen=new Set<string>();
   private entry?:Phaser.GameObjects.Zone;
   private entryId='';
   private side:'front'|'rear';
-  constructor(private scene:Phaser.Scene,view:StreetView,private floorObjects:ReadonlyMap<HallId,readonly Phaser.GameObjects.GameObject[]>=new Map(),enterWindow:()=>void=()=>{},options?:{side:'front';panes:CasinoWindowPane[]}){
+  constructor(private scene:Phaser.Scene,view:StreetView,private floorObjects:FloorObjects=()=>undefined,enterWindow:()=>void=()=>{},options?:{side:'front';panes:CasinoWindowPane[]}){
     this.side=options?.side??'rear';
     const windows=rearWindowLayout(view.wall,view.roofEdge),rows=Math.max(...windows.map(p=>p.row))+1,columns=Math.max(...windows.map(p=>p.column))+1;
     this.windows=options?.panes??windows.map(window=>({...window,width:REAR_WINDOW.width,height:REAR_WINDOW.height,glass:REAR_WINDOW.glass,room:rearWindowInterior(window,rows,columns)}));
@@ -42,8 +45,8 @@ export class CasinoFacadeWindows {
       clip.fillRect(window.x+g.x,window.y+g.y,g.w,g.h);
       for(let personIndex=0;window.room&&personIndex<2;personIndex++){
         const person=this.person(window,personIndex);
-        const sprite=scene.add.sprite(person.x,person.y,characterTexture(scene,person.skin),'down-6').setOrigin(.5,1).setScale(person.scale).setTint(0xffe7bd);
-        this.people.add(sprite);this.actors.push({sprite,motion:createCharacterMotion(),x:person.x,y:person.y,windowIndex,personIndex,frame:6});
+        const sprite=scene.add.sprite(person.x,person.y,'__DEFAULT').setVisible(false).setOrigin(.5,1).setScale(person.scale).setTint(0xffe7bd);
+        this.people.add(sprite);this.actors.push({sprite,motion:createCharacterMotion(),x:person.x,y:person.y,windowIndex,personIndex,frame:6,skin:person.skin});
       }
     });
     this.mask=clip.createGeometryMask();this.people.setMask(this.mask);
@@ -59,7 +62,7 @@ export class CasinoFacadeWindows {
   private captureKey(window:CasinoWindowPane){return window.room!.id+':'+window.glass.w+':'+window.glass.h;}
   private capture(window:CasinoWindowPane){
     const room=window.room!,id=this.captureKey(window),existing=this.captures.get(id);if(existing)return existing.texture.key;
-    const source=this.floorObjects.get(room.hall);if(!source?.length)return null;
+    const source=this.floorObjects(room.hall);if(!source?.length)return null;
     const objects=source.filter(p=>p.type!=='Zone'&&'renderWebGL' in p).map(p=>p as Phaser.GameObjects.Image).sort((a,b)=>a.depth-b.depth);
     const visibility=objects.map(p=>p.visible),g=window.glass;
     const texture=this.scene.make.renderTexture({width:g.w*2,height:g.h*2},false);
@@ -76,11 +79,18 @@ export class CasinoFacadeWindows {
     this.life.advance(delta,visible,reducedMotion,document.hidden);
     if(!visible)return;
     const camera=this.scene.cameras.main.worldView;this.onscreen.clear();
+    // One new room or outfit a frame keeps the first look at the facade smooth.
+    let made=false;
     for(const w of this.windows)if(w.x<camera.right&&w.x+w.width>camera.left&&w.y<camera.bottom&&w.y+w.height>camera.top){
       this.onscreen.add(w.id);
-      if(w.room){const key=this.capture(w);if(key)this.backgrounds.get(w.id)!.setTexture(key).setDisplaySize(w.glass.w,w.glass.h);}
+      if(w.room&&(!made||this.captures.has(this.captureKey(w)))){made||=!this.captures.has(this.captureKey(w));const key=this.capture(w);if(key)this.backgrounds.get(w.id)!.setTexture(key).setDisplaySize(w.glass.w,w.glass.h);}
     }
     for(const actor of this.actors){
+      if(actor.skin!==undefined){
+        if(made||!this.onscreen.has(this.windows[actor.windowIndex].id))continue;
+        made=true;
+        actor.sprite.setTexture(characterTexture(this.scene,actor.skin),'down-6').setOrigin(.5,1);actor.skin=undefined;
+      }
       const window=this.windows[actor.windowIndex],person=this.person(window,actor.personIndex);
       const distance=Math.hypot(person.x-actor.x,person.y-actor.y);
       if(this.life.motion){
