@@ -82,7 +82,7 @@ const TEST_NETWORKS = {
   bnb: rehearsal('bnb', 'bnb-testnet', 'BNB Testnet', 97, null, ['https://bsc-testnet-rpc.publicnode.com', 'https://97.rpc.thirdweb.com'],
     { maxBlockRange: 1000, blacklist: 'none', lowGas: { sweep: '0.002', payout: '0.002' } }),
   polygon: rehearsal('polygon', 'polygon-amoy', 'Polygon Amoy', 80002, null, ['https://polygon-amoy-bor-rpc.publicnode.com', 'https://polygon-amoy.gateway.tenderly.co'],
-    { maxBlockRange: 5000, blacklist: 'blocked', blockSeconds: 1, lowGas: { sweep: '0.05', payout: '0.05' } }),
+    { maxBlockRange: 5000, blacklist: 'blocked', blockSeconds: 1, lowGas: { sweep: '0.03', payout: '0.03' } }),
   arbitrum: rehearsal('arbitrum', 'arbitrum-sepolia', 'Arbitrum Sepolia', 421614, null, ['https://sepolia-rollup.arbitrum.io/rpc', 'https://arbitrum-sepolia-rpc.publicnode.com'],
     { maxBlockRange: 5000, blacklist: 'blocked', lowGas: ETH_LOW }),
   avalanche: rehearsal('avalanche', 'avalanche-fuji', 'Avalanche Fuji', 43113, null, ['https://avalanche-fuji-c-chain-rpc.publicnode.com', 'https://avalanche-fuji.gateway.tenderly.co'],
