@@ -5,12 +5,13 @@ import {isMiraPouring,MIRA_ATLASES,MIRA_EXTRA_WORK_FRAMES,sampleMiraFrame,type M
 import {ROYAL_BAR_DEPTH} from './royalBarLayers';
 
 type Rect={x:number;y:number;width:number;height:number};
-type PaintedFrame={image:HTMLImageElement|HTMLCanvasElement;rect:Rect;anchorX:number;anchorY:number;contactOffset:number;scale:number};
-const SIZE={width:128,height:180,resolution:4};
+type PaintedFrame={texture:string;rect:Rect;anchorX:number;anchorY:number;contactOffset:number;scale:number};
+/** The figure is cut at the edges of this box, so the counter hides the rest of her. */
+const SIZE={width:128,height:180};
 
 /** Register opaque artwork with a single scale for the complete sheet. */
 function registerAtlas(scene:Phaser.Scene,atlas:MiraAtlas):PaintedFrame[]{
-  const spec=MIRA_ATLASES[atlas],image=scene.textures.get('mira-painted-'+atlas).getSourceImage() as HTMLImageElement;
+  const spec=MIRA_ATLASES[atlas],key='mira-painted-'+atlas,texture=scene.textures.get(key),image=texture.getSourceImage() as HTMLImageElement;
   const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
   const context=canvas.getContext('2d',{willReadFrequently:true})!;context.drawImage(image,0,0);
   // The wipe atlas packs matching body and hand-contact tiles in two halves.
@@ -27,8 +28,10 @@ function registerAtlas(scene:Phaser.Scene,atlas:MiraAtlas):PaintedFrame[]{
     }
     if(right<=left||bottom<=top)throw new Error('Empty painted Mira frame: '+atlas+' '+frames.length);
     const ground=anchorGround===undefined?bottom+1:y0+anchorGround;
-    frames.push({image,rect:{x:left,y:top,width:right-left+1,height:bottom-top+1},
-      anchorX:(x0+x1)/2-left,anchorY:ground-top,contactOffset:image.height-bodyHeight,scale:1});
+    const name=frames.length,width=right-left+1,height=bottom-top+1,contactOffset=image.height-bodyHeight;
+    if(!texture.has('body-'+name))texture.add('body-'+name,0,left,top,width,height);
+    if(contactOffset&&!texture.has('hands-'+name))texture.add('hands-'+name,0,left,top+contactOffset,width,height);
+    frames.push({texture:key,rect:{x:left,y:top,width,height},anchorX:(x0+x1)/2-left,anchorY:ground-top,contactOffset,scale:1});
   }
   // Seven full sheets were only read here; an empty canvas gives its memory back at once.
   canvas.width=0;canvas.height=0;
@@ -37,60 +40,60 @@ function registerAtlas(scene:Phaser.Scene,atlas:MiraAtlas):PaintedFrame[]{
   return frames;
 }
 
-/** Complete painted frames, with separate counter occlusion. Keeps the existing Bar adapter. */
+/**
+ * Complete painted frames, with separate counter occlusion. Keeps the existing Bar adapter.
+ * The frames are shown straight from the loaded sheets. Repainting two canvases for every frame sent tens of megabytes
+ * a second to the graphics card: a phone fell to 12 frames a second and lost the picture of the club.
+ */
 export class MiraRig {
   private body:Phaser.GameObjects.Image;
   private foreground:Phaser.GameObjects.Image;
-  private bodyTexture:Phaser.Textures.CanvasTexture;
-  private frontTexture:Phaser.Textures.CanvasTexture;
   private frames:Record<MiraAtlas,PaintedFrame[]>;
   private sample?:MiraFrame;
   private bounds:Rect={x:0,y:0,width:0,height:0};
-  private signature='';
+  private at={x:0,y:0};
   constructor(private scene:Phaser.Scene,onOrder?:()=>void){
     this.frames=Object.fromEntries((Object.keys(MIRA_ATLASES) as MiraAtlas[]).map(key=>[key,registerAtlas(scene,key)])) as Record<MiraAtlas,PaintedFrame[]>;
     for(const frame of this.frames.wipe)frame.scale=this.frames.work[0].scale;
     // New frames were painted over work and reaction poses and keep the scale of their source sheet.
     this.frames.extra.forEach((frame,index)=>{frame.scale=(index<MIRA_EXTRA_WORK_FRAMES?this.frames.work:this.frames.react)[0].scale;});
-    for(const key of ['mira-illustrated-body','mira-illustrated-front'])if(scene.textures.exists(key))scene.textures.remove(key);
-    this.bodyTexture=scene.textures.createCanvas('mira-illustrated-body',SIZE.width*SIZE.resolution,SIZE.height*SIZE.resolution)!;
-    this.frontTexture=scene.textures.createCanvas('mira-illustrated-front',SIZE.width*SIZE.resolution,SIZE.height*SIZE.resolution)!;
-    this.body=scene.add.image(0,0,this.bodyTexture).setOrigin(.5,1).setDisplaySize(SIZE.width,SIZE.height).setDepth(ROYAL_BAR_DEPTH.staff).setName('mira-painted-body');
+    const first=this.frames.react[8];
+    this.body=scene.add.image(0,0,first.texture,'body-8').setOrigin(0).setDepth(ROYAL_BAR_DEPTH.staff).setName('mira-painted-body');
     // Her own figure opens the conversation too, wherever it stands outside the counter zone.
     if(onOrder)this.body.setInteractive({useHandCursor:true,pixelPerfect:true,alphaTolerance:16}).on('pointerdown',onOrder);
-    this.foreground=scene.add.image(0,0,this.frontTexture).setOrigin(.5,1).setDisplaySize(SIZE.width,SIZE.height).setDepth(ROYAL_BAR_DEPTH.staffContact).setName('mira-painted-front');
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{
-      for(const key of ['mira-illustrated-body','mira-illustrated-front'])if(scene.textures.exists(key))scene.textures.remove(key);
-    });
+    this.foreground=scene.add.image(0,0,first.texture,'body-8').setOrigin(0).setDepth(ROYAL_BAR_DEPTH.staffContact).setName('mira-painted-front').setAlpha(0);
   }
-  reset(){this.sample=undefined;this.signature='';}
+  reset(){this.sample=undefined;}
   render(view:MiraView,reducedMotion:boolean,_time:number,_delta:number){
     const sample=sampleMiraFrame(view,reducedMotion),frame=this.frames[sample.atlas][sample.frame];
     this.sample=sample;
     const fullBody=MIRA_ATLASES[sample.atlas].fullBody;
     const baseY=view.y+52-31*sample.seat,originY=baseY-SIZE.height;
     const depth=view.y>MIRA_COUNTER_FRONT_Y?ROYAL_BAR_DEPTH.props+.25:ROYAL_BAR_DEPTH.staff;
-    this.body.setPosition(view.x,baseY);
     if(this.body.depth!==depth)this.body.setDepth(depth);
-    this.foreground.setPosition(view.x,baseY);
     const width=frame.rect.width*frame.scale,height=frame.rect.height*frame.scale;
     const x=SIZE.width/2-frame.anchorX*frame.scale;
     const bottom=fullBody?SIZE.height:BAR_POSITION.y+114-originY;
     const y=bottom-frame.anchorY*frame.scale;
     this.bounds={x:view.x+(sample.flipped?SIZE.width-x-width:x)-SIZE.width/2,y:originY+y,width,height};
-    const signature=[sample.atlas,sample.frame,sample.flipped,sample.seat.toFixed(4),baseY.toFixed(3)].join(':');
-    if(signature===this.signature)return;this.signature=signature;
-    const draw=(texture:Phaser.Textures.CanvasTexture,front:boolean)=>{
-      const c=texture.context;c.clearRect(0,0,texture.width,texture.height);c.save();c.scale(SIZE.resolution,SIZE.resolution);
-      if(front&&!frame.contactOffset){c.restore();texture.refresh();return;}
-      if(sample.flipped){c.translate(SIZE.width,0);c.scale(-1,1);}
-      const r=frame.rect;c.drawImage(frame.image,r.x,r.y+(front?frame.contactOffset:0),r.width,r.height,x,y,width,height);
-      c.restore();texture.refresh();
-    };
-    draw(this.bodyTexture,false);draw(this.frontTexture,true);
+    this.place(this.body,'body-'+sample.frame,frame,sample.flipped,view.x,originY,x,y);
+    // Visibility belongs to the floors; the empty layer of hands is only transparent.
+    this.foreground.setAlpha(frame.contactOffset?1:0);
+    if(frame.contactOffset)this.place(this.foreground,'hands-'+sample.frame,frame,sample.flipped,view.x,originY,x,y);
+    this.at.x=view.x;this.at.y=baseY;
+  }
+  /** Mirrors with a negative scale: the hit test follows the scale of an image and ignores `flipX`. */
+  private place(image:Phaser.GameObjects.Image,name:string,frame:PaintedFrame,flipped:boolean,centerX:number,originY:number,x:number,y:number){
+    const {scale,rect}=frame,side=flipped?-1:1;
+    if(image.texture.key!==frame.texture||image.frame.name!==name)image.setTexture(frame.texture,name);
+    image.setPosition(centerX+side*(x-SIZE.width/2),originY+y).setScale(side*scale,scale);
+    const left=Math.max(0,-x/scale),top=Math.max(0,-y/scale);
+    const right=Math.min(rect.width,(SIZE.width-x)/scale),bottom=Math.min(rect.height,(SIZE.height-y)/scale);
+    if(left>0||top>0||right<rect.width||bottom<rect.height)image.setCrop(left,top,Math.max(0,right-left),Math.max(0,bottom-top));
+    else if(image.isCropped)image.setCrop();
   }
   getState(){
-    return {artVersion:4,animationMethod:'painted-sequences',renderX:this.body.x,renderY:this.body.y,
+    return {artVersion:4,animationMethod:'painted-sequences',renderX:this.at.x,renderY:this.at.y,
       clip:this.sample?.clip,atlas:this.sample?.atlas,frame:this.sample?.frame,paintedBounds:{...this.bounds},bodyDepth:this.body.depth,foregroundDepth:this.foreground.depth,
       pouring:isMiraPouring(this.sample)};
   }

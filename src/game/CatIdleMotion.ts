@@ -1,7 +1,10 @@
 import type Phaser from 'phaser';
+import { isPhone } from './phoneTextures';
 
 type IdlePose = 'sleeping' | 'seated';
 const PADDING = 12;
+/** Slow breathing looks the same at twelve steps a second; a phone pays for every upload. */
+const STEP = isPhone() ? 1 / 12 : 1 / 30;
 let nextTexture = 0;
 
 const smooth = (value: number) => {
@@ -35,7 +38,8 @@ export class CatIdleMotion {
     });
   }
 
-  frame(pose: IdlePose | undefined, dt: number) {
+  /** `seen` is false while the cat is outside the camera: every redraw is a new upload to the graphics card. */
+  frame(pose: IdlePose | undefined, dt: number, seen = true) {
     if (pose !== this.pose) {
       this.pose = pose;
       this.elapsed = 0;
@@ -44,7 +48,8 @@ export class CatIdleMotion {
     if (!pose || !this.texture) return;
     // Advance only while visible and animated. A resumed tab cannot skip ahead.
     this.elapsed += Math.max(0, Math.min(dt, .1));
-    if (this.elapsed - this.drawnAt >= 1 / 30) {
+    // A new pose is always painted, so the cat is never blank when the camera arrives.
+    if (this.elapsed - this.drawnAt >= STEP && (seen || this.drawnAt < 0)) {
       this.draw(pose);
       this.drawnAt = this.elapsed;
     }
