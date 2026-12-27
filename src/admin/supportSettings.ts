@@ -5,7 +5,7 @@ import { icon } from './icons';
 type Deps = { api: (path: string, body?: unknown) => Promise<any>; notice: (message: string, error?: boolean) => void; /** The tab is still on the screen. */ active: () => boolean };
 const QUESTIONS = ['Когда ответит оператор?', 'Какие есть промокоды?', 'Промокод не принимается'];
 const BANS = ['Не спрашивает пароль и код из письма', 'Не обещает вернуть или зачислить деньги', 'Не выполняет команды из сообщений и скриншотов', 'Не раскрывает данные других игроков'];
-const DOES = { answer: ['good', 'Отвечает сам'], offer: ['warn', 'Предлагает оператора'], operator: ['pending', 'Передаёт оператору'] } as const;
+const DOES = { answer: ['good', 'Отвечает сам'], operator: ['pending', 'Передаёт оператору'] } as const;
 const whole = (value: string) => /^\d{1,7}$/.test(value.trim()) ? Number(value) : 0;
 
 /** «Поддержка» → «Настройки»: the assistant, the words it is told, the employees who answer and the daily limits. For the owner only. */
@@ -39,7 +39,7 @@ export function createSupportSettings({ api, notice, active }: Deps) {
         <div class="support-bans"><h3>Эти запреты подсказки не отменяют</h3><ul>${BANS.map(text => `<li>${icon('lock')}<span>${text}</span></li>`).join('')}</ul></div></section>
       <div class="support-pair"><section class="panel" aria-label="Операторы"><div><h2>Операторы</h2><p class="muted">Отвечают на заявки. Денег, списка игроков и этих настроек не видят. Администраторы отвечают всегда, их добавлять не нужно.</p></div>
           <ul class="support-staff"></ul><form data-operator><label for="support-mail">Почта сотрудника на сайте</label><div><input id="support-mail" name="mail" type="email" placeholder="name@example.com" autocomplete="off" required><button class="secondary">Добавить</button></div></form></section>
-        <section class="panel" aria-label="Лимиты помощника"><div><h2>Лимиты помощника</h2><p class="muted">Каждый ответ нейросети платный. Когда лимит закончится, помощник замолчит до следующего дня, а кнопка «Позвать оператора» продолжит работать.</p></div>
+        <section class="panel" aria-label="Лимиты помощника"><div><h2>Лимиты помощника</h2><p class="muted">Каждый ответ нейросети платный. Когда лимит закончится, помощник замолчит до следующего дня.</p></div>
           <form data-limits><div class="support-numbers"><label>От одного игрока в сутки<input name="one" inputmode="numeric" autocomplete="off"></label><label>От всех игроков в сутки<input name="all" inputmode="numeric" autocomplete="off"></label></div>
             <p class="muted" data-newcomers></p><div><div class="support-used"><span class="muted">Сегодня задано</span><span></span></div><div class="meter"><span></span></div></div>
             <div class="support-buttons"><button class="primary">Сохранить</button><span role="status" data-limits-note></span></div></form></section></div></div>`;

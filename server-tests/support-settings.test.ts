@@ -21,7 +21,7 @@ let now = Date.now(), url = '', next = 'answer', fails = false, hold: Promise<vo
 const request = (async (_url: string, init: RequestInit) => {
   const { messages } = JSON.parse(String(init.body)); asked.push({ system: JSON.stringify(messages[0]), text: JSON.stringify(messages.slice(1)) });
   await hold;
-  return fails ? new Response('', { status: 503 }) : Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'Ответ помощника.', next, reason: 'unknown', topic: 'Вопрос', why: '', operation: null }) } }] });
+  return fails ? new Response('', { status: 503 }) : Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'Ответ помощника.', next, reason: 'money', topic: 'Вопрос', why: '', operation: null }) } }] });
 }) as unknown as typeof fetch;
 const app = express(), confirmation = new AdminConfirmation(accounts, undefined, false), support = new SupportStore(accounts, { accountDaily: 6, globalDaily: 1000 }, () => now);
 const money = { snapshot: async () => ({ state: 'enabled', balanceUnits: '0', reservedUnits: '0', operations: [] }) } as any;
@@ -119,9 +119,8 @@ test('a player who has used up the tickets of the day is told so instead of wait
   now += 61_000; await support.post(who.account.id, { id: randomUUID(), text: 'Шестой', files: [] });
   // Several open windows ask at the same time.
   const [{ body: state }] = await Promise.all(Array.from({ length: 6 }, () => call(who, '/api/support')));
-  assert.equal((await call(who, '/api/support')).body.messages.filter((m: any) => m.note === 'unavailable').length, 1, 'said once');
-  assert.deepEqual([state.ticket, state.thinking, state.messages.at(-1)!.note, state.messages.at(-1)!.offer], [null, false, 'unavailable', true]);
-  assert.match((await call(who, '/api/support/operator', {})).body.error, /уже создано 5 заявок/);
+  assert.equal((await call(who, '/api/support')).body.messages.filter((m: any) => m.note === 'limit').length, 1, 'said once');
+  assert.deepEqual([state.ticket, state.thinking, state.messages.at(-1)!.note], [null, false, 'limit']);
   await set('/assistant', { on: true });
 });
 

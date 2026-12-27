@@ -1,6 +1,8 @@
 import type { AccountStore } from '../accounts';
 import type { PaymentClient } from '../payments/client';
 import type { PromoStore } from '../promo/store';
+import type { CashGames } from '../cash/store';
+import { changeText, dayText, gameChanges } from './games';
 import { PROMO_STATUS_NAMES, type PlayerPromo } from '../../src/shared/promoContract';
 import type { ChainPayoutsSnapshot, ChainPayoutPlayerState } from '../../src/shared/chainPayouts';
 import { SUPPORT_OPERATION_NAMES, type SupportOperation, type SupportOperationState } from '../../src/shared/support';
@@ -75,7 +77,15 @@ function chosen<T extends SupportOperation>(rows: T[], limit: number) {
 const bare = ({ kind, units, network, state, at }: SupportOperation): SupportOperation => ({ kind, units, network, state, at });
 
 export class SupportFacts {
-  constructor(private store: AccountStore, private money: Money, private promos?: Promos) {}
+  constructor(private store: AccountStore, private money: Money, private promos?: Promos, /** The games played with the money of the cashier. */ private cash?: Pick<CashGames, 'active' | 'db' | 'ready'>) {}
+
+  /** The balance the player plays with now: the money of the cashier or the test one. */
+  private async games(accountId: string) {
+    const cash = this.cash?.active(accountId) ? this.cash : undefined;
+    await (cash ?? this.store.wallet).ready;
+    const { balance, unfinished, changes, day } = await gameChanges(cash?.db ?? this.store.financeAdmin.db, accountId);
+    return { balanceKind: cash ? 'деньги кассы' : 'тестовый баланс, не настоящие деньги', usd: balance, unfinishedRounds: unfinished, lastDayByGame: day.map(game => dayText(game, moscow(game.bestAt))), lastChanges: changes.map(change => `${moscow(change.at)}: ${changeText(change)}`) };
+  }
 
   private async cashier(accountId: string) {
     if (!this.store.cryptoWallet.config.url) return undefined;
@@ -94,8 +104,8 @@ export class SupportFacts {
   }
   /** For the assistant: plain words and numbers, and the operations it may show as a card. */
   async forAssistant(accountId: string): Promise<{ text: string; operations: SupportOperation[]; /** The player has moved real money through the cashier. */ paid: boolean }> {
-    const [cashier, promos, blocked] = await Promise.all([this.cashier(accountId), this.promos ? soon(this.promos.list(accountId)) : [],
-      this.store.financeAdmin.assertAllowed(accountId).then(() => false, () => true)]);
+    const [cashier, promos, blocked, games] = await Promise.all([this.cashier(accountId), this.promos ? soon(this.promos.list(accountId)) : [],
+      this.store.financeAdmin.assertAllowed(accountId).then(() => false, () => true), soon(this.games(accountId))]);
     const operations = chosen(cashier?.operations ?? [], 10), chain = cashier?.chain;
     const facts = {
       now: moscow(Date.now()) + ' по Москве',
@@ -112,6 +122,7 @@ export class SupportFacts {
         lastOperations: operations.map((row, index) => ({ index, type: row.kind === 'deposit' ? 'пополнение' : 'вывод', usd: dollars(row.units), network: row.network,
           status: SUPPORT_OPERATION_NAMES[row.state], meaning: row.meaning, at: moscow(row.at) })),
       },
+      games: games ?? 'список игр сейчас не отвечает',
       promoCodes: promos === null ? 'список промокодов сейчас не отвечает' : promos.slice(0, 5).map((promo: PlayerPromo) => ({ code: promo.code, title: promo.title, status: PROMO_STATUS_NAMES[promo.status],
         enterBefore: moscow(promo.validUntil), ...(promo.depositDeadline ? { depositBefore: moscow(promo.depositDeadline) } : {}), minimumDepositUsd: (promo.minDepositCents / 100).toFixed(2),
         ...(promo.freeSpinCount ? { freeSpins: promo.freeSpinCount } : {}), ...(promo.bonusPercent ? { bonusPercent: promo.bonusPercent } : {}) })),
