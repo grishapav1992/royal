@@ -257,6 +257,33 @@ test('a transfer the finding provider told wrongly halts the network once: after
   }
 });
 
+test('after the resume a finding provider without a receipt makes the transfer wait, and a record both providers deny leaves the queue with a word to the owner', async () => {
+  const f = await fixture(), paused = async () => (await f.store.snapshot(f.player)).networks[0].paused;
+  const queued = async () => Number((await f.db.prepare('SELECT count(*) AS n FROM chain_pending').get())!.n);
+  const told = async () => (await f.store.status()).alerts.filter(a => a.code === 'confirm-slow').map(a => a.params?.deposit);
+  await f.store.requestSearch(f.player, 'base-sepolia'); await f.store.requestSearch(f.other, 'base-sepolia');
+  f.primary.twist = log => ({ ...log, data: '0x' + (900_000_000n).toString(16).padStart(64, '0') });
+  f.chain.finalized += 10n; f.chain.send(USDC, f.address(f.player), 7_000_000n);
+  f.advance(10 * 60_000); await f.store.poll();
+  assert.equal(await paused(), true);
+  f.primary.twist = undefined; f.primary.missingReceipts = 1;
+  await resumeNetwork(f.store, f.db); await f.store.poll();
+  assert.deepEqual([await f.balance(f.player), await paused(), await queued()], ['0', false, 1], 'no receipt yet: it waits');
+  for (let step = 0; step < 4; step++) { f.advance(2 * 60_000); await f.store.poll(); }
+  assert.deepEqual([await f.balance(f.player), await paused(), await queued()], ['7000000', false, 0], 'the receipt came');
+
+  // Told wrongly are the player and the place together: nothing the confirming provider shows leads back to the transfer.
+  f.primary.twist = log => ({ ...log, logIndex: 0, topics: [...log.topics.slice(0, 2), addressTopic(f.address(f.other))] });
+  f.chain.finalized += 10n; const lost = f.chain.send(USDC, f.address(f.player), 3_000_000n);
+  f.advance(10 * 60_000); await f.store.poll();
+  assert.equal(await paused(), true);
+  f.primary.twist = undefined;
+  assert.deepEqual(await told(), []);
+  await resumeNetwork(f.store, f.db); await f.store.poll();
+  assert.deepEqual([await f.balance(f.player), await f.balance(f.other), await paused(), await queued()], ['7000000', '0', false, 0]);
+  assert.deepEqual(await told(), [`base-sepolia:${lost.transactionHash}:0`]);
+});
+
 test('a provider on the wrong chain halts before reading transfers', async () => {
   const f = await fixture();
   f.secondary.chain = 1;
