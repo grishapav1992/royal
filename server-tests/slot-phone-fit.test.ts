@@ -17,6 +17,7 @@ test('desktop and a sideways tablet keep the usual layout', () => {
 test('an upright tablet follows the width chosen by the game', () => {
   assert.equal(phoneFitProfile(762, 970), undefined);
   assert.equal(phoneFitProfile(762, 970, 900), 'portrait');
+  assert.equal(phoneFitProfile(744, 785, 900), undefined, 'the host lays this window out wider than tall');
 });
 
 test('a window without a size has no layout', () => {

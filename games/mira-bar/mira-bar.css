@@ -271,7 +271,6 @@
 /* phone held sideways: Mira and the talk, the reels at full height, controls in a column on the right */
 .mb-frame[data-fit=landscape] .mb-root{--tap:max(36px,2.9em);height:100%;aspect-ratio:auto;border-radius:0;font-size:clamp(11.5px,4.4cqh,15px);grid-template-rows:auto minmax(0,1fr)}
 .mb-frame[data-fit=landscape]{
-  & .mb-turn{padding:.25em .6em;line-height:1.15;max-width:97%}
   & .mb-top{position:absolute;right:.9em;top:.6em;z-index:2;display:block;padding:0}
   & .mb-logo{display:none}
   & .mb-icon{width:var(--tap);height:var(--tap)}
@@ -280,7 +279,7 @@
   & .mb-mira{grid-area:1/1/3/2;gap:.4em;padding:0}
   & .mb-face{min-height:0}
   & .mb-thread{height:4.6em;padding:.3em;border-radius:.7em;font-size:.95em}
-  & .mb-turn{padding:.3em .55em;line-height:1.25}
+  & .mb-turn{padding:.25em .55em;line-height:1.15;max-width:97%}
   & .mb-chat input{text-overflow:ellipsis;min-width:0;height:var(--tap);padding:0 .6em;font-size:16px}
   & .mb-send{width:var(--tap);height:var(--tap);padding:0;font-size:0;display:grid;place-items:center;flex:none}
   & .mb-send::after{content:"➤";font-size:16px;line-height:1}
@@ -311,7 +310,10 @@
   & .mb-spin small{white-space:nowrap}
   & .mb-root[data-shift] .mb-side{display:flex;position:relative;z-index:2;grid-area:1/3;gap:.4em;padding:calc(var(--tap) + .5em) .9em 0;overflow:visible;align-self:start;pointer-events:none}
   & .mb-card{padding:.4em .6em;font-size:.82em}
-  & .mb-card h3,& .mb-card .mb-rows{display:none}
+  & .mb-card h3,& .mb-card .mb-rows :is(dt,dd):first-of-type{display:none}
+  /* the multiplier and the spins left stand beside the round buttons */
+  & .mb-card{position:static}
+  & .mb-card .mb-rows{position:absolute;left:7px;top:.9em;margin:0;grid-template-columns:auto auto;justify-content:start;gap:.2em .35em;white-space:nowrap;font-size:clamp(9px,2.8cqh,11px);line-height:1.15}
   & .mb-meter{margin-bottom:.8em}
   & .mb-orders{gap:.3em}
   & .mb-order{flex-direction:row;align-items:center;justify-content:space-between;gap:.4em;padding:.15em .5em;font-size:.82em;border-radius:.7em}
