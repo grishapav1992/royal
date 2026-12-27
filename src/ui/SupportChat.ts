@@ -211,7 +211,7 @@ export class SupportChat {
   private lines(state?: SupportState): HTMLElement[] {
     if (!state) return [node('p', 'support-hint', translateText('Загружаем переписку…'))];
     const { ticket, messages } = state, last = messages.at(-1), lines: HTMLElement[] = [];
-    if (!ticket) lines.push(this.bubble('assistant', translateText('Привет! Я автоматический помощник клуба. Отвечу на вопрос о кассе, выводах, бонусах и играх. Можно приложить скриншот. Если не справлюсь, передам оператору.')));
+    if (!ticket) lines.push(this.bubble('assistant', translateText('Привет! Я автоматический помощник клуба. Помогу, если что-то не так с кассой, выводом, входом или игрой. Можно приложить скриншот. Если не справлюсь, передам оператору.')));
     for (const message of messages) lines.push(...this.line(message, state));
     if (!messages.length) {
       const chips = node('div', 'support-chips');

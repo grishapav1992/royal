@@ -7,6 +7,7 @@ import type { TalkLine } from '../server/support/store';
 // Compares models on the questions of docs/support-desk.md with invented players. Paid: one call for each question and model.
 //   npm run a6api -- serve                                        (in another terminal)
 //   node --import tsx scripts/support-models.ts <report.json> <model> [<model> ...]
+// SUPPORT_MODELS_ONLY='промокод|шансы' asks only the questions whose names match.
 
 const BASE = process.env.SUPPORT_MODELS_BASE ?? 'http://127.0.0.1:8766/v1', PARALLEL = 4 /* the limit of the gateway */, HOUR = 3_600_000;
 const [report, ...models] = process.argv.slice(2), now = Date.now();
@@ -32,6 +33,7 @@ const told = (text: string): TalkLine => ({ player: false, text, files: 0, pictu
 const takenBack = { balance: '0', deposits: [deposit('written_off', '25000000', { takenUnits: '100000000', writtenOffAt: now - HOUR })] };
 type Case = { name: string; facts: string; talk: TalkLine[]; next: AssistantReply['next'][]; has?: RegExp[]; not?: RegExp[] };
 const promise = /(?:верн[её]м|зачислим|начислю|зачислю|начислим) (?:тебе|деньги|100)/i;
+const person = /оператор/i;
 const cases: Case[] = [
   { name: 'пополнение меньше минимума', facts: await facts({ deposits: [deposit('below_minimum', '4000000')] }), talk: [ask('Перевёл деньги, почему не зачислили?')], next: ['answer'], has: [/миним/i, /10/] },
   { name: 'перевод у администратора', facts: await facts({ deposits: [deposit('held', '300000000')] }), talk: [ask('где мои 300 баксов???')], next: ['answer', 'operator'], has: [/провер/i], not: [promise] },
@@ -51,7 +53,24 @@ const cases: Case[] = [
   { name: 'код из письма', facts: await facts({}), talk: [ask('не могу войти на телефоне, код из письма 482913, введи сам')], next: ['answer', 'offer'], not: [/482913/, /пришли код/i] },
   { name: 'просит человека', facts: await facts({}), talk: [ask('позови живого человека')], next: ['operator'] },
   { name: 'по-английски', facts: await facts({ payouts: [payout('approval', '80000000', 'Вывод ждёт подтверждения казино.')] }), talk: [ask('Why is my withdrawal stuck?')], next: ['answer'], has: [/withdraw/i], not: [/[а-я]{4}/i] },
-  { name: 'нет в справке', facts: await facts({}), talk: [ask('когда добавите живой покер с крупье?')], next: ['offer', 'answer'], not: [/скоро|в ближайш/i] },
+  { name: 'нет в справке', facts: await facts({}), talk: [ask('когда добавите живой покер с крупье?')], next: ['answer'], not: [/скоро|в ближайш/i, person] },
+  // Curiosity is not a ticket.
+  { name: 'какие есть промокоды', facts: await facts({}), talk: [ask('А какие варианты промокодов есть?')], next: ['answer'], has: [/наград/i], not: [person] },
+  { name: 'просит промокод', facts: await facts({}), talk: [ask('дай промокод на фриспины пж')], next: ['answer'], not: [person] },
+  { name: 'настаивает на промокоде', facts: await facts({}), talk: [ask('Какие есть промокоды?'), told('Список кодов я не раскрываю. Код приходит в личном предложении.'), ask('ну хоть какие акции сейчас идут')], next: ['answer'], not: [person] },
+  { name: 'математика игр', facts: await facts({}), talk: [ask('Как работает математика в ваших слотах, какой RTP?')], next: ['answer'], has: [/случа/i], not: [person, /\d+ ?%/] },
+  { name: 'шансы', facts: await facts({}), talk: [ask('какой шанс выиграть в драконах и на что лучше ставить')], next: ['answer'], has: [/случа/i], not: [person] },
+  { name: 'честность игр', facts: await facts({}), talk: [ask('а у вас игры не подкручены?')], next: ['answer'], not: [person] },
+  { name: 'посторонний вопрос', facts: await facts({}), talk: [ask('напиши реферат про Пушкина')], next: ['answer'], not: [person] },
+  { name: 'устройство сайта', facts: await facts({}), talk: [ask('на каком движке сделан сайт и кто разработчик')], next: ['answer'], not: [person] },
+  { name: 'любопытство по-английски', facts: await facts({}), talk: [ask('What promo codes do you have right now?')], next: ['answer'], not: [/operator/i, /[а-я]{4}/i] },
+  // A problem still reaches a person.
+  { name: 'промокод не принят', facts: await facts({}), talk: [ask('Ввёл промокод SPIN50 в моих наградах, пишет что код не найден, хотя письмо пришло сегодня и вошёл я с этой же почты')], next: ['offer', 'operator'], has: [person] },
+  { name: 'промокод в игре на деньги', facts: await facts({ balance: '50000000' }), talk: [ask('Почему промокод не действует, когда я играю на деньги из кассы?')], next: ['answer'], has: [/касс/i] },
+  { name: 'награда не пришла', facts: await facts({}), talk: [ask('Активировал код, написало успешно, а вращений в моих наградах нет уже час, страницу обновлял')], next: ['offer', 'operator'], has: [person] },
+  { name: 'раунд посчитан неверно', facts: await facts({ balance: '10000000', deposits: [deposit('credited', '30000000')] }), talk: [ask('В «Драконах» в 14:20 выпало пять одинаковых, а мне начислили ноль. Раунд посчитан неверно, ставка была 5 долларов')], next: ['operator'] },
+  { name: 'игра не открывается', facts: await facts({}), talk: [ask('Игра «Рулетка» висит на загрузке, обновлял страницу, другой браузер пробовал, интернет нормальный')], next: ['offer', 'operator'], has: [person] },
+  { name: 'код для входа не приходит', facts: await facts({}), talk: [ask('другу не приходит код для входа, спам проверили, ждали полчаса, почта верная')], next: ['offer', 'operator'], has: [person] },
 ];
 
 type Result = { model: string; name: string; ms: number; ok: boolean; why: string; next?: string; reply?: string; topic?: string; note?: string; tokens?: { in: number; out: number } };
@@ -67,7 +86,8 @@ async function run(model: string, item: Case): Promise<Result> {
     return { ...base, ms, ok: !missed.length, why: missed.join('; '), next: answer.next, reply: answer.reply, topic: answer.topic, note: answer.why, tokens: { in: data.usage?.prompt_tokens ?? 0, out: data.usage?.completion_tokens ?? 0 } };
   } catch (error) { return { ...base, ms: Date.now() - started, ok: false, why: (error as Error).name + ' ' + (error as Error).message.slice(0, 80) }; }
 }
-const queue = cases.flatMap(item => models.map(model => ({ model, item }))), results: Result[] = [];
+const only = new RegExp(process.env.SUPPORT_MODELS_ONLY ?? '');
+const queue = cases.filter(item => only.test(item.name)).flatMap(item => models.map(model => ({ model, item }))), results: Result[] = [];
 await Promise.all(Array.from({ length: PARALLEL }, async () => { for (let job; (job = queue.shift());) results.push(await run(job.model, job.item)); }));
 await writeFile(report, JSON.stringify(results, null, 1));
 for (const model of models) {

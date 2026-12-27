@@ -26,8 +26,7 @@ export const supportEnglish: Record<string, string> = {
   'Загружаем переписку…': 'Loading the conversation…',
   'Переписка не загрузилась. Повторяем…': 'The conversation did not load. Trying again…',
   'Смотрю…': 'Checking…',
-  'Привет! Я автоматический помощник клуба. Отвечу на вопрос о кассе, выводах, бонусах и играх. Можно приложить скриншот. Если не справлюсь, передам оператору.':
-    'Hi! I am the club\'s automatic assistant. I can answer questions about the cashier, withdrawals, bonuses and games. You can attach a screenshot. If I cannot help, I will pass you to an operator.',
+  'Привет! Я автоматический помощник клуба. Помогу, если что-то не так с кассой, выводом, входом или игрой. Можно приложить скриншот. Если не справлюсь, передам оператору.': 'Hi! I am the automatic assistant of the club. I can help if something is wrong with the cashier, a withdrawal, signing in or a game. You can attach a screenshot. If I cannot help, I will pass you to an operator.',
   'Почему не зачислили деньги?': 'Why was my deposit not credited?',
   'Почему деньги не выводятся?': 'Why is my withdrawal not going through?',
   'Куда делись деньги со счёта?': 'Where did the money on my balance go?',
