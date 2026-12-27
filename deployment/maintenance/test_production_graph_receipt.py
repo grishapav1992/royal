@@ -65,7 +65,8 @@ class Fixture:
         write(self.release / 'published.json', {'published': True, 'sourceCommit': self.commit,
                                                'runningImage': 'sha256:' + 'c' * 64})
         self.cleanup = SimpleNamespace(RELEASES=root / 'releases', LIVE=self.live, MODULES=self.modules,
-                                       MODULE_STATE=self.state, module_source_proof=Mock(return_value=None))
+                                       MODULE_STATE=self.state, module_source_proof=Mock(return_value=None),
+                                       payment_source_proof=Mock(return_value=None))
         self.modules.mkdir(exist_ok=True)
         self.current = {'Image':'sha256:'+'c'*64, 'Id':'d'*64,
                         'Config':{'Labels':{'org.opencontainers.image.revision':self.commit}},

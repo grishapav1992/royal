@@ -459,6 +459,75 @@ def module_restore_source_proof(name, actual, expected, host_commit, host_receip
     return None
 
 
+def payment_release(folder, game_image):
+    """The verified evidence of one guarded release of the payment service, or an error.
+
+    Its installer changes the program and the sources of the payment service only. The release must come from a
+    commit on origin/main, start while the current host release was running, keep its installer and hold the
+    replaced sources in its backup, so that its own rollback stays possible.
+    """
+    names = ['install-manifest.json', 'published.json', 'installer-github.json', 'build-runtime.json']
+    manifest, published, receipt, built = [read(folder/name) for name in names]
+    changed, before, helpers, commit = manifest['changed'], manifest['before'], manifest['helpers'], str(manifest['sourceCommit'])
+    require(manifest['release'] == published['release'] == folder.name and published['published'] is True, 'Payment release is not published')
+    require(re.fullmatch('[a-f0-9]{40}', commit) and commit == published['sourceCommit'] == receipt['sourceCommit']
+            and receipt['onOriginMain'] is True and re.fullmatch('[a-f0-9]{40}', str(receipt['originMain']))
+            and re.fullmatch('[a-f0-9]{64}', str(manifest['projectionSha256']))
+            and receipt['projectionSha256'] == manifest['projectionSha256'], 'Payment GitHub receipt differs')
+    require(1 <= len(changed) <= MODULE_SET_SOURCE_LIMIT and sorted(changed) == published['changedSources']
+            and all(n.startswith(('server/', 'src/')) and '..' not in Path(n).parts and re.fullmatch('[a-f0-9]{64}', str(h))
+                    for n, h in changed.items()), 'Payment release leaves the application sources')
+    require(built['image'] == published['image'] != before['services']['/royal-payments-1']['image']
+            and built['program']['dist-server/payments.js'] == manifest['payments'] == sha(folder/'payments.js'), 'Payment program differs')
+    require(before['services']['/royal-game-1']['image'] == game_image, 'Payment release belongs to another host release')
+    require('install.py' in helpers and all(re.fullmatch('[a-zA-Z0-9_-]+[.][a-z]+', n) and sha(folder/n) == h
+                                            for n, h in helpers.items()), 'Payment installer changed')
+    backup = BACKUPS/folder.name; archive = backup/'source.tgz'
+    require(archive.is_file() and not any(p.is_symlink() for p in [archive, *archive.parents])
+            and sha(archive) == published['sourceBackupSha256'], 'Payment source backup differs')
+    with tarfile.open(archive, 'r:gz') as saved:
+        members = saved.getmembers()
+        require(all(m.isdir() or m.isfile() for m in members), 'Unexpected special payment source backup member')
+        archived = {m.name: hashlib.sha256(saved.extractfile(m).read()).hexdigest() for m in members if m.isfile()}
+    replaced = {n: before['source'][n] for n in changed if n in before['source']}
+    require(archived == {'source/'+n: h for n, h in replaced.items()}, 'Payment source backup is incomplete')
+    kept = [backup/'source'/n for n in replaced]
+    require(all(not p.is_symlink() and sha(p) == h for p, h in zip(kept, replaced.values())), 'Payment rollback sources changed')
+    return {'changed': changed, 'before': before['source'], 'image': before['services']['/royal-payments-1']['image'], 'commit': commit,
+            'paths': [*[folder/n for n in [*names, 'payments.js', *helpers]], archive, *kept]}
+
+
+def payment_source_proof(name, digest, expected, game_image):
+    """Bind a source to the running payment service, through its releases since the current host release.
+
+    The newest release must be the one that runs, with all its sources live. From it the releases are followed back,
+    each by the payment image it replaced, until the source is what the host release expects. A gap in that chain,
+    another host release or any changed evidence fails closed.
+    """
+    if not name.startswith(('server/', 'src/')): return None
+    folders = {}
+    for path in RELEASES.glob('*/installer-github.json'):
+        try: folders.setdefault(read(path.parent/'published.json')['image'], []).append(path.parent)
+        except (OSError, ValueError, KeyError, TypeError): continue
+    try:
+        running = docker_object('container', 'royal-payments-1')
+        if not (running['State']['Status'] == 'running' and running['State'].get('Health', {}).get('Status') == 'healthy'): return None
+        image, wanted, paths = running['Image'], digest, []
+        for step in range(16):
+            if len(folders.get(image, [])) != 1: return None
+            row = payment_release(folders[image][0], game_image); changed = row['changed']
+            if step == 0 and ((running['Config'].get('Labels') or {}).get('org.opencontainers.image.revision') != row['commit']
+                    or any(not (LIVE/n).is_file() or (LIVE/n).is_symlink() or sha(LIVE/n) != h for n, h in changed.items())): return None
+            if changed.get(name, row['before'].get(name)) != wanted: return None
+            paths += row['paths']
+            if name in changed:
+                wanted = row['before'].get(name)
+                if wanted == expected.get(name): return paths
+            image = row['image']
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RuntimeError, tarfile.TarError, subprocess.SubprocessError): return None
+    return None
+
+
 def recovery(release):
     root, backup = RELEASES / release, BACKUPS / release
     require(root.is_dir() and backup.is_dir() and not root.is_symlink() and not backup.is_symlink(), 'Recovery paths missing')
@@ -490,7 +559,8 @@ def recovery(release):
         require(file.is_file() and not file.is_symlink(), 'Live source missing: '+name)
         actual = sha(file)
         if actual != digest:
-            proof = module_source_proof(name,actual) or module_restore_source_proof(name, actual, expected, manifest['sourceCommit'], receipt)
+            proof = (module_source_proof(name,actual) or module_restore_source_proof(name, actual, expected, manifest['sourceCommit'], receipt)
+                     or payment_source_proof(name, actual, expected, current['Image']))
             require(proof is not None, 'Live source differs without a verified current module publication: '+name)
             independent.update(proof)
     image = docker_object('image', before['preparedImage'])
