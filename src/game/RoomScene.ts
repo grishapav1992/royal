@@ -1,5 +1,6 @@
 import { language, t as translateText, tr } from '../i18n/index';
 import { type StreetResidentId } from './streetDetails';
+import { skipOffscreen } from './offscreen';
 import { cabinetSeat, type GameReaction } from '../shared/cabinetSeating';
 import { playerRecoveryPoint } from '../shared/playerRecovery';
 import { drawCabinetStool } from './cabinetStoolArt';
@@ -240,6 +241,7 @@ export class RoomScene extends Phaser.Scene {
   }
   deferDecorations(ms = 12000) { this.decorationResumeAt = Math.max(this.decorationResumeAt, performance.now() + ms); this.catArtwork?.pause(ms); }
   create() {
+    skipOffscreen(this);
     prepareToiletResident(this);
     createDetailedArt(this);
     this.buildHall('arcade');
