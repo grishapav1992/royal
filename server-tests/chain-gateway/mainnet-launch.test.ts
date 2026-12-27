@@ -5,10 +5,12 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EvmNode } from '../../scripts/crypto-gateway/evm-node';
 import {
-  complete, describe, ENABLE_GAS, launchArguments, launchPlan, launchProviders, launchSettings, PLANNED_GAS, TEST_ACCOUNTS, turnkeyPolicy,
+  complete, describe, ENABLE_GAS, launch, launchArguments, launchPlan, launchProviders, launchSettings, PLANNED_GAS, TEST_ACCOUNTS, turnkeyPolicy, type Row,
 } from '../../scripts/crypto-gateway/mainnet-launch';
-import { LAUNCH_NETWORKS, REHEARSAL, REHEARSAL_USDC } from '../../scripts/crypto-gateway/launch-networks';
-import { batchChecksum, safeService, safeServiceUrls } from '../../scripts/crypto-gateway/safe-transaction';
+import { LAUNCH_NETWORKS, REHEARSAL, REHEARSAL_USDC, REHEARSAL_USDT, REHEARSALS } from '../../scripts/crypto-gateway/launch-networks';
+import { compileGatewayContracts } from '../../scripts/crypto-gateway/compile-contracts.mjs';
+import { serviceConfig } from '../../scripts/crypto-gateway/join-networks';
+import { batchChecksum, safeService, safeServiceUrls, standIn } from '../../scripts/crypto-gateway/safe-transaction';
 import { APPLY, pad, safeExecCall, safeExecWith, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
 import { RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
@@ -19,6 +21,11 @@ import { SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { DESTINATION, send, USD, USDT_STATE, type UsdtNetwork } from './safe-fixture';
 import { EXAMPLE, filled, fixture, keyOf, NETWORK_EXAMPLES, newKeys, signHash, type File, type Keys } from './launch-fixture';
 import { DEPLOYER } from './evm-node';
+
+/** The test networks of docs/crypto-gateway.md, and where the coin of the rehearsal stands on each: the addresses the owner sees there. */
+const CHAIN_IDS: Record<UsdtNetwork, number> = { ethereum: 11155111, optimism: 11155420, bnb: 97, polygon: 80002, arbitrum: 421614, avalanche: 43113 };
+const COIN = '0xd987c274894b69e25b412991a7fabc5b4347fba8';
+const COINS = { base: REHEARSAL_USDC, ethereum: '0x220ec59dade6f8cb98f03fdbb50202960a62668e', optimism: COIN, bnb: '0xdede7e42028b32709f52c8e983941d61ed85cfcf', polygon: COIN, arbitrum: COIN, avalanche: COIN };
 
 const refused = (edit: (file: File) => void, error: RegExp, keys = newKeys()) =>
   assert.throws(() => launchSettings(filled(keys, edit)), (e: unknown) => e instanceof UsageError && error.test((e as Error).message) || assert.fail(String(e)));
@@ -542,14 +549,62 @@ for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: th
   const [chain] = paymentGatewayConfig({ NODE_ENV: 'production', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'f', [rpc + '_PRIMARY']: 'https://one.invalid', [rpc + '_SECONDARY']: 'https://two.invalid' }, () => text).networks;
   assert.deepEqual([chain.id, chain.payoutError, chain.payout?.safe, chain.payout?.symbol, chain.tokens[0].contract, chain.creditAt],
     [id, undefined, { module: at.module, delay: 86_400 }, n.coin, n.token.contract, ['optimism', 'arbitrum'].includes(id) ? 'safe' : 'finalized']);
-  // Only the launch on Base has a rehearsal.
-  assert.throws(() => launchSettings(filled(f.keys, undefined, false, id), true), /Репетиция есть только для файла сети base/);
+});
+
+for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: the same file rehearsed on its test network, with a coin the launch deploys itself and a test key in place of the phone`, async t => {
+  const f = await fixture(t, { rehearsal: true, usdt: id }), { at } = f.plan, n = REHEARSALS[id], { node, keys } = f, coin = n.token.contract, unit = 10n ** BigInt(n.token.decimals);
+  assert.deepEqual([n.chainId, n.token.decimals, n.token.symbol, n.coin, n.opStack], [CHAIN_IDS[id], LAUNCH_NETWORKS[id].token.decimals, 'USDT', LAUNCH_NETWORKS[id].coin, LAUNCH_NETWORKS[id].opStack]);
+  assert.equal(await f.run(), 'deploy');
+  assert.ok(f.said().includes(`Сеть ${n.title}, номер ${n.chainId}, монета USDT ${checksumAddress(coin)}`), f.said());
+  assert.ok(f.said().includes(`Тестовая монета: ${checksumAddress(coin)}, ещё нет`), f.said());
+  assert.equal(node.sent.length, 0);
+  assert.equal(await f.run(f.plan.code), 'enable');
+  f.service.signatures = await standIn(n, '/owner.key', () => keys.phone)!(f.service.asked[0]);
+  assert.equal(await f.run(f.plan.code), 'done', f.said());
+  // The code of the file of the rehearsal opens nothing on the production network.
+  assert.notEqual(launchPlan(launchSettings(filled(keys, undefined, false, id))).code, f.plan.code);
+  // The payment service takes the file on the server with the switch of the test coins, together with the prices and the final block of the network itself.
+  const file = JSON.parse(readFileSync(join(f.directory, `rehearsal-${id}-networks.json`), 'utf8')) as Row, [chain] = serviceConfig(file).networks;
+  assert.deepEqual([chain.id, chain.chainId, chain.payout?.safe?.module, chain.payout?.risk, chain.depositRisk.mode, chain.tokens[0].contract, chain.creditAt],
+    [n.id, n.chainId, at.module, 'testnet-skip', 'testnet-skip', coin, ['optimism', 'arbitrum'].includes(id) ? 'safe' : 'finalized']);
+  assert.equal(JSON.stringify(file).includes('misttrack'), false);
+  // The coin: minted by anyone, paid by the module, answering as the USDT of the network does, and refused by whoever blocked themselves.
+  const [mint, transfer] = ['mint(address,uint256)', 'transfer(address,uint256)'].map(name => (to: string, amount: bigint) => selector(name) + word(to) + word(amount * unit));
+  const view = async (data: string, from = DEPLOYER) => node.simulate(from, coin, data), held = async (who: string) => BigInt((await view(selector('balanceOf(address)') + word(who))).value) / unit;
+  assert.ok(await send(node, keys.phone, coin, mint(at.safe, 1000n)));
+  assert.ok(await send(node, keys.payer, at.module, safePayCall('rehearsal-1', '33333333-3333-4333-8333-333333333333', DESTINATION, 50n * unit, BigInt(node.times.get(node.head)! + 900))));
+  assert.deepEqual([await held(DESTINATION), await held(at.safe)], [50n, 950n]);
+  assert.equal((await view(transfer(DESTINATION, 1n), at.safe)).value, id === 'ethereum' ? '0x' : '0x' + word(1n));
+  assert.ok(await send(node, keys.phone, coin, selector('blockMyself(bool)') + word(1n)));
+  for (const name of ['isBlackListed(address)', 'isBlocked(address)']) assert.deepEqual([BigInt((await view(selector(name) + word(keys.phone.address))).value), BigInt((await view(selector(name) + word(at.safe))).value)], [1n, 0n]);
+});
+
+test('the test key signs for the owner in a rehearsal alone, and nothing is deployed where nobody could sign', async t => {
+  const f = await fixture(t, { rehearsal: true, usdt: 'polygon' }), hash = '0x' + 'ab'.repeat(32), { polygon, ethereum } = REHEARSALS;
+  assert.deepEqual(await standIn(polygon, '/k', () => f.keys.phone)!(hash), [signHash(f.keys.phone, hash)]);
+  assert.deepEqual([standIn(polygon, undefined), standIn(LAUNCH_NETWORKS.polygon, undefined)], [undefined, undefined]);
+  assert.throws(() => standIn(LAUNCH_NETWORKS.polygon, '/k', () => f.keys.phone), /подписывает только в тестовой сети/);
+  assert.throws(() => safeService(polygon), /нет сайта для сети Polygon Amoy .*--owner-key/);
+  assert.doesNotThrow(() => safeService(ethereum));
+  await assert.rejects(launch(f.settings(), { rpc: f.rpc, directory: f.directory, log: () => {}, send: { code: f.plan.code, signer: () => f.keys.deployer } }), /--owner-key/);
+  assert.equal(f.node.sent.length, 0);
+  // Something else at the address of the coin is never taken for it.
+  await f.node.preinstall(polygon.token.contract, '0x6001');
+  await assert.rejects(f.run(f.plan.code), /стоит не Тестовая монета из этого файла\. Ничего не отправлено/);
+});
+
+test('the coin of the rehearsals is the build of its source, at the addresses the test networks have it', () => {
+  const { bytecode, deployedBytecode } = compileGatewayContracts({ includeTests: true }).contracts.RehearsalUsdt;
+  assert.deepEqual([bytecode, deployedBytecode], [REHEARSAL_USDT.bytecode, REHEARSAL_USDT.code]);
+  assert.deepEqual(Object.fromEntries(Object.entries(REHEARSALS).map(([id, n]) => [id, n.token.contract])), COINS);
 });
 
 test('the networks of the launch: the coin of each, two public providers, and a poor one-time key told in the coin of the network', async t => {
   assert.deepEqual(Object.keys(LAUNCH_NETWORKS), SAFE_NETWORKS);
   assert.deepEqual(Object.keys(NETWORK_EXAMPLES).sort(), SAFE_NETWORKS.filter(id => id !== 'base').sort());
-  for (const n of Object.values(LAUNCH_NETWORKS)) assert.doesNotThrow(() => launchProviders(n, {}), n.id);
+  for (const n of [...Object.values(LAUNCH_NETWORKS), ...Object.values(REHEARSALS)]) assert.doesNotThrow(() => launchProviders(n, {}), n.id);
+  assert.deepEqual(Object.keys(REHEARSALS), Object.keys(LAUNCH_NETWORKS));
+  for (const key of ['id', 'chainId', 'prefix'] as const) assert.equal(new Set([...Object.values(LAUNCH_NETWORKS), ...Object.values(REHEARSALS)].map(n => n[key])).size, 14);
   const f = await fixture(t, { usdt: 'bnb', deployerEth: 1000n });
   assert.equal(await f.run(), 'deploy');
   assert.match(f.said(), /Разовый ключ развёртывания: 0,\d+, на оставшиеся контракты и включение модуля нужно до 0,\d+\. НЕ ХВАТАЕТ, пополни его/);
@@ -560,8 +615,9 @@ test('the networks of the launch: the coin of each, two public providers, and a 
 test('the command: its arguments, two different https providers, and no settings file inside a checkout', () => {
   const path = '/x/launch.json';
   assert.deepEqual(launchArguments([path]), { path, rehearsal: false, send: undefined });
+  assert.deepEqual(launchArguments([path, '--rehearsal', '--owner-key', '/x/owner']), { path, rehearsal: true, send: undefined, ownerKey: '/x/owner' });
   assert.deepEqual(launchArguments([path, '--rehearsal', '--send', 'abcd', '--key', '/x/key']), { path, rehearsal: true, send: { code: 'abcd', key: '/x/key' } });
-  for (const argv of [[], ['--send'], [path, '--send', 'abcd'], [path, '--key', 'k'], [path, '--send', '--key', 'k'], [path, '--force'], [path, 'more'], [path, '--rehearsal', '--rehearsal']]) {
+  for (const argv of [[], ['--send'], [path, '--send', 'abcd'], [path, '--key', 'k'], [path, '--send', '--key', 'k'], [path, '--force'], [path, 'more'], [path, '--rehearsal', '--rehearsal'], [path, '--owner-key', '/x/owner'], [path, '--rehearsal', '--owner-key']]) {
     assert.throws(() => launchArguments(argv), UsageError, argv.join(' '));
   }
   const { base } = LAUNCH_NETWORKS;

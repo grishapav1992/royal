@@ -556,7 +556,8 @@ test('the command: its arguments, and no settings file inside a checkout', () =>
   const ok = operationArguments(['a.json', 'limits', 'casinoDay=1', '--rehearsal', 'maximum=1', '--key', 'k']);
   assert.deepEqual([ok.operation, ok.args, ok.rehearsal, ok.path.endsWith('/a.json'), ok.key!.endsWith('/k')], ['limits', ['casinoDay=1', 'maximum=1'], true, true, true]);
   assert.deepEqual([operationArguments(['a.json', 'resume']).args, operationArguments(['a.json', 'status']).key], [[], undefined]);
-  for (const args of [[], ['a.json'], ['a.json', 'stop'], ['a.json', 'pause', 'now'], ['a.json', 'status', 'x'], ['a.json', 'apply', 'x'], ['a.json', 'cancel', 'x'], ['a.json', 'limits'], ['a.json', 'payer'],
+  assert.ok(operationArguments(['a.json', 'pause', '--owner-key', 'o', '--rehearsal']).ownerKey!.endsWith('/o'));
+  for (const args of [['a.json', 'pause', '--owner-key', 'o'], ['a.json', 'pause', '--rehearsal', '--owner-key'], [], ['a.json'], ['a.json', 'stop'], ['a.json', 'pause', 'now'], ['a.json', 'status', 'x'], ['a.json', 'apply', 'x'], ['a.json', 'cancel', 'x'], ['a.json', 'limits'], ['a.json', 'payer'],
     ['a.json', 'payer', 'x', 'y'], ['a.json', 'sweeper'], ['a.json', 'pause', '--key'], ['a.json', 'pause', '--key', '--rehearsal'], ['a.json', 'pause', '--send', 'x'], ['a.json', 'resume', '--force'], ['a.json', 'limits', 'casinoDay=1', '--force'], ['a.json', 'pause', '--key', 'a', '--key', 'b'],
     ['a.json', 'pause', '--rehearsal', '--rehearsal'], ['--rehearsal', 'pause']]) {
     assert.throws(() => operationArguments(args), (e: unknown) => e instanceof UsageError && /^Запуск: safe-operation\.ts/.test((e as Error).message), args.join(' '));
