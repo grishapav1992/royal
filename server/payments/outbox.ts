@@ -19,6 +19,12 @@ export class PaymentOutbox {
     if (!validPaymentEvent(event)) throw new Error('Invalid payment ledger event');
     await this.db.prepare('INSERT INTO payment_outbox(event_id,user_id,body) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(event.event_id, event.user_id, JSON.stringify(event));
   }
+  /** An event the game server has not taken for this long: money of the players waits with it. created_at is the time of the ledger entry. */
+  async stuck(silenceMs: number, now = Date.now()) {
+    await this.ready;
+    const row = await this.db.prepare("SELECT (body::jsonb->>'created_at')::bigint AS at FROM payment_outbox WHERE delivered_at IS NULL ORDER BY sequence LIMIT 1").get();
+    return !!row && now - Number(row.at) > silenceMs;
+  }
   async flush() {
     if (this.flushing) return this.flushing;
     this.flushing = this.deliver().finally(() => { this.flushing = undefined; }); return this.flushing;

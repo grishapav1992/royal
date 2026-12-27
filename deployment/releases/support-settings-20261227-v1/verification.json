@@ -1,0 +1,133 @@
+{
+  "release": "support-settings-20261227-v1",
+  "sourceCommit": "5026cb8dd3d21dcd45ac6f0b078dc9fbfa11f6fa",
+  "baseCommit": "976a6e844aeb98e5acb4535adffe008edaa99fbc",
+  "mergeCommits": {
+    "161": "5026cb8dd3d21dcd45ac6f0b078dc9fbfa11f6fa",
+    "164": "9db156aeb90c3d2acfaeb1a8316fcad4050f11ca"
+  },
+  "scope": "backend, then the mirror",
+  "image": "sha256:d0f24d595720c6486191706c425dc5175d8194b691e471e720306a4cd78f4640",
+  "rollbackImage": "sha256:435023382be8cc561a5703b1d5014704e02d7d30b4c0f496441d6b6599a87e94",
+  "rollbackTag": "royal-game:before-support-settings-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/support-settings-20261227-v1",
+  "sha256": {
+    "releaseManifest": "1e31d28bcf792d74b3fea30b9eb68cf755791022c9b1dbdab5560a52311c76f9",
+    "installManifest": "453d11a4a2d19ad3ad754f206e0d54fb2ad3e98da392fd43ad2e9bd1f406ddc7",
+    "backendProjection": "d59799a22498612637bf6fc55e8c5707eb3d4032bc9b35e84522d01727e48beb",
+    "distServer": {
+      "index.js": "33901a404b0aff1ff8a5cc407fdc759180c35d32c8f8ff50f108a31e4d074302"
+    },
+    "financialBackup": "8ecd1de42603cfaa4828ad417c62f8e646077428dc2405868903da09d91f2086"
+  },
+  "sources": {
+    "server/admin/routes.ts": "39cbbe449c8dfa81e5b6b81a48692e5e8d7ba20c0191d28e8df1459d96c4cb21",
+    "server/admin/store.ts": "5e5517f71dc1353a524585268db783ca98a0bc603bd4ae52c2304607e3f64175",
+    "server/admin/validation.ts": "2cbc99ca7cad6993f1203fc2375b202025ebf9561a05770f995f2760fdb9c71d",
+    "server/index.ts": "f0cd2964f0b8c996d606ef60133bf00c21b0102ab9a743ccf03b96328fe0d6b9",
+    "server/support/assistant.ts": "ed36f4e481e7bfd4108b94d89b3046c042efe47ef00747193777148162aca0f4",
+    "server/support/routes.ts": "b93ae98b2b8283f78d178e01b1734ed5a4ebcfa50075dcfc6e6912edc57483e0",
+    "server/support/settings.ts": "57c4b49ae0f953b7f46e1f8df6463f9f6be9057ff1296ab0a3f8bd0b066980c4",
+    "server/support/store.ts": "f80aff724269c38d64ee876a9b03fb674e3f3944e93909db68604c2304a51626",
+    "src/shared/support.ts": "6f6955217a8a0e747de8e5f5ef80e0acd77587446a937dc3cbde8c8909106cd8"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "database": {
+    "addedTables": [
+      "support_settings",
+      "support_operators"
+    ],
+    "changedTables": []
+  },
+  "mirror": {
+    "commit": "9db156aeb90c3d2acfaeb1a8316fcad4050f11ca",
+    "run": 52149495885,
+    "conclusion": "success",
+    "upload": "13 files of 1398, 3.5 MB of 403.1 MB, 28 s; the rest taken from the live bundle; every file checked against the manifest",
+    "cancelledRun": "52144541855: two slow uploads of the whole site were stopped before the replacement"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "verified by hash",
+    "supportSettings": "8 of 8",
+    "support": "24 of 24",
+    "supportCabinetBrowser": "6 of 6",
+    "gitHub": "application-checks, split-checks and rtp-gate of PR 161 passed",
+    "builtServer": "on one temporary database: the previous server, the new one, the previous again and the new again; hints reach the model, limits are kept, an operator sees the tickets only and loses them when removed, with the assistant off a question becomes a ticket without a paid call",
+    "assistantWithHints": "4 of 4 invented questions to the real model"
+  },
+  "production": {
+    "containerStartedAt": "2026-12-27T17:22:02Z",
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "supportWithoutSession": 401,
+    "settingsWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "mirrorGames": "32 checked, compatible",
+    "retention": "completed",
+    "freeBytes": 16721670144
+  },
+  "notVerified": [
+    "the tab under the account of the owner in production: signing in needs a mailbox"
+  ]
+}

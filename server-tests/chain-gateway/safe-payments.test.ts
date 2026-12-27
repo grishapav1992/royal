@@ -4,12 +4,12 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type SignerOutage, type SignerRefusal, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
-import { PAYOUT_RETRY_MS, SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
+import { PAYOUT_RETRY_MS, SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS, WALLET_WATCH_MS } from '../../server/chain-gateway/payouts';
 import { createSigningApp } from '../../server/payout-signer/app';
 import { SigningLedger } from '../../server/payout-signer/ledger';
 import { signingNetworks } from '../../server/payout-signer/policy';
-import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
-import { MODULE_SELECTORS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
+import { signedRaw, signingDigest, transferCall, type SweepTxFields } from '../../server/chain-gateway/transaction';
+import { MODULE_SELECTORS, SAFE_PAUSE_GAS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { ChainRpcError } from '../../server/chain-gateway/rpc';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
@@ -746,6 +746,8 @@ async function paidThenNextDay(f: Harness) {
   assert.equal((await f.row(first.id)).state, 'paid', f.logs.join('\n'));
   await f.advance(86_400);
   f.advanceClock(86_400_000);
+  // The look at the casino wallet has just been made: what comes next is found by the payout itself.
+  await f.payouts.step();
 }
 /** The address a thief with the payout key pays to. */
 const THIEF = '0x' + '9'.repeat(40);
@@ -895,8 +897,61 @@ test('a foreign nonce of the payout key in Safe mode: the network stops and the 
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
+test('a stolen payout key is found within minutes while nobody asks for a payout: the network stops, the module is paused, the owner hears of the money', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  await sparePayer(f);
+  await paidThenNextDay(f);
+  const before = f.alerts.length;
+  assert.ok(await f.call(f.spare, f.payData(order('stolen', 7n, 'invented', THIEF))));
+  // Not looked for more often than WALLET_WATCH_MS.
+  f.advanceClock(WALLET_WATCH_MS - 1); await f.payouts.step();
+  assert.deepEqual([await stop(f), f.alerts.length], [null, before]);
+  f.advanceClock(1); await f.payouts.step();
+  assert.equal(await stop(f), 'foreign transaction at nonce 1');
+  const raised = f.alerts.slice(before);
+  assert.deepEqual(raised.map(a => a.code), ['payout-key', 'payout-safe-pause']);
+  const [{ tx, ...told }] = await outflows(f);
+  assert.deepEqual(told, { units: String(7n * USD), token: 'USDC', address: checksumAddress(THIEF) });
+  assert.match(tx, /^0x[0-9a-f]{64}$/);
+  await f.drive(3);
+  assert.equal(await f.view(MODULE_SELECTORS.paused), 1n);
+  // One theft, one alert: neither the next looks nor a restart of the service tell it again.
+  await f.store.flush();
+  f.payouts = f.make();
+  for (let i = 0; i < 3; i++) { f.advanceClock(WALLET_WATCH_MS); await f.payouts.step(); }
+  assert.equal((await outflows(f)).length, 1);
+});
+
+test('money that leaves the casino wallet by the hand of its owner is told once; payouts of the service and transfers of nothing are not', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  await f.payouts.step();
+  const look = async () => { f.advanceClock(WALLET_WATCH_MS); await f.payouts.step(); await f.store.flush(); };
+  // Our own payout, and the log of a poisoned address: a transfer of nothing in the name of the wallet, which any stranger can write.
+  const paid = await f.request();
+  await f.approve(paid.command); await f.drive();
+  assert.equal((await f.row(paid.id)).state, 'paid');
+  assert.ok(await f.exec(f.node.usdc, transferCall(THIEF, 0n)));
+  await look();
+  assert.deepEqual([await outflows(f), await stop(f)], [[], null]);
+  // The Safe pays somebody directly, on the site of Safe: no key of ours was used, so the payouts go on, and the owner hears of the money.
+  assert.ok(await f.exec(f.node.usdc, transferCall(THIEF, 3n * USD)));
+  await look(); await look();
+  assert.deepEqual((await outflows(f)).map(p => [p.units, p.address]), [[String(3n * USD), checksumAddress(THIEF)]]);
+  assert.equal(await stop(f), null);
+  // The service was down for the next one: it is found where the last look ended.
+  assert.ok(await f.exec(f.node.usdc, transferCall(THIEF, 4n * USD)));
+  f.payouts = f.make();
+  await look(); await look();
+  assert.deepEqual((await outflows(f)).map(p => p.units), [String(3n * USD), String(4n * USD)]);
+  const row = (await f.db.prepare('SELECT treasury,block FROM chain_wallet_watch WHERE network=?').get('local'))!;
+  assert.equal(row.treasury, f.safe);
+  assert.ok(Number(row.block) > 0);
+});
+
 test('on Arbitrum the pause of the payout key pays for its L1 data too; without an estimate it goes with the ordinary limit', async t => {
-  for (const [estimate, limit] of [[400_000n, 520_000n], [30_000n, 100_000n], [null, 100_000n]] as const) {
+  for (const [estimate, limit] of [[400_000n, 520_000n], [30_000n, SAFE_PAUSE_GAS], [null, SAFE_PAUSE_GAS]] as const) {
     const f = await safePayments(undefined, undefined, { usdt: 'arbitrum' }), key = createTreasurySigner(f.spareSecret, f.spare.address);
     t.after(f.close);
     await sparePayer(f, { address: f.spare.address, kind: 'turnkey', organizationId: randomUUID(), signTransaction: async fields => key.sign(signingDigest(fields)),
@@ -1097,6 +1152,9 @@ test('a Safe payout that needs money of a deposit not final yet waits with wait 
 
 // ---------------------------------------------------------------- the own signing server: the reserve and the switch to it
 
+/** Written with the block they were read in, once each. */
+const outflows = async (f: Harness) => (await f.db.prepare("SELECT params,repeats FROM chain_alerts WHERE code='casino-outflow' ORDER BY id").all())
+  .map(row => { assert.equal(Number(row.repeats), 1); return JSON.parse(String(row.params)) as Record<string, string>; });
 const codes = (f: Harness, code: string) => f.alerts.filter(a => a.code === code).map(a => a.params);
 
 test('Turnkey refuses for good: the owner names the reserve key the payer, switches payoutSigner, resumes, and the waiting payout is paid by the own server', async t => {

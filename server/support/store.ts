@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { accounts, AuthError, type AccountStore } from '../accounts';
 import type { DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
-import { SUPPORT_FILES_MAX, SUPPORT_STATUSES, SUPPORT_TEXT_MAX, type DeskFilter, type DeskList, type DeskMessage, type DeskRow, type SupportFile, type SupportMessage,
+import { newcomerQuestions, newcomerQuestionsTogether, SUPPORT_FILES_MAX, SUPPORT_STATUSES, SUPPORT_TEXT_MAX, type DeskFilter, type DeskList, type DeskMessage, type DeskRow, type SupportFile, type SupportMessage,
   type SupportNote, type SupportOperation, type SupportReason, type SupportStatus, type SupportTicket } from '../../src/shared/support';
 
 // The questions of the players, the tickets made of them and the pictures. A question starts with the assistant and has no ticket;
@@ -16,6 +16,8 @@ export const KEEP_MS = 30 * DAY;
 const PER_MINUTE = 8, FILES_PER_DAY = 20, TICKETS_PER_DAY = 5, SHOWN = 200, PAGE = 30;
 /** Lines of one player in a day, and in a ticket one after another until a person answers: nobody buries the desk or keeps it from answering. */
 const LINES_PER_DAY = 60, LINES_UNANSWERED = 10;
+/** So many questions without an answer of any service, the first of them this long ago, make a ticket. */
+const SILENCES = 3, SILENCE_MS = 10 * MINUTE;
 /** An operator stops the lines of a player for this long. */
 const MUTE_MS = DAY;
 /** Pictures kept at one time: of one player, and the size of all of them, so nobody fills the disk of the database. */
@@ -27,7 +29,7 @@ const NEW_ACCOUNT_MS = 7 * DAY, NEW_FILES_KEPT = 9, NEW_FILES_BYTES = ALL_FILES_
  * A newcomer is a player without a real deposit or withdrawal. Accounts cost nothing, so newcomers get a third of the questions, share twice
  * the questions of one player per network address, and leave the last 30% of the club's questions to the others.
  */
-const newcomerLimits = ({ accountDaily, globalDaily }: SupportLimits) => ({ account: Math.ceil(accountDaily / 3), address: accountDaily * 2, all: Math.floor(globalDaily * 0.7) });
+const newcomerLimits = ({ accountDaily, globalDaily }: SupportLimits) => ({ account: newcomerQuestions(accountDaily), address: accountDaily * 2, all: newcomerQuestionsTogether(globalDaily) });
 
 export type SupportLimits = { accountDaily: number; globalDaily: number };
 export function supportLimits(env: NodeJS.ProcessEnv = process.env): SupportLimits {
@@ -52,7 +54,7 @@ export function supportText(value: unknown, required: boolean) {
   if (text.length > SUPPORT_TEXT_MAX) throw new AuthError(400, 'Сообщение слишком длинное: до 2000 символов.');
   return text;
 }
-export type Answer = { text: string; offer?: boolean; operation?: SupportOperation; note?: SupportNote };
+export type Answer = { text: string; operation?: SupportOperation; note?: SupportNote };
 export type Handover = { reason: SupportReason; topic: string; why: string };
 /** files: how many pictures the line had; pictures: those the assistant gets to see. */
 export type TalkLine = { player: boolean; text: string; files: number; pictures: Buffer[] };
@@ -109,7 +111,7 @@ export class SupportStore {
   private message(row: DatabaseRow, files: Map<number, SupportFile[]>): SupportMessage {
     const seq = Number(row.seq);
     return { seq, author: row.author as SupportMessage['author'], text: String(row.text), at: Number(row.created_at), files: files.get(seq) ?? [],
-      ...(row.note ? { note: row.note as SupportNote } : {}), ...(row.operation ? { operation: JSON.parse(String(row.operation)) as SupportOperation } : {}), ...(row.offer ? { offer: true } : {}) };
+      ...(row.note ? { note: row.note as SupportNote } : {}), ...(row.operation ? { operation: JSON.parse(String(row.operation)) as SupportOperation } : {}) };
   }
   /** What the chat of the player shows: the ticket with all of its lines, or the talk with the assistant of the last day. */
   async view(accountId: string) {
@@ -141,9 +143,9 @@ export class SupportStore {
   }
 
   private async add(accountId: string, line: { author: SupportMessage['author']; text?: string; ticket?: number | null; requestId?: string; files?: number; operatorId?: string; answers?: number } & Omit<Partial<Answer>, 'text'>) {
-    const row = await this.db.prepare(`INSERT INTO support_messages(account_id,ticket,request_id,author,text,note,operation,offer,files,operator_id,answers,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING seq`)
+    const row = await this.db.prepare(`INSERT INTO support_messages(account_id,ticket,request_id,author,text,note,operation,files,operator_id,answers,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING seq`)
       .get(accountId, line.ticket ?? null, line.requestId ?? randomUUID(), line.author, line.text ?? '', line.note ?? null, line.operation ? JSON.stringify(line.operation) : null,
-        line.offer === true, line.files ?? 0, line.operatorId ?? null, line.answers ?? null, this.now());
+        line.files ?? 0, line.operatorId ?? null, line.answers ?? null, this.now());
     return Number(row!.seq);
   }
   private async mutedUntil(accountId: string) {
@@ -208,24 +210,33 @@ export class SupportStore {
   async answer(accountId: string, answers: number, answer: Answer, handover?: Handover): Promise<void> {
     await this.own(accountId, async () => {
       if (await this.shownTicket(accountId)) return;
-      const seq = await this.add(accountId, { author: answer.note ? 'note' : 'assistant', answers, ...answer });
-      if (handover) await this.create(accountId, handover).catch(async error => {
-        // The ticket limit of the day must not hide the answer itself: the button under it tells the player about the limit.
-        if (!(error instanceof AuthError)) throw error;
-        await this.db.prepare('UPDATE support_messages SET offer=TRUE WHERE seq=?').run(seq);
-      });
+      await this.add(accountId, { author: answer.note ? 'note' : 'assistant', answers, ...answer });
+      if (handover) await this.handOver(accountId, answers, handover);
     });
   }
-  /** Makes a ticket of the talk; an existing one is returned as it is. */
-  async callOperator(accountId: string): Promise<SupportTicket> {
-    return this.own(accountId, async () => {
-      const ticket = await this.shownTicket(accountId);
-      if (ticket) return { number: ticket.number, status: ticket.status };
-      await this.mayWrite(accountId);
-      const rows = await this.talk(accountId), first = rows.filter(row => row.author === 'player').at(-1);
-      if (!first) throw new AuthError(400, 'Сначала напиши вопрос, и мы передадим его оператору.');
-      const failed = rows[0].author === 'note';
-      return this.create(accountId, { reason: failed ? 'failed' : 'person', topic: String(first.text), why: '' });
+  /** Without a ticket left for today the player reads that instead of waiting for a person. */
+  private async handOver(accountId: string, answers: number, handover: Handover) {
+    await this.create(accountId, handover).catch(async error => {
+      if (!(error instanceof AuthError)) throw error;
+      await this.add(accountId, { author: 'note', note: 'limit', answers });
+    });
+  }
+  /** No service answered. The player is asked to write again; a silence that lasts hands the question to a person. */
+  async silent(accountId: string, answers: number): Promise<void> {
+    await this.own(accountId, async () => {
+      if (await this.shownTicket(accountId)) return;
+      const rows = await this.talk(accountId), said = rows.findIndex(row => row.author !== 'player' && row.note !== 'unavailable'), lately = said < 0 ? rows : rows.slice(0, said);
+      const silences = lately.filter(row => row.note === 'unavailable');
+      if (silences.length < SILENCES - 1 || Number(silences.at(-1)!.created_at) > this.now() - SILENCE_MS) { await this.add(accountId, { author: 'note', note: 'unavailable', answers }); return; }
+      await this.handOver(accountId, answers, { reason: 'failed', topic: String(lately.filter(row => row.author === 'player').at(-1)?.text ?? ''), why: '' });
+    });
+  }
+  /** The assistant is switched off: the newest question makes a ticket of the talk. */
+  async callOperator(accountId: string, answers: number): Promise<void> {
+    await this.own(accountId, async () => {
+      if (await this.shownTicket(accountId)) return;
+      const question = (await this.talk(accountId)).find(row => row.author === 'player');
+      if (question) await this.handOver(accountId, answers, { reason: 'off', topic: String(question.text), why: '' });
     });
   }
   private async create(accountId: string, { reason, topic, why }: Handover): Promise<SupportTicket> {
@@ -282,17 +293,21 @@ export class SupportStore {
     return calls;
   }
   /** Reserves one question to the paid service. newcomer: the address of a player who has not brought money yet. */
-  async consume(accountId: string, newcomer?: string): Promise<'ok' | 'account' | 'global'> {
+  async consume(accountId: string, newcomer?: string, limits = this.limits): Promise<'ok' | 'account' | 'global'> {
     await this.ready;
-    const today = utcDay(this.now()), fresh = newcomer === undefined ? undefined : newcomerLimits(this.limits);
+    const today = utcDay(this.now()), fresh = newcomer === undefined ? undefined : newcomerLimits(limits);
     return this.db.transaction(async () => {
       const row = await this.db.prepare('SELECT coalesce(sum(calls),0)::int AS total,coalesce(sum(calls) FILTER (WHERE account_id=?),0)::int AS mine FROM support_usage WHERE day=?').get(accountId, today);
-      if (Number(row!.mine) >= (fresh?.account ?? this.limits.accountDaily) || fresh && this.fromAddress(newcomer!, 0) >= fresh.address) return 'account';
-      if (Number(row!.total) >= (fresh?.all ?? this.limits.globalDaily)) return 'global';
+      if (Number(row!.mine) >= (fresh?.account ?? limits.accountDaily) || fresh && this.fromAddress(newcomer!, 0) >= fresh.address) return 'account';
+      if (Number(row!.total) >= (fresh?.all ?? limits.globalDaily)) return 'global';
       await this.db.prepare('INSERT INTO support_usage(day,account_id,calls) VALUES(?,?,1) ON CONFLICT(day,account_id) DO UPDATE SET calls=support_usage.calls+1').run(today, accountId);
       if (fresh) this.fromAddress(newcomer!, 1);
       return 'ok';
     }, { lockKey: 'support-usage' });
+  }
+  async usedToday() {
+    await this.ready;
+    return Number((await this.db.prepare('SELECT coalesce(sum(calls),0)::int AS n FROM support_usage WHERE day=?').get(utcDay(this.now())))!.n);
   }
   /** Gives the question back when no service answered it. */
   async release(accountId: string, newcomer?: string) {

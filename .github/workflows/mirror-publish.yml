@@ -133,7 +133,12 @@ jobs:
         run: |
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
             'mkdir -p /opt/royal-mirror/.incoming && find /opt/royal-mirror/.incoming -mindepth 1 -delete'
-          tar czf bundle/bundle.tar.gz -C bundle dist
+          # The mirror names the bytes it already serves, so only new and changed files travel.
+          # publish-mirror.sh checks every file against the manifest, whichever way it came.
+          ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
+            'cd /opt/royal-mirror && if [ -d dist ]; then find dist -type f -print0 | xargs -0 -r sha256sum; fi' > live.sha256
+          node source/deployment/mirror-proxy/pack-bundle.mjs bundle bundle/module-build/release-manifest.frontend.json \
+            live.sha256 bundle/bundle.tar.gz
           scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
             bundle/bundle.tar.gz \
             bundle/module-build/release-manifest.frontend.json \

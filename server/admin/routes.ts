@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { accounts,allowedOrigin,cookieToken,AuthError,type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
 import { playCommand } from '../nilePlayRoutes';
-import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest,supportStaffIds } from './validation';
+import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest,supportOperatorIds } from './validation';
 import type { FinanceAdjustment,FinanceFilters,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
 import { onlyPlayed,paidPlayers,withCashPlay } from '../cash/play';
@@ -20,8 +20,8 @@ import { installAdminAccess } from './accessRoutes';
 const source=(value:unknown):FinanceSource=>{
   if(!['payments','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
-export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){
-  const ids=adminIds(env),staff=supportStaffIds(env);
+export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store),operator}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation;/** Whether an account only answers the tickets of the support. */operator?:(accountId:string)=>Promise<boolean>}={}){
+  const ids=adminIds(env),named=supportOperatorIds(env),answers=operator??(async(id:string)=>named.has(id));
   const error=(err:unknown,res:express.Response)=>{
     if(!(err instanceof CryptoError||err instanceof AuthError))logFailure('admin-request',err,String(res.req.route?.path??'admin'));
     return res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
@@ -41,7 +41,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       const session=await store.session(cookieToken(req.headers.cookie));
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}
       // An operator of the support enters the same way and learns the role; the money and the settings stay for the owner.
-      requireFinanceAdmin(session.account.id,/^\/(?:access|confirm|session)(?:\/|$)/.test(req.path)?staff:ids);
+      if(!/^\/(?:access|confirm|session)(?:\/|$)/.test(req.path)||!ids.has(session.account.id)&&!await answers(session.account.id))requireFinanceAdmin(session.account.id,ids);
       if(req.method!=='GET'&&(!req.get('origin')||req.get('x-royal-admin-account')!==session.account.id))throw new CryptoError(403,'Обнови финансовый кабинет и повтори действие.');
       // The way in is open to an owner who has not entered yet; everything else is not.
       if(!/^\/(?:access|confirm)(?:\/|$)/.test(req.path))await confirmation.entered(session.hash,req.query.watch==='1');

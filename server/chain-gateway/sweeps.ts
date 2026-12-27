@@ -11,7 +11,7 @@ import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, l1FeeCall, payoutGasCap, signedRaw,
+  GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, dearState, gasCeiling, l1FeeCall, signedRaw,
   signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, tronBandwidthFee, tronForwardCall, unsignedTransaction, word, type TronPart,
 } from './transaction';
 import { SUN, readTronSigned } from './tron';
@@ -56,10 +56,16 @@ export const GAS_ANOMALY_PER_ADDRESS = 200_000n;
  * about 58 000 (read from the network on 25.12.2026). own: what the factory itself takes beside the transfers, first: once more for its first count.
  */
 const TRON_ENERGY = { tx: 12_000n, known: 95_000n, fresh: 155_000n, anomaly: 350_000n, own: 12_000n, first: 15_000n };
-const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
+/**
+ * The same where new state is dear (dearState): one new address took 433 623 gas and each further one 294 068 (Ethereum Sepolia, 27.12.2026), most of it for
+ * the clone; the first sweep of a coin also opens the balance of the casino wallet.
+ */
+const DEAR_STATE_GAS = { tx: 60_000n, known: 60_000n, fresh: 300_000n, anomaly: 600_000n, own: 0n, first: 0n };
+const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : dearState({ id }) ? DEAR_STATE_GAS
+  : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
 /** Arbitrum counts the data a transaction brings to Ethereum in its own gas, and that part follows the prices there: as much more as a payout may take. */
 export const abnormalGas = (network: Pick<ChainNetwork, 'id'>, addresses: number) =>
-  sweepGas(network.id).tx + payoutGasCap(network) - MAX_PAYOUT_GAS + BigInt(addresses) * sweepGas(network.id).anomaly;
+  sweepGas(network.id).tx + gasCeiling(network, isTronId(network.id) ? 100_000n : 0n) + BigInt(addresses) * sweepGas(network.id).anomaly;
 /** Gas estimates one decision may spend looking for frozen addresses. */
 export const BISECT_LIMIT = 32;
 export const RECHECK_MS = DAY, RECHECK_PER_STEP = 5;
@@ -105,6 +111,12 @@ const LASTING_GAP_MS = 3 * RETRY_MS;
 export const WAIT_GRACE_MS = 15_000 + 5_000;
 const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
 /**
+ * Small transfers nobody is asked about yet (chain_deposit_checks.waits) do not hold an address back while they are below 5 dollars together:
+ * otherwise a cent sent to every address in use would keep the casino from collecting its money. They are still never credited unchecked,
+ * and one that turns out bad after the sweep is held like any other the sweep had already moved.
+ */
+const SMALL_SWEPT_UNITS = 5_000_000, waitsSmall = "(k.state='checking' AND k.waits IS NOT NULL)";
+/**
  * A transfer to an address and token that is not settled yet and still lies on the address: found and waiting in the confirmation queue
  * (chain_pending; once confirmed it goes to the risk check), or held by the risk check (checking, waiting for the owner or frozen by the
  * owner). A sweep moves the whole balance, so such an address is not swept for that token. Only transfers above the address's sweep mark
@@ -113,8 +125,10 @@ const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
  * as a decimal string and the log index. network, contract and address are SQL expressions of the query.
  */
 const held = (network: string, contract: string, address: string) => `(EXISTS (SELECT 1 FROM chain_deposit_checks k WHERE k.network=${network}
-    AND k.contract=${contract} AND k.address=${address} AND k.state<>'released'
+    AND k.contract=${contract} AND k.address=${address} AND k.state<>'released' AND NOT ${waitsSmall}
     AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))
+  OR (SELECT coalesce(sum(k.units),0) FROM chain_deposit_checks k WHERE k.network=${network} AND k.contract=${contract} AND k.address=${address} AND ${waitsSmall}
+    AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))>=${SMALL_SWEPT_UNITS}
   OR EXISTS (SELECT 1 FROM chain_pending p WHERE p.network=${network} AND (p.log_json::jsonb->>'address')=${contract}
     AND (p.log_json::jsonb->'topics'->>2)=('0x'||repeat('0',24)||substr(${address},3))
     AND (m.swept_block IS NULL OR ((p.log_json::jsonb->>'blockNumber')::numeric,(p.log_json::jsonb->>'logIndex')::numeric)

@@ -57,13 +57,11 @@ export class SupportChat {
         <div class="support-row"><button type="button" id="support-attach" class="support-square" aria-label="Приложить скриншот" title="Приложить скриншот">${ICONS.picture}</button>
           <textarea id="support-text" rows="1" maxlength="${SUPPORT_TEXT_MAX}" aria-label="Сообщение в поддержку"></textarea>
           <button type="submit" class="support-square support-send" aria-label="Отправить">${ICONS.send}</button></div>
-        <button type="button" id="support-operator" class="support-link">Позвать оператора</button>
         <input type="file" id="support-file" accept="${SUPPORT_FILE_TYPES.join(',')}" multiple hidden></form>`);
     document.body.append(panel);
     this.$('#support-close').onclick = () => this.close();
     this.$('#support-attach').onclick = () => this.$<HTMLInputElement>('#support-file').click();
     this.$<HTMLInputElement>('#support-file').onchange = event => { const input = event.target as HTMLInputElement; this.attach(Array.from(input.files ?? [])); input.value = ''; };
-    this.$('#support-operator').onclick = () => void this.act('/operator');
     this.$<HTMLFormElement>('form').onsubmit = event => { event.preventDefault(); void this.send(this.text.value); };
     this.text.oninput = () => this.grow();
     this.text.onpaste = event => { const files = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/')); if (files.length) { event.preventDefault(); this.attach(files); } };
@@ -156,7 +154,6 @@ export class SupportChat {
       this.render(); return false;
     }
   }
-  private act(path: '/operator' | '/new') { return this.run(() => this.request<SupportState>(path, {})); }
   private async send(value: string) {
     const text = value.trim(), sent = [...this.drafts], files = sent.flatMap(draft => draft.id ?? []);
     if (this.busy || this.drafts.some(draft => !draft.id && !draft.failed) || !text && !files.length) return;
@@ -184,13 +181,11 @@ export class SupportChat {
 
   private render() {
     if (this.panel.hidden) return;
-    const { state, busy } = this, ticket = state?.ticket;
-    this.$('#support-subtitle').textContent = translateText(ticket ? ticket.status === 'solved' ? 'Заявка решена' : 'Отвечает оператор' : 'Помощник отвечает сразу');
+    const { state, busy } = this, ticket = state?.ticket, off = state?.assistant === false;
+    this.$('#support-subtitle').textContent = translateText(ticket ? ticket.status === 'solved' ? 'Заявка решена' : 'Отвечает оператор' : off ? 'Отвечает оператор' : 'Помощник отвечает сразу');
     const strip = this.$('#support-ticket'); strip.hidden = !ticket;
     if (ticket) { strip.children[0].textContent = tr`Заявка № ${ticket.number}`; strip.children[1].textContent = statusName(ticket.status); (strip.children[1] as HTMLElement).dataset.status = ticket.status; }
-    this.text.placeholder = translateText(ticket ? 'Напиши ответ' : 'Напиши вопрос');
-    this.$('#support-operator').hidden = !!ticket || !state?.messages.length;
-    this.panel.querySelectorAll<HTMLButtonElement>('.support-send, #support-operator').forEach(button => { button.disabled = busy; });
+    this.text.placeholder = translateText(ticket ? off && ticket.status === 'new' ? 'Добавить к заявке' : 'Напиши ответ' : 'Напиши вопрос');
     this.$<HTMLButtonElement>('.support-send').disabled = busy || this.drafts.some(draft => !draft.id && !draft.failed);
     const error = this.$('#support-error'); error.hidden = !this.error; error.textContent = this.error;
     const drafts = this.$('#support-drafts'); drafts.hidden = !this.drafts.length;
@@ -201,7 +196,7 @@ export class SupportChat {
       box.append(image, remove); return box;
     }));
     // The talk is drawn again only when it changed: a screen reader and the scroll stay where they are.
-    const key = JSON.stringify([state?.ticket, state?.messages, state?.thinking, busy]);
+    const key = JSON.stringify([state?.ticket, state?.messages, state?.thinking, off, busy]);
     if (key === this.drawn) return;
     const log = this.$('#support-log'), atEnd = !this.drawn || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     this.drawn = key;
@@ -211,21 +206,24 @@ export class SupportChat {
   private lines(state?: SupportState): HTMLElement[] {
     if (!state) return [node('p', 'support-hint', translateText('Загружаем переписку…'))];
     const { ticket, messages } = state, last = messages.at(-1), lines: HTMLElement[] = [];
-    if (!ticket) lines.push(this.bubble('assistant', translateText('Привет! Я автоматический помощник клуба. Помогу, если что-то не так с кассой, выводом, входом или игрой. Можно приложить скриншот. Если не справлюсь, передам оператору.')));
+    // The owner has switched the assistant off: a person greets, and every question goes to a person.
+    const off = state.assistant === false;
+    if (off && !messages.some(message => message.author === 'assistant')) lines.push(this.bubble('assistant', translateText('Привет! Сейчас на вопросы отвечает оператор. Опиши, что случилось, и приложи скриншот, если он есть.'), [], false));
+    else if (!off && !ticket) lines.push(this.bubble('assistant', translateText('Привет! Я автоматический помощник клуба. Помогу, если что-то не так с кассой, выводом, входом или игрой. Можно приложить скриншот.')));
     for (const message of messages) lines.push(...this.line(message, state));
-    if (!messages.length) {
+    if (!messages.length && !off) {
       const chips = node('div', 'support-chips');
       chips.append(...CHIPS.map(text => { const chip = node('button', '', translateText(text)); chip.type = 'button'; chip.disabled = this.busy; chip.onclick = () => void this.send(chip.textContent!); return chip; }));
       lines.push(chips);
     }
     if (state.thinking) { const dots = this.bubble('assistant', translateText('Смотрю…')); dots.classList.add('is-thinking'); lines.push(dots); }
-    else if (last?.offer && !ticket) lines.push(this.action('Передать оператору', '/operator'));
     else if (ticket && ticket.status !== 'solved' && last?.author === 'player') lines.push(node('p', 'support-hint', tr`Добавлено к заявке № ${ticket.number}. Оператор ответит здесь.`));
-    if (ticket?.status === 'solved') lines.push(this.action('Новый вопрос', '/new'));
+    if (ticket?.status === 'solved') lines.push(this.startOver());
     return lines;
   }
-  private action(text: string, path: '/operator' | '/new') {
-    const button = node('button', 'support-action', translateText(text)); button.type = 'button'; button.disabled = this.busy; button.onclick = () => void this.act(path); return button;
+  private startOver() {
+    const button = node('button', 'support-action', translateText('Новый вопрос')); button.type = 'button'; button.disabled = this.busy;
+    button.onclick = () => void this.run(() => this.request<SupportState>('/new', {})); return button;
   }
   private line(message: SupportMessage, state: SupportState): HTMLElement[] {
     if (message.author === 'note') {
@@ -236,8 +234,8 @@ export class SupportChat {
           node('p', 'support-quiet', translateText('Если вопрос о деньгах, напиши сумму, сеть и время перевода. Коды входа и секретные фразы не отправляй.')));
         return [card];
       }
-      if (message.note === 'unavailable') return [this.bubble('assistant', translateText('Сейчас не могу ответить. Передай вопрос оператору или напиши ещё раз позже.'))];
-      if (message.note === 'limit') return [this.bubble('assistant', translateText('На сегодня вопросы помощнику закончились. Передай вопрос оператору, он ответит здесь же.'))];
+      if (message.note === 'unavailable') return [this.bubble('assistant', translateText('Сейчас не могу ответить. Напиши ещё раз через несколько минут.'))];
+      if (message.note === 'limit') return [this.bubble('assistant', translateText('На сегодня вопросы закончились. Напиши завтра, и я продолжу.'))];
       return [node('p', 'support-hint', translateText(message.note === 'solved' ? 'Оператор отметил заявку решённой. Если вопрос остался, напиши сюда, и она откроется снова.' : 'Заявка открыта снова.'))];
     }
     return [...(message.operation ? [this.operation(message.operation)] : []), this.bubble(message.author, message.text, message.files)];
@@ -248,9 +246,9 @@ export class SupportChat {
     top.append(node('strong', '', tr`${translateText(operation.kind === 'deposit' ? 'Пополнение' : 'Вывод')} ${sum(operation.units)}`), status);
     card.append(top, node('p', 'support-quiet', `${when(operation.at)} · ${operation.network}`)); return card;
   }
-  private bubble(author: 'player' | 'assistant' | 'operator', text: string, files: SupportFile[] = []) {
+  private bubble(author: 'player' | 'assistant' | 'operator', text: string, files: SupportFile[] = [], named = true) {
     const line = node('div', 'support-line is-' + author);
-    if (author !== 'player') line.append(node('span', 'support-who', translateText(author === 'operator' ? 'Оператор' : 'Помощник · автоответ')));
+    if (author !== 'player' && named) line.append(node('span', 'support-who', translateText(author === 'operator' ? 'Оператор' : 'Помощник · автоответ')));
     const body = node('div', 'support-bubble', text); line.append(body);
     if (files.length) { const row = node('div', 'support-pictures'); row.append(...files.map(file => this.picture(file))); body.append(row); }
     return line;

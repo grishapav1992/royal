@@ -1102,6 +1102,8 @@ export class RoomScene extends Phaser.Scene {
     this.animateActor(this.player, this.time.now, false);
   }
   setTyping(typing: boolean) {
+    // A repeated value must not drop the keys the player is holding.
+    if (typing === this.typing) return;
     if (typing) { this.clickTargets.cancel(); this.endPrediction(); }
     this.typing = typing;
     this.input.keyboard?.resetKeys();

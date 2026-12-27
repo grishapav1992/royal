@@ -17,17 +17,18 @@ import { freeFigure,homeView,operationCoin,operationList,operationRows,pager,sta
 import { createPromoTab } from './promo';
 import { createGamesTab } from './games';
 import { createSupportTab,QUIET } from './support';
+import { createSupportSettings } from './supportSettings';
 import { limitsView } from './limits';
 import { createCasinoTab,WATCH } from './casino';
 
-type Tab='home'|'support'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
+type Tab='home'|'support'|'support-settings'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
 type SectionId='home'|'support'|'players'|'money'|'games'|'promo'|'settings';
 /** Seven sections; a section with several parts shows them as tabs under its title. */
 type Section={id:SectionId;title:string;tabs:readonly(readonly[id:Tab,title:string,short?:string])[]};
 const SECTIONS:readonly Section[]=[
   {id:'home',title:'Главная',tabs:[['home','']]},{id:'players',title:'Игроки',tabs:[['players','']]},
   {id:'money',title:'Деньги',tabs:[['operations','Все операции','Все'],['deposits','Пополнения'],['withdrawals','Выводы'],['casino','Деньги казино','Казино']]},
-  {id:'support',title:'Поддержка',tabs:[['support','']]},{id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
+  {id:'support',title:'Поддержка',tabs:[['support','Заявки'],['support-settings','Настройки']]},{id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
   {id:'settings',title:'Настройки',tabs:[['limits','Лимиты'],['gateway','Сети'],['access','Вход'],['audit','Журнал действий']]},
 ];
 /** An employee who only answers the players. The server refuses everything else by itself. */
@@ -151,8 +152,11 @@ const headAction=(html:string)=>{const slot=$('#head-slot');slot.innerHTML=html;
 const shared={api,notice:(message:string,error?:boolean)=>notice(message,error),modal:(html:string)=>modal(html),h,date};
 const promoTab=createPromoTab({...shared,headAction,active:()=>tab==='promo'});
 const gamesTab=createGamesTab({...shared,active:()=>tab==='games',report:()=>askReport('payments',{...period(),page:1,size:100})});
-const supportTab=createSupportTab({...shared,active:()=>entered&&tab==='support',owner:()=>role==='admin',unanswered:value=>root.querySelectorAll<HTMLElement>('.support-count').forEach(el=>{
-  el.hidden=!value;el.textContent=value>99?'99+':String(value);el.setAttribute('aria-label','Ждут ответа: '+value);})});
+let unansweredTickets=0;
+const drawUnanswered=()=>root.querySelectorAll<HTMLElement>('.support-count').forEach(el=>{
+  const value=unansweredTickets;el.hidden=!value;el.textContent=value>99?'99+':String(value);el.setAttribute('aria-label','Ждут ответа: '+value);});
+const supportTab=createSupportTab({...shared,active:()=>entered&&tab==='support',owner:()=>role==='admin',unanswered:value=>{unansweredTickets=value;drawUnanswered();}});
+const supportSettings=createSupportSettings({...shared,active:()=>entered&&tab==='support-settings'});
 const accessTab=createAccessTab({...shared,ask:guarded,active:()=>tab==='access'});
 const casinoTab=createCasinoTab({...shared,money:u=>money(u),environment:test=>{if(test)setTest(true);},active:()=>entered&&tab==='casino'});
 /** Who made an action: the automatic write-off of lost deposits has no account. */
@@ -176,7 +180,7 @@ function shell(){
 }
 async function logout(){
   await fetch(apiUrl('/api/auth/logout'),{credentials:API_CREDENTIALS,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>undefined);
-  supportTab.forget();role='admin';
+  supportTab.forget();supportSettings.forget();unansweredTickets=0;role='admin';
   entered=false;account=undefined;profile=undefined;gateway=undefined;casinoView=undefined;tab='home';history.replaceState(null,'',place(tab));login();
 }
 function moreMenu(open:boolean){
@@ -252,7 +256,7 @@ function header(){
   root.querySelectorAll<HTMLElement>('[data-section]').forEach(b=>{const on=b.dataset.section===section.id;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   $('[data-more-menu]').classList.toggle('active',!onPhone(section.id));
   const tabs=$('#tabs');tabs.hidden=section.tabs.length<2;
-  tabs.innerHTML=tabs.hidden?'':section.tabs.filter(([id])=>shown(id)).map(([id,title,short])=>`<button data-tab="${id}" ${id===tab?'class="active" aria-current="true"':''}>${short?`<span class="long">${title}</span><span class="short">${short}</span>`:title}</button>`).join('');
+  tabs.innerHTML=tabs.hidden?'':section.tabs.filter(([id])=>shown(id)).map(([id,title,short])=>`<button data-tab="${id}" ${id===tab?'class="active" aria-current="true"':''}>${short?`<span class="long">${title}</span><span class="short">${short}</span>`:title}${id==='support'?SUPPORT_SIGN:''}</button>`).join('');drawUnanswered();
   const range=$('#range'),custom=listTab()&&(list.from!==undefined||list.to!==undefined);
   range.hidden=!(section.id==='home'||section.id==='players'||section.id==='games'||listTab());
   range.querySelectorAll<HTMLElement>('[data-range]').forEach(b=>{const on=!custom&&String(ranges[section.id])===b.dataset.range;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
@@ -271,6 +275,7 @@ async function load(){
   try{
     if(tab==='promo')await promoTab.load(content);
     else if(tab==='support')await supportTab.load(content);
+    else if(tab==='support-settings')await supportSettings.load(content);
     else if(tab==='games')await gamesTab.load(content);
     else if(tab==='casino')await casinoTab.load(content);
     else if(tab==='access')await accessTab.load(content);
@@ -389,7 +394,7 @@ async function playerList(){
     return`<tr><td>${playerLink(p.id,p.name,p.email??'')}</td><td class="number main"><strong>${wallet?money(wallet.available):'<span class="muted">нет</span>'}</strong></td><td class="number" data-label="Поставил">${money(p.stakes)}</td><td class="number" data-label="Выиграл">${money(p.payouts)}</td><td class="number ${tone(p.ggr)}" data-label="Казино">${signed(p.ggr)}</td><td class="state"><span class="badge ${p.blocked?'review':'finished'}">${p.blocked?'Закрыты':'Открыты'}</span></td></tr>`;}).join(''),'За этот период никто не играл и не платил.',6,'players')
     +(found?'':pager(r.playerCount,page))+`<p class="panel-note">${more?'Показаны первые 25 игроков, уточни поиск. ':''}Суммы в USDT.</p>`;
 }
-const AUDIT_ACTION:Record<string,string>={'access-key-add':'Добавлен ключ входа','access-key-remove':'Удалён ключ входа','access-code':'Вход по запасному коду','access-codes':'Новые запасные коды','access-enter':'Вход в кабинет','access-confirm':'Подтверждение денег','promo-active':'Промокод включён','promo-paused':'Промокод приостановлен','promo-recipients':'Список рассылки загружен','promo-mailing-start':'Рассылка запущена','promo-mailing-pause':'Рассылка на паузе',adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино','chain-casino-send':'Деньги казино отправлены','chain-casino-cancel':'Вывод денег казино отменён'};
+const AUDIT_ACTION:Record<string,string>={'access-key-add':'Добавлен ключ входа','access-key-remove':'Удалён ключ входа','access-code':'Вход по запасному коду','access-codes':'Новые запасные коды','access-enter':'Вход в кабинет','access-confirm':'Подтверждение денег','support-assistant-on':'Помощник поддержки включён','support-assistant-off':'Помощник поддержки выключен','support-hints':'Изменены подсказки помощнику','support-limits':'Изменены лимиты помощника','support-operator-add':'Добавлен оператор поддержки','support-operator-remove':'Убран оператор поддержки','promo-active':'Промокод включён','promo-paused':'Промокод приостановлен','promo-recipients':'Список рассылки загружен','promo-mailing-start':'Рассылка запущена','promo-mailing-pause':'Рассылка на паузе',adjust:'Изменение баланса',block:'Операции приостановлены',unblock:'Операции открыты',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения без списания','chain-deposit-writeoff':'Списание пропавшего пополнения','chain-deposit-return':'Возврат списанного пополнения','chain-limit-set':'Изменение лимита кассы','chain-casino-request':'Вывод денег казино','chain-casino-send':'Деньги казино отправлены','chain-casino-cancel':'Вывод денег казино отменён'};
 /** Their audit rows name the owner in place of a player: the journal needs an account. */
 const AUDIT_NO_PLAYER=new Set(['chain-resume','chain-payout-resume','chain-limit-set','chain-casino-request','chain-casino-send','chain-casino-cancel']);
 const AUDIT_STATE:Record<string,string>={completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'};
@@ -399,8 +404,8 @@ async function auditList(){
   const exact=found.find(p=>p.email.toLowerCase()===wanted||p.id===wanted),ids=exact?[exact]:found;
   if(searches.audit&&ids.length!==1)return`<div class="table-empty">${ids.length?'Нашлось несколько игроков. Укажи точную почту или номер одного.':'Игрок не найден.'}</div>`;
   const result:{count:number;rows:any[]}=await api('audit',{page,...auditDates,...(ids.length?{playerId:ids[0].id}:{})});
-  return cards('<th>Время</th><th>Действие</th><th>Игрок</th><th>Кто</th><th>Причина</th><th>Состояние</th>',result.rows.map(r=>`<tr><td class="date-cell">${h(date(Number(r.created_at)))}</td><td><strong>${h(AUDIT_ACTION[r.action]??r.action)}</strong><small>${h(r.source==='chain'?'Сети':r.source==='access'?'Вход в кабинет':r.source==='promo'?'Промокоды':SOURCE_NAMES[r.source as FinanceSource]??'Прежняя касса')}</small></td>
-    <td data-label="Игрок">${r.source==='access'||r.source==='promo'||AUDIT_NO_PLAYER.has(r.action)?'<span class="muted">Без игрока</span>':playerLink(r.player_id,r.player_name)}</td><td class="actor" data-label="Кто">${h(actorName(r.actor_id,r.actor_name))}</td><td class="reason" data-label="Причина" title="Номер действия: ${h(r.command_id)}">${h(r.reason)||'<span class="muted">нет</span>'}</td><td class="state"><span class="badge ${r.state==='completed'?'finished':r.state==='rejected'?'failed':'review'}">${h(AUDIT_STATE[r.state]??r.state)}</span></td></tr>`).join(''),'Действий пока нет.',6,'audit')+pager(result.count,page);
+  return cards('<th>Время</th><th>Действие</th><th>Игрок</th><th>Кто</th><th>Причина</th><th>Состояние</th>',result.rows.map(r=>`<tr><td class="date-cell">${h(date(Number(r.created_at)))}</td><td><strong>${h(AUDIT_ACTION[r.action]??r.action)}</strong><small>${h(r.source==='chain'?'Сети':r.source==='access'?'Вход в кабинет':r.source==='promo'?'Промокоды':r.source==='support'?'Поддержка':SOURCE_NAMES[r.source as FinanceSource]??'Прежняя касса')}</small></td>
+    <td data-label="Игрок">${r.source==='access'||r.source==='promo'||r.source==='support'||AUDIT_NO_PLAYER.has(r.action)?'<span class="muted">Без игрока</span>':playerLink(r.player_id,r.player_name)}</td><td class="actor" data-label="Кто">${h(actorName(r.actor_id,r.actor_name))}</td><td class="reason" data-label="Причина" title="Номер действия: ${h(r.command_id)}">${h(r.reason)||'<span class="muted">нет</span>'}</td><td class="state"><span class="badge ${r.state==='completed'?'finished':r.state==='rejected'?'failed':'review'}">${h(AUDIT_STATE[r.state]??r.state)}</span></td></tr>`).join(''),'Действий пока нет.',6,'audit')+pager(result.count,page);
 }
 const EXPORT_PAGES=50;
 /** Everything the filters show, page after page, as one table for a spreadsheet. */

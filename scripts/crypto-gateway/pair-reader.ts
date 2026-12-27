@@ -42,6 +42,22 @@ export function pairReader(rpc: ProviderPair, again: string, tag: BlockTag = 'la
 export type PairReader = ReturnType<typeof pairReader>;
 
 /**
+ * The providers that do not know the state of the network at its finalized block, where the launch and the payment service read: free nodes often keep
+ * the latest blocks alone, and on Arbitrum and BNB Chain the finalized one is older than that. Asked before anything is paid for.
+ */
+export async function withoutFinalState(rpc: ProviderPair, address: string): Promise<('primary' | 'secondary')[]> {
+  const knows = async (provider: Rpc) => {
+    for (let i = 0; i < READ_RETRY.attempts; i++) {
+      if (i) await pause();
+      try { await provider.call<string>('eth_getCode', [address, 'finalized']); return true; } catch (error) { if (!(error instanceof RpcError)) throw error; }
+    }
+    return false;
+  };
+  const [primary, secondary] = await Promise.all([knows(rpc.primary), knows(rpc.secondary)]);
+  return [...(primary ? [] : ['primary' as const]), ...(secondary ? [] : ['secondary' as const])];
+}
+
+/**
  * What a transaction just made must show, read (alike at both providers) until `done` accepts it, READ_RETRY.attempts times: a provider
  * still behind the block of the receipt answers the old state. Returns the last answer; the caller tells "not visible yet" from "wrong".
  */

@@ -24,7 +24,8 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES,
+  WALLET_WATCH_MS, WALLET_WATCH_QUERIES, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
@@ -202,7 +203,8 @@ class FakeRpc implements PayoutRpc {
   async blockNumber() { this.check('blockNumber'); return this.chain.head; }
   /** eth_getLogs over the Transfer logs of every receipt in the range, filtered like a node: contracts, then senders and recipients. */
   async transfers(filter: LogFilter) {
-    this.check('transfers');
+    // Without recipients it is the look at the casino wallet (WALLET_WATCH_MS), counted apart from the searches for a payout.
+    this.check(filter.recipients.length ? 'transfers' : 'outgoing');
     assert.ok(filter.toBlock - filter.fromBlock < 500n, 'within maxBlockRange');
     const topic = (list: string[] | undefined, value: string) => !list?.length || list.map(addressTopic).includes(value);
     return [...this.chain.receipts.values()].filter(r => r.blockNumber >= filter.fromBlock && r.blockNumber <= filter.toBlock && r.blockNumber <= this.chain.head)
@@ -1658,17 +1660,31 @@ test('on an OP Stack network the coin reserve includes the L1 data fee: short of
 
 test('the gas ceiling of one payout is per network: Arbitrum takes a large estimate, elsewhere the payout waits with a truthful text', async () => {
   const f = await fixture();
-  f.chain.gasEstimate = 400_000n;
+  f.chain.gasEstimate = 310_000n;
   const player = await f.player(100_000_000n);
   const view = await f.request(player, 10_000_000n);
   f.advance(MINUTE); await f.step();
   assert.equal((await f.row(view.id)).state, 'queued');
   const [alert] = f.codes('payout-estimate');
-  assert.deepEqual([alert.params!.cause, alert.params!.gas, alert.params!.cap], ['gas', '400000', '300000']);
+  assert.deepEqual([alert.params!.cause, alert.params!.gas, alert.params!.cap], ['gas', '403000', '400000']);
   const text = alertText(alert);
-  assert.match(text.title, /требует 400000 газа, а на один вывод разрешено не больше 300000/);
+  assert.match(text.title, /требует 403000 газа, а на один вывод разрешено не больше 400000/);
   assert.ok(!/паузе|заморожен/.test(text.advice));
   assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait?.reason, 'gas-cap');
+
+  // At the very limit there is no room for the units a repeated signature adds: it waits with the same text instead of failing.
+  const edge = await fixture();
+  edge.chain.gasEstimate = 307_690n;
+  const last = await edge.request(await edge.player(100_000_000n), 10_000_000n);
+  edge.advance(MINUTE); await edge.step();
+  assert.deepEqual([(await edge.row(last.id)).state, edge.codes('payout-estimate').map(a => a.params!.gas)], ['queued', ['399997']]);
+
+  // The first payout to a wallet without the coin: 240 641 with a plain coin, 23 500 more with the USDT of Polygon (27.12.2026).
+  const first = await fixture();
+  first.chain.gasEstimate = 264_200n;
+  const newcomer = await first.request(await first.player(100_000_000n), 10_000_000n);
+  first.advance(MINUTE); await first.step();
+  assert.deepEqual([(await first.row(newcomer.id)).state, Number((await first.row(newcomer.id)).gas_limit)], ['sending', 343_460]);
 
   const g = await fixture({ id: 'arbitrum-sepolia', chainId: 421614 });
   g.chain.gasEstimate = 400_000n;
@@ -2295,8 +2311,9 @@ test('the background search of a network whose waiting payouts are proven up to 
   for (let i = 0; i < 4; i++) { f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step(); }
   assert.equal(searching() - before, 0);
   f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step();
-  // chainId, finalized and blockNumber at each provider, and one eth_getLogs range of the new final blocks.
-  assert.equal(searching() - before, 8);
+  // chainId, finalized and blockNumber at each provider, and one eth_getLogs range of the new final blocks; finalized and blockNumber once
+  // more at the primary one for the look at the casino wallet.
+  assert.equal(searching() - before, 10);
   // Behind (101 ranges of new final blocks at once): from its next run on, every step searches, up to ADVANCE_SCAN_QUERIES ranges, until
   // it has caught up.
   f.chain.head += 50_200n; f.chain.finalize();
@@ -2308,9 +2325,39 @@ test('the background search of a network whose waiting payouts are proven up to 
   before = searching();
   f.advance(5_000); await f.step();
   assert.ok(searching() - before > 0, 'the last part of the history');
+  // The look at the casino wallet has the same blocks to read, ten ranges a step.
+  for (let i = 0; i < 5; i++) { f.advance(5_000); await f.step(); }
   before = searching();
   f.advance(MINUTE); await f.step();
   assert.equal(searching() - before, 0, 'caught up again');
+});
+
+test('the look at the casino wallet after a long stop goes on with every step, keeps what it read when a node refuses, and holds up no payout', async () => {
+  const f = await fixture(), player = await f.player(), range = BigInt(f.network.maxBlockRange);
+  const saved = async () => BigInt((await f.db.prepare('SELECT block FROM chain_wallet_watch').get())!.block as number);
+  await f.step();
+  const start = await saved(), transfers = f.primary.transfers.bind(f.primary);
+  let looks = 0, refuse = 4;
+  f.primary.transfers = async filter => {
+    if (!filter.recipients.length && ++looks === refuse) throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport');
+    return transfers(filter);
+  };
+  f.chain.head = start + range * 25n; f.chain.final = f.chain.head;
+  f.advance(WALLET_WATCH_MS); await f.step();
+  assert.deepEqual([looks, await saved()], [4, start + range * 3n], 'three ranges are read for good');
+  // The refused look comes again in its time; the payouts go on as if nothing was.
+  const view = await f.request(player, 10_000_000n);
+  f.advance(5_000); await f.step();
+  assert.equal(looks, 4);
+  assert.notEqual((await f.row(view.id)).state, 'queued');
+  looks = 0; refuse = 0;
+  f.advance(WALLET_WATCH_MS); await f.step();
+  assert.equal(looks, WALLET_WATCH_QUERIES);
+  assert.equal(await saved(), start + range * 13n);
+  for (const at of [23n, 25n]) { f.advance(5_000); await f.step(); assert.equal(await saved(), start + range * at); }
+  looks = 0;
+  f.advance(5_000); await f.step();
+  assert.equal(looks, 0, 'caught up');
 });
 
 test('a check hit whose search meets a provider of another chain or one behind tells the owner which provider, what went wrong and which check', async () => {
@@ -2778,6 +2825,8 @@ test('the form offers a wallet only while every deposit came from it, and the ow
   await from(await f.player(), stranger, 500_000_000n);
   assert.equal(await offered(player), checksumAddress(home));
 
+  // The offer spares typing, not the code from a letter: whoever holds a stolen session could pay from their own wallet first.
+  assert.deepEqual(await f.payouts.addressKnown(player, { id: randomUUID(), network: 'base-sepolia', address: home }), { known: false });
   // The deposit address is public: whatever a stranger sends to it, more or less, on any network, never offers the stranger's wallet.
   for (const [units, network, end] of [[1_000_000n, 'base-sepolia'], [900_000_000n, 'base-sepolia'], [1_000_000n, 'base'], [50_000_000n, 'base-sepolia', 'returned'],
     [50_000_000n, 'base-sepolia', 'closed']] as const) {

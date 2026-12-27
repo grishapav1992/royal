@@ -7,6 +7,7 @@ import { AdminConfirmation } from '../server/admin/confirmation';
 import { installAuth } from '../server/authRoutes';
 import { installFinanceAdmin } from '../server/admin/routes';
 import { installPromoCodes } from '../server/promo/routes';
+import { SupportAssistant } from '../server/support/assistant';
 import { SupportFacts } from '../server/support/facts';
 import { installSupport } from '../server/support/routes';
 import { SupportStore } from '../server/support/store';
@@ -51,8 +52,15 @@ setInterval(() => { clock = Date.now(); }, 1000);
 
 const app = express(), confirmation = new AdminConfirmation(accounts, undefined, true);
 installAuth(app); installPromoCodes(app, { worker: false, confirmation });
-installSupport(app, { store: accounts, support, facts: new SupportFacts(withCashier, money as never), confirmation, worker: false, env: process.env });
-installFinanceAdmin(app, accounts, process.env, { confirmation, serveAdminHtml: false });
+// The assistant of the stand asks no paid service: it repeats what it was told, so an edit of the hints is seen in the trial.
+const said = (async (_url: string, init: RequestInit) => {
+  const { messages } = JSON.parse(String(init.body)), hints = /ПОДСКАЗКИ АДМИНИСТРАТОРА КЛУБА\n([\s\S]*?)\n\nКак пользоваться/.exec(messages[0].content)?.[1], question = JSON.stringify(messages.at(-1));
+  const reply = question.includes('ромокод не') ? 'Проверь срок кода и почту, с которой ты входишь. Если всё верно, напиши, что показывает страница после ввода.' : hints ? 'По подсказке: ' + hints : 'Точного времени я не знаю. Ответ оператора появится здесь, в чате.';
+  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply, next: 'answer', reason: 'unknown', topic: '', why: '', operation: null }) } }] });
+}) as unknown as typeof fetch;
+const assistant = new SupportAssistant(said, () => [{ name: 'a6api', key: 'stand', model: 'stand', url: 'http://stand.test' }]);
+const desk = installSupport(app, { assistant, store: accounts, support, facts: new SupportFacts(withCashier, money as never), confirmation, worker: false, env: process.env });
+installFinanceAdmin(app, accounts, process.env, { confirmation, operator: desk.operator, serveAdminHtml: false });
 const server = app.listen(apiPort, '127.0.0.1');
 const api = `http://127.0.0.1:${apiPort}`;
 const vite = await createServer({ configFile: false, root: process.cwd(), optimizeDeps: { entries: ['admin.html'] }, server: { host: '127.0.0.1', port: webPort, strictPort: true, hmr: false, proxy: { '/api': api } } });

@@ -4,7 +4,7 @@ import { checksumAddress } from '../../server/chain-gateway/address';
 import { ZERO_ADDRESS } from '../../server/chain-gateway/config';
 import { addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeOwnersWithCode, uint64Answer, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
-import { factoryBuild, setSweeperCall, sweeperAnswer, SWEEPER_SELECTOR } from '../../server/chain-gateway/transaction';
+import { dearState, factoryBuild, setSweeperCall, sweeperAnswer, SWEEPER_SELECTOR } from '../../server/chain-gateway/transaction';
 import {
   decimalUnits, launchPlan, standingPlan, launchProviders, launchSettings, limitLines, limitsFault, money, MODULE_NAMES, percent, rawLimits, release, sameLimits, sameOwners, settingsText,
   TEST_ACCOUNTS, type Coin, type LaunchPlan, type LaunchSettings, type Names,
@@ -31,6 +31,8 @@ import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageE
 const label = (address: string) => checksumAddress(address);
 /** Gas an operation reserves at most, for the cost printed before the signature; the transaction itself is estimated when it is sent. */
 export const OPERATION_GAS = 250_000n;
+/** The same where new state is dear (dearState): new limits write up to six slots there. */
+const DEAR_OPERATION_GAS = 1_200_000n;
 export const OPERATIONS = ['status', 'pause', 'resume', 'limits', 'apply', 'cancel', 'payer', 'sweeper'] as const;
 export type OperationName = typeof OPERATIONS[number];
 
@@ -286,7 +288,7 @@ export async function operate(s: LaunchSettings, name: OperationName, args: stri
     description: operation.check };
   // Only said here and checked again before the sending: a provider that does not answer this must not stand in the way of a pause.
   try {
-    const need = await mostFee(s.network, rpc, [[OPERATION_GAS, execSize(call.data, threshold)]]), has = await read.eth(s.deployer);
+    const need = await mostFee(s.network, rpc, [[dearState(s.network) ? DEAR_OPERATION_GAS : OPERATION_GAS, execSize(call.data, threshold)]]), has = await read.eth(s.deployer);
     log(`  Комиссию платит разовый ключ ${label(s.deployer)}: на нём ${formatEth(has)} ${s.network.coin}, нужно до ${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);
   } catch { log(`  Комиссию платит разовый ключ ${label(s.deployer)}. Сколько на нём ${s.network.coin}, сейчас не узнать: провайдер не ответил.`); }
   const at = await safeCallHash(s.network, read, call), signatures = ownerSignatures(await (o.service ?? safeService(s.network))(at.hash), owners, threshold, at.hash);
