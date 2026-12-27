@@ -387,9 +387,9 @@
     },
     "games/mira-bar/mira-bar.css": {
       "path": "games/mira-bar/mira-bar.css",
-      "commit": "4f5bff4bcdde9e0ee971bad176559cc7070a3b88",
-      "baseSha256": "9a889ff98cbd6b48bb0a1508ede8317d60a2020501210612e3e009bdb806046f",
-      "sha256": "9a889ff98cbd6b48bb0a1508ede8317d60a2020501210612e3e009bdb806046f"
+      "commit": "01c1315edc70e721c6dd53bd615eeeda3da5b82b",
+      "baseSha256": "c5cc64a2a9597b2aaddf57602fc83a3dae1d7e0c0d32f4d13227b5da80332280",
+      "sha256": "c5cc64a2a9597b2aaddf57602fc83a3dae1d7e0c0d32f4d13227b5da80332280"
     },
     "games/mira-bar/mira.ts": {
       "commit": "6e6a84a2fbf241fc358862f44130503b02d33991",
@@ -721,9 +721,9 @@
     },
     "src/ui/slotKit/SlotPhoneFit.ts": {
       "path": "src/ui/slotKit/SlotPhoneFit.ts",
-      "commit": "4f5bff4bcdde9e0ee971bad176559cc7070a3b88",
-      "baseSha256": "3ed19a8debda57bdd7bf6b7c01b526a549aa5ade971cb32ff3a6d37879e4930f",
-      "sha256": "3ed19a8debda57bdd7bf6b7c01b526a549aa5ade971cb32ff3a6d37879e4930f"
+      "commit": "01c1315edc70e721c6dd53bd615eeeda3da5b82b",
+      "baseSha256": "5ccdb77f29f7570072b714d57ff53b6f2890a112381cedc15f6e7bd1bcf568d0",
+      "sha256": "5ccdb77f29f7570072b714d57ff53b6f2890a112381cedc15f6e7bd1bcf568d0"
     },
     "src/ui/stakeSelection.ts": {
       "commit": "6e6a84a2fbf241fc358862f44130503b02d33991",
