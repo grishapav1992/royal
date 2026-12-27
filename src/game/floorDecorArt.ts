@@ -406,18 +406,24 @@ function drawTableLamp(c: Paint) {
   c.fillStyle = '#2f5a46'; c.beginPath(); c.moveTo(4, 46); c.lineTo(16, 24); c.lineTo(44, 24); c.lineTo(56, 46); c.closePath(); c.fill();
   rect(c, 2, 44, 56, 4, '#d7b785'); ellipse(c, 30, 48, 18, 3, '#fff1c4');
 }
-function drawGardenPath(g: Phaser.GameObjects.Graphics) {
+function drawGardenPath(scene: Phaser.Scene) {
   const { x, y, w, h } = WINTER_GARDEN;
+  // Drawn in strips, so the camera takes only the part of the garden it sees. All the grass stays under the stones.
+  const strips = () => {
+    const made = Array.from({ length: Math.ceil(w / 320) }, () => scene.add.graphics().setDepth(.03));
+    return (at: number) => made[Math.max(0, Math.min(made.length - 1, Math.floor((at - x) / 320)))]!;
+  };
+  const grass = strips(), stones = strips();
   // Tufts of grass scattered over the lawn, the same on every visit.
   let seed = 7;
   const next = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
   for (let i = 0; i < 260; i++) {
     const tx = x + 20 + next() * (w - 40), ty = y + 20 + next() * (h - 60), shade = next() < .5 ? 0x4a7a52 : 0x5e8f5e;
-    g.lineStyle(1.6, shade, .75);
+    const g = grass(tx).lineStyle(1.6, shade, .75);
     for (const lean of [-4, 0, 4]) g.lineBetween(tx, ty, tx + lean, ty - 7 - Math.abs(lean) * .3);
   }
   for (let px = x + 30; px < x + w - 20; px += 34) {
-    const py = y + h * .48 + Math.sin(px / 260) * 70;
+    const py = y + h * .48 + Math.sin(px / 260) * 70, g = stones(px);
     g.fillStyle(0x6b6656, .55).fillEllipse(px, py + 3, 30, 14);
     g.fillStyle(0xb9b09a, .7).fillEllipse(px, py, 28, 12);
     g.fillStyle(0xd6cdb4, .35).fillEllipse(px - 4, py - 2, 12, 4);
@@ -449,7 +455,7 @@ export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects 
       objects.lights.push(scene.add.ellipse(x, y, w, h, 0xf6e3ab, .045).setDepth(.035));
   }
   if (hall === 'tables') {
-    drawGardenPath(scene.add.graphics().setDepth(.03));
+    drawGardenPath(scene);
     for (const [x, y, w, h] of [[2460, 560, 300, 150], [3300, 520, 260, 120], [4450, 1000, 260, 120], [562, 420, 300, 160]] as const)
       objects.lights.push(scene.add.ellipse(x, y, w, h, 0xf6e3ab, .045).setDepth(.035));
   }

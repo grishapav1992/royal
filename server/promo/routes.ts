@@ -20,11 +20,12 @@ const errorStatus = (error: unknown) => error instanceof PromoError || error ins
 
 /** Player and administration endpoints. Administration is mounted before the finance cabinet, which answers 404 for unknown paths. */
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;
-  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation;
+  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string;
   /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;
   leftLetters?: LeftLetters } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
-  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
+  const promo = options.promo ?? new PromoStore(store.progression.db, { cashSchema: options.cashSchema,
+    prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
   const mailer = options.mailer ?? mailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);
   const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);
@@ -166,11 +167,12 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     await note(actorId, 'promo-mailing-pause', 'Промокод ' + await codeOf(body.campaignId));
     return result;
   }));
+  app.post('/api/admin/promo/preview', admin((_actorId, req) => promo.preview(req.body)));
   app.post(['/api/admin/promo/issue', '/api/admin/promo/invitations'], admin(async (actorId, req) => {
     const inviting = /\/invitations\/?$/i.test(req.path);
     if (inviting && !inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     const value = req.body as Record<string, unknown> | undefined;
-    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players'].includes(k) && !(inviting && k === 'adultsOnly'))) throw new PromoError(400, 'Некорректная выдача.');
+    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players', inviting ? 'adultsOnly' : 'levels'].includes(k))) throw new PromoError(400, 'Некорректная выдача.');
     if (inviting) {
       await promo.ready;
       return invitePlayers(promo.db, actorId, value, Date.now(), confirmed(req));

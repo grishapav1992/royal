@@ -293,12 +293,14 @@ export class FloorLife {
     for (const member of this.staff) {
       const npc = STAFF_NPC[member.id];
       // Staff of the floors not in view are inactive, not destroyed: they still take their sheet.
-      if (npc) loadNpcTexture(scene, npc, key => { if (member.sprite.scene) member.paint(key, npc); });
+      if (npc) loadNpcTexture(scene, npc, key => { if (member.sprite.scene) { member.paint(key, npc); this.keepHidden(member); } });
     }
     if (this.decor.fountains.length) this.water = scene.add.graphics().setDepth(Math.max(...this.decor.fountains.map(f => f.y + 28 * f.k)) + .5);
     if (this.decor.parrot) this.parrot = scene.add.graphics().setDepth(this.decor.parrot.y - .2);
     if (hall === 'tables') this.book = scene.add.graphics().setDepth(READING_CHAIR.y + 16);
   }
+  /** A sheet can arrive while another hall is in view: its worker must not appear there. */
+  private keepHidden(member: Staff) { if (!this.active) { member.sprite.setVisible(false); member.shadow.setVisible(false); } }
   private buildArcade() {
     const s = this.scene;
     const seat = MUSIC_SALON.pianistSeat, aside = MUSIC_SALON.pianistAside;
@@ -313,7 +315,7 @@ export class FloorLife {
     const pianistStaff = new Staff(s, 'pianist', 0, PIANIST, pianist, 0);
     this.staff.push(pianistStaff);
     // The painted pianist replaces the code-drawn one as soon as his sheet arrives.
-    loadPianistTexture(s, key => { if (pianistStaff.sprite.scene) pianistStaff.retexture(key, PIANIST_SCALE); });
+    loadPianistTexture(s, key => { if (pianistStaff.sprite.scene) { pianistStaff.retexture(key, PIANIST_SCALE); this.keepHidden(pianistStaff); } });
     const waiter = new Route([
       { at: { x: 430, y: 610 }, wait: 7000, facing: 'left', tag: 'bar' },
       { at: { x: 420, y: 1050 }, wait: 5000, facing: 'left', tag: 'serve' },

@@ -5,6 +5,7 @@ import type { Facing } from '../shared/movement';
 import { drawProfileArm, profileArmPose, profileBodyPose } from './profileWalk';
 import { frontalArmPose, frontalBodyPose } from './frontalWalk';
 import { CHARACTER_WALK_FRAMES, CHARACTER_WALK_FRAME_RATE } from './characterAnimation';
+import { restCanvas } from './phoneTextures';
 
 /** What a member of the club staff holds. The item is drawn in the same frame as the hand that holds it. */
 export type StaffProp = 'tray-drinks' | 'tray-flutes' | 'can' | 'mop';
@@ -228,5 +229,6 @@ export function createStaffTexture(scene: Phaser.Scene, serialized: string, prop
     animate({ key: `${key}-work-${facing}`, frames: frames(STAFF_WORK_FRAME, 6), frameRate: 6, repeat: -1 });
   });
   texture.refresh();
+  restCanvas(texture);
   return key;
 }

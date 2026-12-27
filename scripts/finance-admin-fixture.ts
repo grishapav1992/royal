@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { accounts } from '../server/accounts';
 import { installAuth } from '../server/authRoutes';
 import { installFinanceAdmin } from '../server/admin/routes';
+import { installPromoCodes } from '../server/promo/routes';
 import { CryptoStore } from '../server/crypto/store';
 import { paymentFinanceReport } from '../server/admin/paymentFinance';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
@@ -276,7 +277,24 @@ accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'
   :String(action).startsWith('chain-casino')?casinoAction(action,actorId,value)
   :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value)
   :String(action).startsWith('chain-deposit-')?depositAction(action,actorId,value):paymentAdmin(action,actorId,value);
-const app=express();installAuth(app);installFinanceAdmin(app);
+const app=express();installAuth(app);
+const { promo } = installPromoCodes(app, { worker: false });
+const campaign = await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'ROYAL50', type: 'freespin_instant',
+  title: 'Подарок клуба', description: '', freeSpinCount: 50, freeSpinStakeUnits: '100000', bonusPercent: null,
+  maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 });
+const progress = accounts.progression;
+const setLevel = (id: string, level: number) => promo.db.prepare('INSERT INTO progression_players VALUES(?,?,?,?,?,?)')
+  .run(id, progress.environment + ':' + progress.locationId, progress.policy.version, progress.policy.levels[level - 1].xp, '0', level);
+await setLevel(player.account.id, 12);
+for (let i = 1; i <= 27; i++) {
+  const id = randomUUID();
+  await promo.db.prepare('INSERT INTO accounts(id,email,name,password,created_at) VALUES(?,?,?,?,?)')
+    .run(id, `guest${i}@example.test`, `Guest_${i}`, 'test', Date.now());
+  await setLevel(id, i + 12);
+  if (i === 1) await promo.issue(owner.account.id, { id: randomUUID(), campaignId: campaign.id, players: [id] });
+  if (i === 2) await promo.db.prepare('INSERT INTO finance_player_controls VALUES(?,true,?,?,?)').run(id, 'test', Date.now(), owner.account.id);
+}
+installFinanceAdmin(app);
 app.get('/healthz',(_req,res)=>res.json({ok:true}));
 app.post('/fixture/casino',express.json(),(req,res)=>{void(async()=>{
   const {sign,mine,final}=req.body;

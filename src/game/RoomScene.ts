@@ -1,5 +1,6 @@
 import { language, t as translateText, tr } from '../i18n/index';
 import { type StreetResidentId } from './streetDetails';
+import { skipOffscreen } from './offscreen';
 import { cabinetSeat, type GameReaction } from '../shared/cabinetSeating';
 import { playerRecoveryPoint } from '../shared/playerRecovery';
 import { drawCabinetStool } from './cabinetStoolArt';
@@ -28,7 +29,8 @@ import { atElevator, canTravelByElevator, elevatorDock } from '../shared/elevato
 import { drawElevator } from './elevatorArt';
 import Phaser from 'phaser';
 import { COLORS } from './art';
-import { createDetailedArt } from './materials';
+import { ART_RESOLUTION, createDetailedArt } from './materials';
+import { createHallArt } from './interiorArt';
 import { preloadCabinetArtwork } from './cabinetArtwork';
 import catImages from './catImages.json';
 import { BackgroundImages } from './BackgroundImages';
@@ -38,7 +40,7 @@ import { PLANTS } from '../shared/furniture';
 import { GAME_TABLES, gameTable, isStandingSeat, isTableGame, tableArea, tableEntry, tableOfSeat, tablesOf, type GameTable } from '../shared/gameTables';
 import { TableStatus } from './tableStatus';
 import { Referee } from './Referee';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterCadence, characterMountTexture, drinkTexture, type Facing } from './characters';
+import { createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterCadence, characterMountTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -91,6 +93,7 @@ import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigati
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { cutName } from '../ui/tableTexts';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
+import { parkTextures, savePhoneMemory } from './phoneTextures';
 /** How high a jump lifts the drawn character above its shadow at the top of the arc. */
 const JUMP_HEIGHT = 28;
 export { CABINETS, type Cabinet };
@@ -222,6 +225,7 @@ export class RoomScene extends Phaser.Scene {
     super('room'); this.onNear = options.onNear; this.onPlay = options.onPlay; this.onReady = options.onReady;
   }
   preload() {
+    savePhoneMemory(this.game);
     preloadToiletResident(this);
     preloadToiletMerchant(this);
     preloadHouseGuard(this);
@@ -242,51 +246,10 @@ export class RoomScene extends Phaser.Scene {
   }
   deferDecorations(ms = 12000) { this.decorationResumeAt = Math.max(this.decorationResumeAt, performance.now() + ms); this.catArtwork?.pause(ms); }
   create() {
+    skipOffscreen(this);
     prepareToiletResident(this);
     createDetailedArt(this);
-    createCharacters(this);
-    for(const hall of Object.keys(HALLS) as HallId[]){
-      const before=new Set(this.children.list);this.hall=hall;
-      if(hall==='street'){
-        // While aiming a snowball, a click on a door, person, stair or bench is the target, not a walk.
-        const unlessAiming=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.streetPlay?.isAiming)action(...args);};
-        this.street=new StreetRenderer(this,unlessAiming(()=>this.approachFloor('arcade')),unlessAiming((id:StreetResidentId)=>this.approachStreetResident(id)),unlessAiming((point:Point)=>this.useRoofStairs(point)),this.streetView,this.hallObjects,unlessAiming(()=>this.useStairWindow(true)),unlessAiming((seats:readonly string[])=>this.approachStreetBench(seats)),()=>this.takeStreetPhoto());
-        this.streetPhoto=new StreetPhoto(this,()=>this.takeStreetPhoto());
-        this.streetPlay=new StreetPlay(this,this.snowHooks(point=>this.street?.snowLanded(point)));
-        this.streetPlay.setSnowmen(this.streetSnowmen);
-        this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
-        continue;
-      }
-      if(hall==='roof'){
-        const unlessAimingOnRoof=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.roofPlay?.isAiming)action(...args);};
-        this.rooftop=new RooftopRenderer(this,unlessAimingOnRoof(()=>this.approachFloor('street')),unlessAimingOnRoof(()=>this.approachFloor('toilet')),unlessAimingOnRoof((seats:readonly string[])=>this.approachStreetBench(seats)));
-        const launch=()=>{this.network?.street?.('firework');};
-        this.roofPlay=new StreetPlay(this,this.snowHooks(()=>{}),{hall:'roof',kiosk:false,roll:false,extra:{id:'roof-firework',label:()=>translateText('Запустить фейерверк · E'),visible:self=>nearFireworks(self),run:launch}});
-        this.roofAtmosphere=new StreetAtmosphere(this,{lights:false,pigeons:false});
-        this.roofFireworks=new RoofFireworks(this,unlessAimingOnRoof(()=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge='street-play';this.streetPlayArrival={point:ROOF_FIREWORKS.approach,arrive:launch};this.goTo(ROOF_FIREWORKS.approach);}));
-        this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
-        continue;
-      }
-      if(hall==='toilet'){
-        this.toilet=new ToiletRenderer(this,()=>this.approachFloor('roof'),this.rooftop?.mapCanvas,()=>this.approachFloor('github'),()=>this.approachToiletMerchant());
-        const snow=this.snowHooks(()=>{});
-        this.toiletPlay=new ToiletPlay(this,{send:type=>snow.send(type),approach:snow.approach,sit:seat=>this.approachSeat(seat),stand:()=>this.stand(),selfie:()=>this.takeMirrorSelfie(),online:snow.online});
-        this.toiletSelfie=new StreetPhoto(this,()=>this.takeMirrorSelfie(),'mirror');
-        this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
-        continue;
-      }
-      this.drawRoom();
-      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion,point=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);}));
-      this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));
-      if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}
-      drawActivities(this,(id,table)=>this.approachActivity(id,table),hall);
-      if(hall==='tables')this.referee=new Referee(this,()=>this.reducedMotion);
-      for (const link of hallLinks(hall)) this.drawDoor(link);
-      if(hall==='github')drawCardStairWindow(this,()=>this.useStairWindow(true));
-      drawElevator(this, hall, () => this.approachElevator());
-      if(hall==='arcade')this.securityDoor=new SecurityDoor(this);
-      this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
-    }
+    this.buildHall('arcade');
     this.showHall('arcade');
     this.marker = this.add.circle(0, 0, 12, COLORS.lime, .08).setStrokeStyle(1.5, COLORS.lime, .8).setVisible(false).setDepth(1);
     this.halo = this.add.ellipse(540, 572, 48, 19, COLORS.lime, .11).setStrokeStyle(1, COLORS.lime, .7);
@@ -333,6 +296,69 @@ export class RoomScene extends Phaser.Scene {
     this.guard = new SecurityGuard(this);
     this.onReady();
     this.time.delayedCall(0, () => this.loadCatArtwork());
+  }
+  /** The first character, for the picture in the page around the room. */
+  portrait(){return this.textures.getBase64(characterTexture(this,0),'down-6');}
+  /** Objects and artwork of a hall are made when it is first seen: all of them at once take over a gigabyte. */
+  private buildHall(hall:HallId){
+    if(this.hallObjects.has(hall))return;
+    // The toilet window looks out on the roof.
+    if(hall==='toilet')this.buildHall('roof');
+    const shown=this.hall,before=new Set(this.children.list);
+    this.hall=hall;
+    this.drawHall(hall);
+    this.hall=shown;
+    const objects=this.children.list.filter(object=>!before.has(object));
+    this.hallObjects.set(hall,objects);
+    // Later objects cover earlier ones of equal depth, so people and marks stay above a new floor.
+    const placed=new Set([...this.hallObjects.values()].flat());
+    for(const object of this.children.list.filter(object=>!placed.has(object)))this.children.bringToTop(object);
+    if(hall!==shown){this.showObjects(objects,false);this.floorLife.get(hall)?.setActive(false);}
+    if(this.reducedMotion)this.tweens.pauseAll();
+  }
+  private showObjects(objects:Phaser.GameObjects.GameObject[],shown:boolean){
+    for(const object of objects){
+      (object as Phaser.GameObjects.Image).setVisible(shown);object.setActive(shown);
+      if(object.input)object.input.enabled=shown;
+    }
+  }
+  private drawHall(hall:HallId){
+    if(hall==='street'){
+      // While aiming a snowball, a click on a door, person, stair or bench is the target, not a walk.
+      const unlessAiming=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.streetPlay?.isAiming)action(...args);};
+      this.street=new StreetRenderer(this,unlessAiming(()=>this.approachFloor('arcade')),unlessAiming((id:StreetResidentId)=>this.approachStreetResident(id)),unlessAiming((point:Point)=>this.useRoofStairs(point)),this.streetView,id=>{this.buildHall(id);return this.hallObjects.get(id);},unlessAiming(()=>this.useStairWindow(true)),unlessAiming((seats:readonly string[])=>this.approachStreetBench(seats)),()=>this.takeStreetPhoto());
+      this.streetPhoto=new StreetPhoto(this,()=>this.takeStreetPhoto());
+      this.streetPlay=new StreetPlay(this,this.snowHooks(point=>this.street?.snowLanded(point)));
+      this.streetPlay.setSnowmen(this.streetSnowmen);
+      return;
+    }
+    if(hall==='roof'){
+      const unlessAimingOnRoof=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.roofPlay?.isAiming)action(...args);};
+      this.rooftop=new RooftopRenderer(this,unlessAimingOnRoof(()=>this.approachFloor('street')),unlessAimingOnRoof(()=>this.approachFloor('toilet')),unlessAimingOnRoof((seats:readonly string[])=>this.approachStreetBench(seats)));
+      const launch=()=>{this.network?.street?.('firework');};
+      this.roofPlay=new StreetPlay(this,this.snowHooks(()=>{}),{hall:'roof',kiosk:false,roll:false,extra:{id:'roof-firework',label:()=>translateText('Запустить фейерверк · E'),visible:self=>nearFireworks(self),run:launch}});
+      this.roofAtmosphere=new StreetAtmosphere(this,{lights:false,pigeons:false});
+      this.roofFireworks=new RoofFireworks(this,unlessAimingOnRoof(()=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge='street-play';this.streetPlayArrival={point:ROOF_FIREWORKS.approach,arrive:launch};this.goTo(ROOF_FIREWORKS.approach);}));
+      return;
+    }
+    if(hall==='toilet'){
+      this.toilet=new ToiletRenderer(this,()=>this.approachFloor('roof'),this.rooftop?.mapCanvas,()=>this.approachFloor('github'),()=>this.approachToiletMerchant());
+      const snow=this.snowHooks(()=>{});
+      this.toiletPlay=new ToiletPlay(this,{send:type=>snow.send(type),approach:snow.approach,sit:seat=>this.approachSeat(seat),stand:()=>this.stand(),selfie:()=>this.takeMirrorSelfie(),online:snow.online});
+      this.toiletSelfie=new StreetPhoto(this,()=>this.takeMirrorSelfie(),'mirror');
+      return;
+    }
+    createHallArt(this,hall,ART_RESOLUTION);
+    this.drawRoom();
+    this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion,point=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);}));
+    this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));
+    if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}
+    drawActivities(this,(id,table)=>this.approachActivity(id,table),hall);
+    if(hall==='tables')this.referee=new Referee(this,()=>this.reducedMotion);
+    for (const link of hallLinks(hall)) this.drawDoor(link);
+    if(hall==='github')drawCardStairWindow(this,()=>this.useStairWindow(true));
+    drawElevator(this, hall, () => this.approachElevator());
+    if(hall==='arcade')this.securityDoor=new SecurityDoor(this);
   }
   private changeHall(hall:HallId){
     if(this.network||this.locked||this.isHuggingCat()||this.switching||hall===this.hall||!inHallDoor(this.player))return;
@@ -388,15 +414,14 @@ export class RoomScene extends Phaser.Scene {
     this.add.zone(link.door.entry.x,166+HALL_WALL.doorOffset,116,158).setDepth(230).setInteractive({useHandCursor:true}).on('pointerdown',()=>{this.pendingCabinet=null;this.pendingLounge=null;this.goTo(link.door.entry);});
   }
   private showHall(hall:HallId){
+    parkTextures(this,new Set([...this.hallObjects].filter(([id])=>id!==hall).flatMap(([,objects])=>objects)));
+    this.buildHall(hall);
     this.roofClickTarget=undefined;
     this.clickTargets.reset();
     for(const effect of this.pianoEffects){this.tweens.killTweensOf(effect);effect.destroy();}this.pianoEffects.clear();
     this.hall=hall;this.obstacles=hallObstacles(hall);this.details=this.hallDetails.get(hall)!;
     document.querySelector<HTMLElement>('.room-panel')!.dataset.location=hall;
-    for(const [id,objects] of this.hallObjects)for(const object of objects){
-      (object as Phaser.GameObjects.Image).setVisible(id===hall);object.setActive(id===hall);
-      if(object.input)object.input.enabled=id===hall;
-    }
+    for(const [id,objects] of this.hallObjects)this.showObjects(objects,id===hall);
     this.street?.setActive(hall==='street');
     this.streetPlay?.setActive(hall==='street');
     this.emotes?.setActive();
@@ -554,7 +579,10 @@ export class RoomScene extends Phaser.Scene {
     if (casino && HOLIDAY_FOYER) this.holiday = new HolidayFoyer(this, chest => this.approachTree(chest));
     const cardTables = cabinetsInHall(this.hall).filter(cabinet=>isCardGame(cabinet.id));
     if (cardTables.length) {
-      this.cardTables = new CardTablesRenderer(this, cardTables, id=>this.approach(id));
+      this.cardTables = new CardTablesRenderer(this, cardTables, id=>this.approach(id), object=>{
+        const hall=this.hallObjects.get('github');
+        if(hall){hall.push(object);this.showObjects([object],this.hall==='github');}
+      });
       for (const [id, stool] of this.cardTables.stools) this.cabinetStools.set(id, stool);
     }
     cabinetsInHall(this.hall).forEach(cabinet => {

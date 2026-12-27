@@ -15,6 +15,7 @@ import {
 
 import { hasInvitation, materializeInvitation, prepareInvitations, PromoError, validInvite } from './invitations';
 import { prepareMailingTables } from './mailing';
+import { issueByLevel, previewByLevel, readLevels } from './recipients';
 export { PromoError };
 const fail = (status: number, message: string): never => { throw new PromoError(status, message); };
 
@@ -41,7 +42,7 @@ export class PromoStore {
   readonly environment: string;
   private attempts = new Map<string, number[]>();
   constructor(readonly db: PostgresDatabase, private options: { prerequisite?: Promise<unknown>; now?: () => number;
-    locationId?: string; environment?: string; redeemAttemptsPerMinute?: number;
+    locationId?: string; environment?: string; cashSchema?: string; redeemAttemptsPerMinute?: number;
     /** Whether money operations of the account are allowed (finance block). Deposit rewards wait while it is false. */
     moneyAllowed?: (accountId: string) => Promise<boolean> } = {}) {
     this.locationId = options.locationId ?? PROGRESSION_LOCATION;
@@ -150,6 +151,14 @@ export class PromoStore {
     return this.campaign(row!);
   }
 
+  private get recipientSource() {
+    return { db: this.db, environment: this.environment, locationId: this.locationId, cashSchema: this.options.cashSchema };
+  }
+  async preview(value: unknown) {
+    await this.ready;
+    return previewByLevel(this.recipientSource, value, this.now());
+  }
+
   /** Creates one personal instance per player. Players are account ids or emails; repeating the same command id is a replay. */
   async issue(actorId: string, value: unknown, confirm?: () => Promise<void>): Promise<PromoIssueResult> {
     await this.ready;
@@ -157,47 +166,55 @@ export class PromoStore {
     if (!v || !promoUuid(v.id) || !promoUuid(v.campaignId) || !Array.isArray(v.players) || !v.players.length
       || v.players.length > PROMO_MAX_ISSUE_PLAYERS || !v.players.every(p => typeof p === 'string' && p.trim().length > 0 && p.length <= 254))
       fail(400, `Укажи от 1 до ${PROMO_MAX_ISSUE_PLAYERS} игроков: ID или почту.`);
-    await confirm?.();
+    const levels = v.levels === undefined ? undefined : readLevels(v.levels);
     const players = [...new Set((v.players as string[]).map(p => p.trim().toLowerCase()))].sort();
-    const requestHash = hash({ campaignId: v.campaignId, players });
+    if (levels && !players.every(promoUuid)) fail(400, 'Для выдачи по уровню выбери игроков из предпросмотра.');
+    await confirm?.();
+    const requestHash = hash({ campaignId: v.campaignId, players, levels });
     return this.db.transaction(async () => {
       const old = await this.db.prepare('SELECT * FROM promo_issues WHERE id=?').get(v.id);
       if (old) {
         if (old.request_hash !== requestHash) fail(409, 'Этот номер выдачи уже использован с другим списком.');
         return { ...JSON.parse(old.result_json), replayed: true };
       }
-      const campaign = await this.db.prepare('SELECT * FROM promo_campaigns WHERE id=?').get(v.campaignId);
+      const campaign = await this.db.prepare('SELECT * FROM promo_campaigns WHERE id=? FOR SHARE').get(v.campaignId);
       if (!campaign) fail(404, 'Промокод не найден.');
       if (campaign!.state !== 'active') fail(409, 'Промокод приостановлен. Включи его перед выдачей.');
       if (Number(campaign!.valid_until) <= this.now()) fail(409, 'Срок промокода уже истёк.');
-      const notFound: string[] = [], skipped: string[] = [], now = this.now();
+      const now = this.now(), issueId = v.id as string;
       await this.db.prepare('INSERT INTO promo_issues(id,campaign_id,actor_id,request_hash,result_json,created_at) VALUES(?,?,?,?,?,?)')
-        .run(v.id, v.campaignId, actorId, requestHash, '{}', now);
-      let created = 0;
-      const seen = new Set<string>();
-      for (const player of players) {
-        const account = player.includes('@')
-          ? await this.db.prepare('SELECT id,email FROM accounts WHERE lower(email)=?').get(player)
-          : await this.db.prepare('SELECT id,email FROM accounts WHERE id=?').get(player);
-        if (!account) { notFound.push(player); continue; }
-        // The same player given twice (by ID and by e-mail) gets one instance and is not reported as already having one.
-        if (seen.has(account.id)) continue;
-        seen.add(account.id);
-        // Keep ordinary issuance from creating a second copy of an invited campaign.
-        if (await hasInvitation(this.db, account.email, campaign!.id, campaign!.code, now)) {
-          skipped.push(player); continue;
-        }
-        const row = await this.db.prepare(`INSERT INTO promo_codes(id,campaign_id,issue_id,account_id,type,code,status,expires_at,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,'new',?,?,?) ON CONFLICT DO NOTHING RETURNING id,account_id`)
-          .get(randomUUID(), v.campaignId, v.id, account.id, campaign!.type, campaign!.code, campaign!.valid_until, now, now);
-        if (!row) { skipped.push(player); continue; }
-        await this.event(row as { id: string; account_id: string }, 'created', { issueId: v.id, actorId });
-        created++;
-      }
-      const result: PromoIssueResult = { id: v.id as string, campaignId: v.campaignId as string, created, replayed: false, notFound, skipped };
-      await this.db.prepare('UPDATE promo_issues SET result_json=? WHERE id=?').run(JSON.stringify(result), v.id);
+        .run(issueId, v.campaignId, actorId, requestHash, '{}', now);
+      const outcome = levels
+        ? { created: await issueByLevel(this.recipientSource, campaign!, levels, players, issueId, actorId, now), skipped: [], notFound: [] }
+        : await this.issueManually(campaign!, players, issueId, actorId, now);
+      const result: PromoIssueResult = { id: issueId, campaignId: campaign!.id, ...outcome, replayed: false };
+      await this.db.prepare('UPDATE promo_issues SET result_json=? WHERE id=?').run(JSON.stringify(result), issueId);
       return result;
     }, { lockKey: 'promo-issue' });
+  }
+
+  private async issueManually(campaign: DatabaseRow, players: string[], issueId: string, actorId: string, now: number) {
+    const notFound: string[] = [], skipped: string[] = [], seen = new Set<string>();
+    let created = 0;
+    for (const player of players) {
+      const account = player.includes('@')
+        ? await this.db.prepare('SELECT id,email FROM accounts WHERE lower(email)=?').get(player)
+        : await this.db.prepare('SELECT id,email FROM accounts WHERE id=?').get(player);
+      if (!account) { notFound.push(player); continue; }
+      // The same account can be listed by both ID and email.
+      if (seen.has(account.id)) continue;
+      seen.add(account.id);
+      if (await hasInvitation(this.db, account.email, campaign.id, campaign.code, now)) {
+        skipped.push(player); continue;
+      }
+      const row = await this.db.prepare(`INSERT INTO promo_codes(id,campaign_id,issue_id,account_id,type,code,status,expires_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,'new',?,?,?) ON CONFLICT DO NOTHING RETURNING id,account_id`)
+        .get(randomUUID(), campaign.id, issueId, account.id, campaign.type, campaign.code, campaign.valid_until, now, now);
+      if (!row) { skipped.push(player); continue; }
+      await this.event(row as { id: string; account_id: string }, 'created', { issueId, actorId });
+      created++;
+    }
+    return { created, notFound, skipped };
   }
 
   async codes(filter: { campaignId?: unknown; status?: unknown; query?: unknown; page?: unknown }): Promise<{ rows: AdminPromoCode[]; count: number }> {
