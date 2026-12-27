@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DEAD OR GOLD · Макет Royal</title>
+<style>/* style */</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs>
+<symbol id="star" viewBox="0 0 40 40"><path fill="currentColor" d="M20 0l5.2 13.1L40 15l-11.2 9.6L32.5 39 20 31 7.5 39l3.7-14.4L0 15l14.8-1.9z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2H10l-6 4v-4a2 2 0 01-1-2V6a2 2 0 012-2zM7 9h10M7 13h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="spin" viewBox="0 0 64 64"><path fill="currentColor" d="M5 30a27 27 0 0147-16l7-7v23H36l9-9A17 17 0 0015 30zm54 4a27 27 0 01-47 16l-7 7V34h23l-9 9a17 17 0 0030-9z"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round"/></symbol>
+<symbol id="repeat" viewBox="0 0 40 40"><path d="M31 11a14 14 0 10.1 18M31 4v9h-9" stroke="currentColor" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 13v14l11-7z" fill="currentColor"/></symbol>
+</defs>
+</svg>
+<div id="shell">
+<main id="stage">
+  <div id="game" inert>
+    <div class="art"></div>
+    <nav>
+      <button id="scenes" class="brass"><svg><use href="#menu"/></svg>Макет</button>
+      <div><button id="help" class="brass" aria-label="Правила">?</button>
+      <button id="toggle" aria-label="Чат зала" aria-expanded="false" class="brass"><svg><use href="#chat"/></svg></button></div>
+    </nav>
+    <section class="layout" aria-label="Dead or Gold">
+      <div class="brand" role="img" aria-label="DEAD OR GOLD"></div>
+      <div class="cabinet">
+        <i></i><i></i><i></i><i></i>
+        <div id="board" aria-label="Розыск, четыре ряда по шесть символов"></div>
+        <div id="vault" hidden>
+          <div class="vaultTitle"><strong>Последний патрон</strong><span id="ammo"></span></div>
+          <div id="safes"></div>
+          <div class="vaultLine"><span id="shots"></span><strong id="loot"></strong></div>
+        </div>
+      </div>
+      <div class="ribbon"><svg><use href="#star"/></svg><span role="status" id="status"></span><svg><use href="#star"/></svg></div>
+    </section>
+    <footer>
+      <button id="buy" class="red"><span class="safeIcon"></span><span>Бонус<b id="cost">$10.00</b></span></button>
+      <div class="balance"><small>Демо-баланс</small><strong>$128.40</strong></div>
+      <div class="stake">
+        <button id="less" aria-label="Уменьшить ставку">−</button>
+        <button id="change"><small>Ставка</small><strong id="current">$0.10</strong></button>
+        <button id="more" aria-label="Увеличить ставку">+</button>
+      </div>
+      <button id="go" aria-label="Крутить"><svg><use href="#spin"/></svg><span id="stop" hidden>Стоп</span></button>
+      <button id="auto"><svg><use href="#repeat"/></svg><span>Авто</span></button>
+    </footer>
+  </div>
+  <div id="loading" role="status" aria-live="polite">
+    <svg><use href="#star"/></svg><h1>DEAD <em>OR</em> GOLD</h1>
+    <progress max="3" value="0"></progress>
+    <span id="counter"></span><button class="gold" hidden id="retry">Повторить</button>
+  </div>
+  <dialog id="modal" aria-labelledby="heading"><div id="inside"></div></dialog>
+</main>
+<aside id="lobby" hidden>
+  <header><svg><use href="#chat"/></svg> Чат зала <button aria-label="Закрыть чат" id="closeChat">×</button></header>
+  <div id="messages">
+  <small>Демонстрация чата</small>
+  <p><b>Джун</b>На связи, шериф!</p>
+  <p><b>Майк</b>Как узнать, кого ищут?</p>
+  <p><b>Лиса</b>Смотри на плакат справа. У каждого своя шляпа.</p>
+  <p><b>Джун</b>Мой фаворит в фиолетовой.</p>
+  </div>
+  <form id="say"><input aria-label="Сообщение для макета" id="message" maxlength="160" placeholder="Написать в макете"><button aria-label="Добавить сообщение">↑</button></form>
+</aside>
+</div>
+<script>/* script */</script>
+<!-- license -->
+</body></html>
