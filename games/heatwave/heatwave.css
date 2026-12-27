@@ -3,7 +3,10 @@
 @font-face { font-family: "Heatwave Oswald"; src: url('/assets/heatwave/fonts/oswald-cyrillic.woff2') format('woff2'); font-weight: 500 700; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: "Heatwave Oswald"; src: url('/assets/heatwave/fonts/oswald-latin.woff2') format('woff2'); font-weight: 500 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
-.hw-frame{container-type:inline-size;width:100%;color-scheme:dark}
+.hw-frame{container:hw-frame / inline-size;width:100%;color-scheme:dark}
+/* On a phone the host window height is known (SlotPhoneFit): both sizes drive the layout and nothing scrolls. */
+.hw-frame[data-fit]{container-type:size;height:var(--fit-height)}
+.hw-frame[data-fit=landscape]{container-name:hw-side}
 .hw-root{--bg:#0f0a1a;--ink:#f6eefc;--mute:#c3b2d6;--pink:#ff3d8b;--teal:#22e4d4;--gold:#ffc94a;--panel:rgba(14,7,28,.78);--line:rgba(195,178,214,.22);
   --display:"Heatwave Oswald","Oswald","Arial Narrow","Roboto Condensed",sans-serif;--serif:"PT Serif",Georgia,"Times New Roman",serif;
   position:relative;overflow:hidden;isolation:isolate;aspect-ratio:16/9;font:500 1.22cqw/1.35 var(--display);color:var(--ink);background:var(--bg);border-radius:1.2em;
@@ -350,7 +353,7 @@
 .hw-cancel{background:#352457;color:#fff;border:0;border-radius:3rem;padding:.6rem 1.4rem;cursor:pointer;font:inherit}
 
 /* ---------- phone and narrow host windows: portrait cabinet ---------- */
-@container (max-width: 720px){
+@container hw-frame (max-width: 720px) or (max-aspect-ratio: 1/1){
   .hw-root{aspect-ratio:auto;min-height:100%;font-size:min(3.4cqw,15px);border-radius:0}
   .hw-top{display:flex;flex-wrap:wrap;align-items:center;gap:.6em;padding:.8em 1em 0;min-height:0}
   .hw-logo{font-size:2.4em}
@@ -433,6 +436,198 @@
   .hw-sum{flex-direction:column;gap:.3em}
   .hw-sum b{font-size:2.8em}
   .hw-final>.hw-go{justify-self:stretch}
+}
+/* phone held upright, known window height: every screen fits, the pictures take what is left */
+.hw-frame[data-fit=portrait] .hw-root{--tap:max(40px,3em);height:100%;min-height:0;font-size:clamp(11.5px,min(3.4cqw,2.2cqh),20px)}
+.hw-frame[data-fit=portrait]{
+  & .hw-top{padding:.5em 1em 0;gap:.45em}
+  & .hw-icon{width:var(--tap);height:var(--tap)}
+  & .hw-screen{min-height:0;gap:.6em;padding:.45em 1em .8em}
+  /* main */
+  & .hw-duo-box{align-self:stretch;width:auto;height:auto;flex:1 1 0;min-height:0;margin:0 0 -.9em}
+  & .hw-duo{height:max(15.5em,118%)}
+  & .hw-base .hw-center{flex:none;gap:.5em}
+  & .hw-line{bottom:-.9em}
+  & .hw-phones{min-height:2.4em;padding-top:.3em}
+  & .hw-phones-k{color:#fff;text-shadow:0 1px 3px #000}
+  & .hw-ctl{margin:0 -1em -.8em;padding:.7em 1em .8em;gap:.6em}
+  & .hw-toggle,& .hw-tips{height:var(--tap);box-sizing:border-box}
+  & .hw-toggle{padding:0 .8em}
+  & .hw-tips{font-size:1em}
+  & .hw-spin{height:4.3em}
+  & .hw-step{width:calc(var(--tap)*.92);height:calc(var(--tap)*.92);font-size:1em}
+  & .hw-stake{gap:.15em}
+  & .hw-stake-presets{height:calc(var(--tap)*.92)}
+  & .hw-stake-input{font-size:max(16px,1.4em)}
+  & .hw-drawer{padding:1em;gap:.8em}
+  & .hw-offer{padding:1em}
+  /* crew */
+  & .hw-crew-screen{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+  & .hw-crew-head{gap:.5em}
+  & .hw-ttl{font-size:1.5em}
+  & .hw-sub{margin-top:.25em}
+  & .hw-crew{grid-template-rows:repeat(2,minmax(0,1fr))}
+  & .hw-pic{min-height:0}
+  & .hw-tx{padding:.45em .7em .5em;gap:.25em}
+  & .hw-tx>span:last-child{font-size:.9em;line-height:1.25}
+  & .hw-crew-bar{min-height:0;gap:.5em .8em;padding:.6em .8em}
+  & .hw-crew-bar .hw-go{font-size:1.2em}
+  /* heist */
+  & .hw-heist{overflow:hidden}
+  & .hw-heist .hw-center{flex:none;gap:.6em}
+  & .hw-vault{aspect-ratio:auto;height:clamp(50cqw,100cqh - 33em,84cqw)}
+  & .hw-right{flex-wrap:nowrap;gap:.6em}
+  & .hw-wanted{flex:1 1 0;padding:.6em .8em;gap:.4em}
+  & .hw-wanted-head span{font-size:1.1em}
+  & .hw-wanted-head b{font-size:1.6em}
+  & .hw-ws small{display:none}
+  & .hw-ws i{width:2em;height:2em;border-radius:.6em}
+  & .hw-ws svg{width:1.3em;height:1.3em}
+  & .hw-lootcard{flex:0 1 auto;min-width:9em;justify-content:center;padding:.6em .8em}
+  & .hw-lootcard b{font-size:1.9em}
+  & .hw-left{gap:.5em}
+  & .hw-object{padding:.5em .8em}
+  & .hw-object b{font-size:1.2em}
+  & .hw-foot{padding:0}
+  /* decision and front page */
+  & .hw-modal{padding:.8em 1em}
+  & .hw-halves{flex:1 1 auto;grid-auto-rows:minmax(0,1fr)}
+  & .hw-half{padding:.8em 1em;gap:.35em}
+  & .hw-half h3{font-size:1.5em}
+  & .hw-half-big{font-size:2.5em}
+  & .hw-half button{margin-top:auto;flex:none;height:auto;line-height:1;padding:.75em 1.2em;font-size:1.2em}
+  & .hw-final{justify-content:center}
+  & .hw-paper{max-height:none;flex:0 1 auto;min-height:0}
+  & .hw-final>.hw-go{flex:none;box-sizing:border-box}
+}
+/* a low window (small phone with the browser bars): the news line and the heads give their height to the reels */
+/* the narrowest phones: a five-digit balance stays clear of the stake buttons */
+@container hw-frame (max-width: 345px){
+  .hw-frame[data-fit=portrait] .hw-ctl{column-gap:.4em}
+  .hw-frame[data-fit=portrait] .hw-k b{font-size:1.2em}
+  .hw-frame[data-fit=portrait] .hw-stake-row{gap:.2em}
+  .hw-frame[data-fit=portrait] .hw-stake-input{width:2.8em}
+}
+@container hw-frame (min-aspect-ratio: 66/100) and (max-width: 720px){
+  .hw-frame[data-fit=portrait] .hw-ticker,.hw-frame[data-fit=portrait] .hw-duo-box,.hw-frame[data-fit=portrait] .hw-crew-head .hw-chips,.hw-frame[data-fit=portrait] .hw-object{display:none}
+  .hw-frame[data-fit=portrait] .hw-modal{padding:.5em 1em;gap:.5em}
+  .hw-frame[data-fit=portrait] .hw-decide-head{flex-direction:row;align-items:center;justify-content:space-between}
+  .hw-frame[data-fit=portrait] .hw-decide-head .hw-ttl{font-size:1.25em}
+  .hw-frame[data-fit=portrait] .hw-wanted-pill{padding:.4em .7em;flex:none}
+  .hw-frame[data-fit=portrait] .hw-half{padding:.6em .9em}
+  .hw-frame[data-fit=portrait] .hw-half p{font-size:.95em;line-height:1.25}
+  .hw-frame[data-fit=portrait] .hw-fair{font-size:.9em}
+  .hw-frame[data-fit=portrait] .hw-base{justify-content:space-between}
+}
+/* phone held sideways: a picture, the field at full height, controls in a column on the right */
+.hw-frame[data-fit=landscape] .hw-root{--tap:max(36px,2.8em);height:100%;aspect-ratio:auto;border-radius:0;font-size:clamp(11.5px,4.2cqh,15px)}
+.hw-frame[data-fit=landscape]{
+  & .hw-notice{position:absolute;left:20%;top:.4em;max-width:60%;margin:0;z-index:7}
+  & .hw-icon{width:var(--tap);height:var(--tap)}
+  & .hw-screen{grid-row:1/4;grid-column:1;min-height:0}
+  & .hw-top{grid-row:1/4;grid-column:1;align-self:start;justify-self:end;z-index:5;display:flex;min-height:0;padding:.6em .9em 0;gap:.6em}
+  & .hw-logo,& .hw-ticker,& .hw-top>span:empty{display:none}
+  /* main */
+  & .hw-base{grid-template-columns:minmax(0,1fr) auto 19em;grid-template-rows:minmax(0,1fr);column-gap:.9em;padding:0}
+  & .hw-duo-box{height:92%;margin:0 -1.5em 0 0;min-width:0}
+  & .hw-base .hw-center{grid-area:1/2;gap:.35em;padding:0;justify-content:center}
+  & .hw-base .hw-reels{height:calc(100cqh - 4.4em);width:auto;aspect-ratio:5/3.2;padding:.5em;gap:.3em;border-radius:1em}
+  & .hw-col{gap:.3em;border-radius:.6em}
+  & .hw-cell{border-radius:.6em}
+  & .hw-paylines{inset:.5em;width:calc(100% - 1em);height:calc(100% - 1em)}
+  & .hw-line{bottom:-.6em}
+  & .hw-phones{min-height:0;gap:.5em}
+  & .hw-phones-k{color:#fff;text-shadow:0 1px 3px #000}
+  & .hw-ph{width:1.8em;height:1.8em}
+  & .hw-ph img{width:1.5em;height:1.5em}
+  & .hw-teaser{display:none}
+  & .hw-ctl{grid-area:1/3;margin:0;height:auto;padding:calc(var(--tap) + 1em) .9em .8em;display:grid;align-content:space-between;grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"bal bal win" "stake stake stake" "hot hot hot" "spin spin spin";gap:.4em .5em;border-top:0;border-left:1px solid rgba(255,61,139,.35)}
+  & .hw-k-bal{grid-area:bal;width:auto}
+  & .hw-k-win{grid-area:win;width:auto}
+  & .hw-stake{grid-area:stake}
+  & .hw-stake label{display:none}
+  & .hw-stake-row{justify-content:space-between}
+  & .hw-step,& .hw-stake-presets{width:var(--tap);height:var(--tap);font-size:1em}
+  & .hw-stake-input{font-size:max(16px,1.4em)}
+  & .hw-toggle{grid-area:hot;height:var(--tap);box-sizing:border-box;padding:0 .5em;gap:.45em}
+  & .hw-toggle-tx small{line-height:1.05}
+  & .hw-knob{width:2.4em;height:1.4em}
+  & .hw-knob i{width:1em;height:1em}
+  & .hw-toggle[aria-pressed=true] .hw-knob i{left:1.2em}
+  & .hw-tips{position:absolute;left:.9em;top:.6em;height:var(--tap);box-sizing:border-box;padding:0 .7em;font-size:1em;gap:.35em}
+  & .hw-spin{grid-area:spin;width:100%;height:3.7em;margin:0}
+  & .hw-spin span{font-size:1.45em}
+  & .hw-drawer{width:min(34em,100%);padding:.8em 1em;gap:.6em}
+  & .hw-drawer h2{font-size:1.5em}
+  & .hw-offer{padding:.8em 1em;gap:.5em}
+  /* crew */
+  & .hw-crew-screen{padding:.6em .9em;gap:.5em}
+  & .hw-crew-head{padding-right:calc(var(--tap)*2 + 1.5em)}
+  & .hw-crew-head .hw-chips{display:none}
+  & .hw-ttl{font-size:1.4em}
+  & .hw-sub{margin:.15em 0 0;font-size:.95em}
+  & .hw-crew{gap:.6em}
+  & .hw-card{flex-direction:row}
+  & .hw-pic{flex:0 0 42%;min-height:0}
+  & .hw-tx{padding:.5em .6em;gap:.25em;justify-content:center}
+  & .hw-tx-name{flex-wrap:wrap;gap:.1em .4em}
+  & .hw-tx b{font-size:1.2em}
+  & .hw-tx>span:last-child{font-size:.88em;line-height:1.2}
+  & .hw-check{top:.3em;left:.3em;right:auto;width:1.8em;height:1.8em}
+  & .hw-crew-bar{min-height:0;padding:.5em .8em;gap:1em}
+  & .hw-team{width:11em;gap:.1em}
+  & .hw-team b{font-size:1.1em}
+  & .hw-go{font-size:1.15em}
+  /* heist */
+  & .hw-heist{grid-template-columns:13.5em minmax(0,1fr) 15.5em;column-gap:.9em;padding:.6em .9em .2em}
+  & .hw-root[data-screen=heist] .hw-top{left:0;right:0;justify-self:stretch;pointer-events:none}
+  & .hw-root[data-screen=heist] .hw-tools{margin-left:auto;pointer-events:auto}
+  & .hw-route{display:none}
+  & .hw-left,& .hw-right{gap:.45em}
+  & .hw-right{padding-top:var(--tap)}
+  & .hw-cap{display:none}
+  & .hw-mate{padding:.4em;gap:.5em;border-radius:.8em}
+  & .hw-av{width:3em;height:3em}
+  & .hw-mate b{font-size:1.05em}
+  & .hw-mate span span{font-size:.85em;line-height:1.15}
+  & .hw-object,& .hw-lootcard{padding:.5em .7em;gap:.1em;border-radius:.9em}
+  & .hw-object b{font-size:1.2em}
+  & .hw-lootcard b{font-size:1.7em}
+  & .hw-heist .hw-center{gap:.5em;align-items:center}
+  & .hw-heist .hw-reels-wrap,& .hw-heist .hw-vault{flex:1 1 0;min-height:0;aspect-ratio:auto;width:100%}
+  & .hw-vault{padding:.5em;gap:.3em}
+  & .hw-progress{width:100%;gap:1em}
+  & .hw-goal{gap:.25em}
+  & .hw-respins{gap:.25em}
+  & .hw-chipset i{width:1.6em;height:.8em}
+  & .hw-wanted{padding:.5em .7em;gap:.35em;border-radius:.9em}
+  & .hw-wanted-head span{font-size:1.1em}
+  & .hw-wanted-head b{font-size:1.5em}
+  & .hw-ws small,& .hw-wanted p{display:none}
+  & .hw-ws i{width:2em;height:2em;border-radius:.6em}
+  & .hw-ws svg{width:1.3em;height:1.3em}
+  & .hw-foot{padding:.2em 0;font-size:.85em}
+  /* decision and front page */
+  & .hw-modal{padding:.6em .9em;gap:.5em;z-index:6}
+  & .hw-wanted-pill{padding:.35em .8em}
+  & .hw-halves{gap:.8em}
+  & .hw-half{padding:.7em 1em;gap:.3em}
+  & .hw-half>img{width:10em;height:10em}
+  & .hw-half h3{font-size:1.3em}
+  & .hw-half-big{font-size:2.2em}
+  & .hw-half p{max-width:66%;font-size:.95em;line-height:1.25}
+  & .hw-half button{height:auto;line-height:1;padding:.7em 1.2em;font-size:1.15em}
+  & .hw-fair{font-size:.9em}
+  & .hw-final{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1em;padding:.6em .9em}
+  & .hw-paper{transform:none;width:100%;padding:.8em 1.2em}
+  & .hw-mast b{font-size:1.5em}
+  & .hw-paper h2{margin-top:.4em;font-size:1.5em}
+  & .hw-paper-body{grid-template-columns:8em minmax(0,1fr);gap:1em;margin-top:.5em}
+  & .hw-paper figure img{width:8em;height:8em}
+  & .hw-paper-tx{gap:.4em}
+  & .hw-sum b{font-size:2.4em}
+  & .hw-final>.hw-go{align-self:end}
 }
 @media (prefers-reduced-motion: reduce){
   .hw-root *{animation:none!important;transition:none!important}

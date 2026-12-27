@@ -1,5 +1,8 @@
 /* «Чертог грома»: northern night, heavy stone and cold light. Sizes follow the game window width (cqw), as in the style mockup. */
-.th-frame{container-type:inline-size;width:100%;color-scheme:dark}
+.th-frame{container:th-frame / inline-size;width:100%;color-scheme:dark}
+/* On a phone the host window height is known (SlotPhoneFit): both sizes drive the layout and nothing scrolls. */
+.th-frame[data-fit]{container-type:size;height:var(--fit-height)}
+.th-frame[data-fit=landscape]{container-name:th-side}
 .th-root{--ink:#e6eef7;--mute:#93a4ba;--ice:#7fd6ff;--amber:#ffb547;--line:#2c3a52;--cell:7.7cqw;--pad:1.1cqw;
   --display:"Kelly Slab",Georgia,"Times New Roman",serif;--num:Oswald,"Arial Narrow","Roboto Condensed",system-ui,sans-serif;
   position:relative;overflow:hidden;isolation:isolate;aspect-ratio:16/9;border-radius:1.2cqw;background:#05080f;color:var(--ink);
@@ -103,7 +106,7 @@
 .th-step:disabled{opacity:.45;cursor:default}
 .th-stake-input{width:6.6cqw;height:2.6cqw;font:600 1.4cqw var(--num)!important;text-align:center;background:#0b1324;border:.12cqw solid #34496d;border-radius:.6cqw}
 .th-stake-input[aria-invalid=true]{border-color:#ff6b6b}
-.th-stake-presets{width:2.6cqw;height:2.6cqw;flex:none;border-radius:.6cqw;border:.12cqw solid #34496d;background:#0b1324;cursor:pointer;padding:0;text-align:center}
+.th-stake-presets{appearance:none;-webkit-appearance:none;text-align-last:center;width:2.6cqw;height:2.6cqw;flex:none;border-radius:.6cqw;border:.12cqw solid #34496d;background:#0b1324;cursor:pointer;padding:0;text-align:center}
 .th-stake-hint{margin:.1cqw 0 0;min-height:1.1cqw;color:#ff8f8f;font-size:.85cqw}
 .th-spin{width:6.2cqw;height:6.2cqw;border-radius:50%;border:.3cqw solid #9fe2ff;background:radial-gradient(circle at 40% 35%,#5cc8ff,#1a5aa0 60%,#0c2a52);color:#fff;cursor:pointer;box-shadow:0 0 1.6cqw #4cc3ff88;transition:transform .2s;display:grid;place-content:center;line-height:1}
 .th-spin span{font:400 2.8cqw/1 var(--display)}.th-spin small{font-size:.85cqw;margin-top:.15cqw}
@@ -141,7 +144,7 @@
 /* narrow window or phone: portrait layout of the same screen */
 .th-phone-extra{display:none;grid-column:1/-1;grid-row:3;gap:2cqw}
 .th-phone-extra .th-btn{font-size:3.2cqw;padding:2cqw;border-radius:2cqw}.th-phone-extra .th-btn small{font-size:2.6cqw}
-@container (max-width:640px){
+@container th-frame (max-width:640px) or (max-aspect-ratio:1/1){
   .th-root{aspect-ratio:9/18.4;border-radius:0;--cell:15.3cqw;--pad:2cqw;font-size:3.6cqw}
   .th-top{padding:3cqw 3cqw 0}
   .th-logo{position:absolute;right:3cqw;top:12cqw;font-size:7cqw;text-align:right}.th-logo small{font-size:2.5cqw}
@@ -165,6 +168,107 @@
   .th-phone-extra{display:flex}
   .th-it b{font-size:4.2cqw}.th-amt,.th-fly{font-size:5cqw}.th-dust{width:1.1cqw;height:1.1cqw}.th-bolt{width:18cqw;height:44cqw;margin-left:-9cqw}
   .th-plate h3{font-size:8cqw}.th-plate p{font-size:3.6cqw}.th-emblem{width:80cqw}.th-emblem b{font-size:9cqw}.th-rays{width:130cqw;height:130cqw}
+}
+
+/* phone held upright: hero strip, full-width board, controls at the thumb. --u is one percent of the width, less when the window is low. */
+.th-frame[data-fit=portrait] .th-root{--u:min(1cqw,.633cqh);--tap:max(40px,11*var(--u));--pad:1.5cqw;--bar:calc(var(--tap)*2 + 27*var(--u));
+  --cell:min(15.6cqw,(100cqh - var(--bar) - 15*var(--u) - 2*var(--pad))/5);
+  height:100%;aspect-ratio:auto;display:grid;grid-template-rows:minmax(0,1fr) auto var(--bar);font-size:calc(3.4*var(--u))}
+.th-frame[data-fit=portrait]{
+  & .th-thor-slot{position:relative;inset:auto;grid-area:1/1;width:auto;height:100%;min-height:0;clip-path:inset(-10% 0 0 0)}
+  & .th-thor{inset:0 auto auto calc(-2*var(--u));height:max(100%,50*var(--u));width:auto;aspect-ratio:50/54}
+  & .th-notice button{padding:calc(2*var(--u)) calc(4*var(--u));border-radius:var(--tap)}
+  & .th-top{position:relative;grid-area:1/1;padding:calc(1.6*var(--u)) calc(2.5*var(--u)) 0}
+  & .th-tools{gap:calc(1.6*var(--u))}
+  & .th-icon{width:var(--tap);height:var(--tap);font-size:calc(4*var(--u))}
+  & .th-logo{right:calc(3*var(--u));top:calc(var(--tap) + 4*var(--u));font-size:calc(6.6*var(--u))}
+  & .th-logo small{font-size:max(9.5px,2.5*var(--u));letter-spacing:.05em;margin-top:calc(.8*var(--u))}
+  & .th-root[data-bonus] .th-logo{display:none}
+  & .th-notice{top:calc(var(--tap) + 3*var(--u));font-size:calc(3.2*var(--u))}
+  & .th-board-slot{position:relative;inset:auto;grid-area:2/1;justify-self:center}
+  & .th-board{background:linear-gradient(#18233af2,#0c1322fa)}
+  & .th-board::before{display:none}
+  & .th-side{inset:auto calc(3*var(--u)) calc(3*var(--u)) auto;width:auto;display:flex;gap:calc(1.6*var(--u));grid-area:1/1/2/2}
+  & .th-panel{padding:calc(1.2*var(--u)) calc(2.4*var(--u));display:flex;align-items:center;gap:calc(2*var(--u))}
+  & .th-panel[hidden]{display:none}
+  & .th-panel .th-k{font-size:max(9.5px,2.5*var(--u));max-width:19cqw}
+  & .th-mult{font-size:calc(7*var(--u))}
+  & .th-bar{position:relative;inset:auto;grid-area:3/1;height:auto;align-content:space-evenly;gap:0 calc(3*var(--u));padding:calc(1*var(--u)) calc(4*var(--u));
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-rows:auto auto auto auto}
+  & .th-cell .th-k,& .th-stake label{font-size:max(9.5px,2.7*var(--u))}
+  & .th-v{font-size:calc(4.8*var(--u))}
+  & .th-stake{grid-area:2/1/3/3}
+  & .th-stake label{line-height:1.4}
+  & .th-stake-hint{position:absolute;left:calc(4*var(--u));min-height:0;font-size:max(9.5px,2.6*var(--u))}
+  & .th-step,& .th-stake-presets,& .th-stake-input{height:var(--tap)}
+  & .th-step,& .th-stake-presets{width:var(--tap)}
+  & .th-stake-input{width:calc(17*var(--u));font-size:max(16px,4.2*var(--u))!important}
+  & .th-spin{grid-area:1/3/3/4;width:calc(var(--tap) + 9*var(--u));height:calc(var(--tap) + 9*var(--u))}
+  & .th-spin span{font-size:calc(8*var(--u))}
+  & .th-spin small{font-size:calc(3*var(--u))}
+  & .th-phone-extra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:calc(2*var(--u))}
+  & .th-phone-extra .th-btn{height:var(--tap);padding:0 calc(1.5*var(--u));font-size:calc(3.2*var(--u))}
+  & .th-phone-extra .th-btn small{font-size:max(9.5px,2.5*var(--u))}
+  & .th-status{font-size:max(9.5px,2.8*var(--u));white-space:nowrap;text-overflow:ellipsis;text-align:center}
+}
+/* a low window (small phone with the browser bars): the strip above the board holds only Thor's head, the bonus counters and the buttons */
+@container th-frame (min-aspect-ratio:66/100) and (max-aspect-ratio:1/1){
+  .th-frame[data-fit=portrait] .th-logo{display:none}
+  .th-frame[data-fit=portrait] .th-side{left:calc(2*var(--u));right:calc(3*var(--tap) + 7.5*var(--u))}
+  .th-frame[data-fit=portrait] .th-panel{flex:1;justify-content:space-between;padding:calc(1*var(--u)) calc(1.6*var(--u));background:#0d1526f2}
+  .th-frame[data-fit=portrait] .th-panel .th-k{max-width:none;font-size:max(9px,2.2*var(--u));line-height:1.1}
+}
+/* phone held sideways: Thor, the board at full height, controls in a column on the right */
+.th-frame[data-fit=landscape] .th-root{--u:1.5cqh;--tap:max(36px,8.4*var(--u));--pad:1.2cqh;--cell:calc((100cqh - 2*var(--pad) - 14px)/5);
+  height:100%;aspect-ratio:auto;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto calc(62*var(--u));grid-template-rows:auto minmax(0,1fr);font-size:calc(3*var(--u))}
+.th-frame[data-fit=landscape]{
+  & .th-thor-slot{position:relative;inset:auto;grid-area:1/1/3/2;width:auto;height:100%;overflow:hidden}
+  & .th-thor{inset:auto auto 0 50%;height:96%;width:auto;aspect-ratio:50/54;transform:translateX(-52%)}
+  & .th-logo{display:none}
+  & .th-root::after{content:"";grid-area:1/3/3/4;margin-left:calc(1.5*var(--u));background:linear-gradient(90deg,#060b16a8,#060b16d9);border-left:1px solid #2c3a52;z-index:0}
+  & .th-top{position:relative;grid-area:1/3;justify-content:flex-end;padding:calc(1.5*var(--u)) calc(3*var(--u)) 0}
+  & .th-tools{gap:calc(1.6*var(--u))}
+  & .th-icon{width:var(--tap);height:var(--tap);font-size:calc(3.6*var(--u))}
+  & .th-notice button{padding:calc(2*var(--u)) calc(4*var(--u))}
+  & .th-notice{left:20%;width:60%;top:calc(2*var(--u));font-size:calc(3*var(--u));padding:calc(1.6*var(--u)) calc(2.4*var(--u))}
+  & .th-board-slot{position:relative;inset:auto;grid-area:1/2/3/3;align-self:center}
+  & .th-board::before{display:none}
+  & .th-banner{top:calc(4.5*var(--u));font-size:calc(4*var(--u))}
+  & .th-banner small{font-size:max(9.5px,2.6*var(--u))}
+  & .th-side{inset:auto auto calc(2*var(--u)) calc(2*var(--u));width:auto;grid-area:2/1/3/2;gap:calc(1*var(--u))}
+  & .th-side .th-btn,& .th-note{display:none}
+  & .th-panel{padding:calc(1*var(--u)) calc(2*var(--u));border-radius:calc(2*var(--u))}
+  & .th-panel .th-k{font-size:max(9.5px,2.4*var(--u))}
+  & .th-mult{font-size:calc(6*var(--u))}
+  & .th-bar{position:relative;inset:auto;grid-area:2/3;height:auto;border-top:0;background:none;z-index:2;align-content:space-evenly;gap:0 calc(2*var(--u));padding:0 calc(3*var(--u)) calc(1*var(--u));
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:none}
+  & .th-cell .th-k,& .th-stake label{font-size:max(9.5px,2.6*var(--u))}
+  & .th-v{font-size:calc(4.4*var(--u))}
+  & .th-stake{grid-area:2/1/3/3}
+  & .th-stake-row{gap:calc(1*var(--u))}
+  & .th-stake-hint{position:absolute;font-size:max(9.5px,2.4*var(--u));min-height:0}
+  & .th-step,& .th-stake-presets,& .th-stake-input{height:var(--tap)}
+  & .th-step,& .th-stake-presets{width:calc(var(--tap)*.86);font-size:calc(4.4*var(--u));border-radius:calc(2*var(--u))}
+  & .th-stake-input{width:calc(12*var(--u));font-size:max(16px,4*var(--u))!important;border-radius:calc(1.6*var(--u))}
+  & .th-spin{grid-area:2/2;justify-self:end;width:calc(14.5*var(--u));height:calc(14.5*var(--u));border-width:calc(.7*var(--u))}
+  & .th-spin span{font-size:calc(6.4*var(--u))}
+  & .th-spin small{font-size:max(9.5px,2.6*var(--u))}
+  & .th-phone-extra{display:flex;grid-row:auto;gap:calc(1.6*var(--u))}
+  & .th-phone-extra .th-btn{height:calc(12*var(--u));padding:0 calc(1*var(--u));line-height:1.1;font-size:calc(3*var(--u));border-radius:calc(2*var(--u))}
+  & .th-phone-extra .th-btn small{font-size:max(9.5px,2.3*var(--u))}
+  & .th-status{grid-column:1/-1;font-size:max(9.5px,2.6*var(--u));white-space:nowrap;text-overflow:ellipsis}
+  & .th-it b{font-size:calc(var(--cell)*.27)}
+  & .th-amt,& .th-fly{font-size:calc(var(--cell)*.34)}
+  & .th-bolt{width:calc(var(--cell)*1.2);height:calc(var(--cell)*2.9);margin-left:calc(var(--cell)*-.6)}
+  & .th-plate h3{font-size:calc(7.5*var(--u))}
+  & .th-plate p{font-size:calc(4*var(--u))}
+  & .th-emblem{width:min(46cqw,68cqh)}
+  & .th-emblem b{font-size:calc(9*var(--u))}
+}
+/* A finger leaves the hover state on the button after a tap. */
+@media (hover:none){
+  .th-spin:hover:not(:disabled){transform:none}
+  .th-btn:hover:not(:disabled){filter:none}
 }
 @media (prefers-reduced-motion: reduce){
   .th-root *,.th-root *::before,.th-root *::after{animation:none!important;transition:none!important}

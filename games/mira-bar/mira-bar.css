@@ -1,6 +1,9 @@
 /* «Бар Миры»: bordeaux, warm wood and gold over a night bar. Sizes are in em of the root, which follows the container width. */
 /* In the host's layout pane the game fills the whole height; elsewhere the height is auto and the 16:9 ratio applies. */
 .mb-frame{container:mb-frame / inline-size;width:100%;height:100%;color-scheme:dark}
+/* On a phone the host window height is known (SlotPhoneFit): both sizes drive the layout and nothing scrolls. */
+.mb-frame[data-fit]{container-type:size;height:var(--fit-height)}
+.mb-frame[data-fit=landscape]{container-name:mb-side}
 .mb-root{--bg:#140a0e;--ink:#f6ead2;--mute:#cdb89a;--gold:#e8c46a;--gold2:#b8903a;--wine:#4a1e2a;--glass:rgba(24,9,15,.8);--line:rgba(232,196,106,.28);
   --display:Georgia,"Times New Roman",serif;
   position:relative;overflow:hidden;isolation:isolate;width:100%;height:100%;aspect-ratio:16/9;font:400 1.22cqw/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);border-radius:1.2em;
@@ -125,6 +128,7 @@
 .mb-spin span{font:900 1.5em/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
 .mb-spin small{font-size:.8em;font-weight:700}
 .mb-spin:disabled{opacity:.5;cursor:not-allowed}
+.mb-root .mb-spin{color:#2a1520}
 .mb-skip{background:linear-gradient(#e6d8c4,#a99478)}
 .mb-auto{position:relative}
 .mb-autobtn{all:unset;cursor:pointer;min-width:4.6em;height:3.2em;padding:0 .8em;border-radius:1.6em;display:grid;place-content:center;text-align:center;
@@ -176,6 +180,8 @@
   .mb-thread{grid-column:2;grid-row:1;height:auto;max-height:11em;font-size:.9em}
   .mb-chat{grid-column:2;grid-row:2;align-self:end;flex-wrap:wrap}
   .mb-center{order:2;container-type:normal;display:block;padding:0 0 1em}
+  /* Block children follow justify-items in new browsers: without a width the reels shrink until the pictures load. */
+  .mb-stage{width:100%}
   .mb-reels{width:100%;height:auto}
   .mb-line{white-space:normal;font-size:1em;width:max-content;max-width:94%}
   .mb-root[data-shift] .mb-side{order:1}
@@ -188,6 +194,132 @@
   .mb-side .mb-card{flex:1}
   .mb-side .mb-orders{flex:3}
   .mb-pays{display:none}
+}
+/* phone held upright: Mira takes the height the reels and the controls leave free */
+.mb-frame[data-fit=portrait] .mb-root{--fs:clamp(12px,min(3.6cqw,2.25cqh),17px);--tap:max(40px,3em);--reels:clamp(57cqw,100cqh - 16.3em - 50cqw,74cqw);
+  height:100%;font-size:var(--fs);grid-template-rows:auto auto minmax(0,1fr)}
+.mb-frame[data-fit=portrait]{
+  & .mb-top{padding:.35em .8em}
+  & .mb-logo{font-size:1.55em}
+  & .mb-logo small{font-size:max(9px,.36em)}
+  & .mb-icon{width:var(--tap);height:var(--tap)}
+  & .mb-notice button,& .mb-notice{padding:.5em .9em}
+  & .mb-screen{height:100%;min-height:0;grid-template-columns:36% minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:.5em .6em;padding:0 .8em .5em}
+  & .mb-mira{display:contents}
+  & .mb-portrait{grid-area:1/1/4/2;aspect-ratio:auto;height:100%;min-height:0}
+  & .mb-thread{grid-area:1/2/3/3;height:auto;max-height:none;min-height:0;font-size:1em;padding:.4em}
+  & .mb-chat{grid-area:3/2;flex-wrap:nowrap;align-self:end}
+  & .mb-chat input{text-overflow:ellipsis;min-width:0;height:var(--tap);padding:0 .6em;font-size:16px}
+  & .mb-send{width:var(--tap);height:var(--tap);padding:0;font-size:0;display:grid;place-items:center;flex:none}
+  & .mb-send::after{content:"➤";font-size:16px;line-height:1}
+  & .mb-center{grid-area:4/1/5/3;order:0;padding:0 0 1.75em}
+  & .mb-reels{height:var(--reels);aspect-ratio:auto}
+  & .mb-line{top:calc(100% + .5em);white-space:normal;text-wrap:balance;width:max-content;max-width:96%;font-size:.88em;line-height:1.15}
+  & .mb-line:is(.mb-tier-big,.mb-tier-huge){font-size:1.4em}
+  & .mb-side{display:none}
+  & .mb-ctl{grid-area:5/1/6/3;order:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.45em .5em;padding:.45em .6em;justify-items:stretch}
+  & .mb-ctl>.mb-k:first-child{grid-area:1/1}
+  & .mb-ctl>.mb-k:last-child{grid-area:1/3;text-align:right}
+  & .mb-ctl .mb-stake{grid-area:1/2}
+  & .mb-ctl .mb-auto{grid-area:2/1}
+  & .mb-ctl .mb-spin{grid-area:2/2/3/4;min-width:0;height:3.6em}
+  & .mb-autobtn{height:3.6em;box-sizing:border-box;border-radius:1.8em}
+  & .mb-stake label{display:none}
+  & .mb-stake-row{padding:.2em}
+  & .mb-step{width:min(var(--tap),10.4cqw);height:var(--tap);font-size:1em}
+  & .mb-stake-presets{height:var(--tap);width:2.3em}
+  & .mb-stake-input{width:3.1em;font-size:max(16px,1.3em)}
+  & .mb-stake-hint{position:absolute;bottom:0;min-height:0}
+  /* after closing: the orders stand beside Mira, the stake is fixed and gives its row to the show */
+  & .mb-root[data-shift]{--reels:clamp(52cqw,100cqh - 11.5em - 62cqw,74cqw)}
+  & .mb-root[data-shift] .mb-side{display:flex;grid-area:1/2;order:0;flex-direction:column;gap:.4em;overflow:visible}
+  & .mb-root[data-shift] .mb-thread{grid-area:2/2}
+  & .mb-root[data-shift] .mb-stake{display:none}
+  & .mb-root[data-shift] .mb-ctl{grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center}
+  & .mb-root[data-shift] .mb-autobtn:not(.mb-autostop){display:none}
+  & .mb-root[data-shift] .mb-spin span{font-size:1.25em}
+  & .mb-spin small{white-space:nowrap}
+  & .mb-root[data-shift] .mb-ctl .mb-auto{grid-area:1/2}
+  & .mb-root[data-shift] .mb-ctl .mb-spin{grid-area:1/3}
+  & .mb-root[data-shift] .mb-ctl>.mb-k:last-child{grid-area:1/4}
+  & .mb-side .mb-card,& .mb-side .mb-orders{flex:none}
+  & .mb-card{padding:.45em .6em;font-size:.85em}
+  & .mb-card h3,& .mb-card .mb-rows :is(dt,dd):first-of-type{display:none}
+  & .mb-card .mb-rows{margin-top:.9em;gap:.1em .6em}
+  & .mb-orders{flex-direction:column;gap:.3em}
+  & .mb-order{flex-direction:row;align-items:center;justify-content:space-between;gap:.4em;padding:.2em .5em;font-size:.85em;border-radius:.7em}
+  & .mb-order-head{flex-direction:column;gap:0;line-height:1.15}
+  & .mb-order:not([data-tier=signature]) .mb-order-head b{white-space:nowrap}
+  & .mb-order-rows{flex-wrap:nowrap;gap:.2em}
+  & .mb-need{gap:.1em;padding-right:.35em}
+  & .mb-need img{width:1.55em;height:1.55em}
+}
+/* a low window during the show: the orders need the whole space beside Mira */
+@container mb-frame (max-aspect-ratio:1/1) and ((max-height:680px) or (min-aspect-ratio:55/100)){
+  .mb-frame[data-fit=portrait] .mb-root[data-shift]{--reels:clamp(52cqw,100cqh - 11.5em - 54cqw,74cqw)}
+  .mb-frame[data-fit=portrait] .mb-root[data-shift] :is(.mb-chat,.mb-thread){display:none}
+  .mb-frame[data-fit=portrait] .mb-root[data-shift] .mb-side{grid-row:1/4;justify-content:space-between}
+}
+/* a short talk window still shows Mira's whole greeting */
+@container mb-frame (max-height:560px) and (min-aspect-ratio:66/100){
+  .mb-frame[data-fit=portrait] .mb-thread{padding:.2em .3em;font-size:.92em}
+  .mb-frame[data-fit=portrait] .mb-turn{padding:.25em .6em;line-height:1.15;max-width:97%}
+}
+@container mb-frame (max-width:345px){
+  .mb-frame[data-fit=portrait] .mb-ctl .mb-k b{font-size:1.4em}
+}
+/* phone held sideways: Mira and the talk, the reels at full height, controls in a column on the right */
+.mb-frame[data-fit=landscape] .mb-root{--tap:max(36px,2.9em);height:100%;aspect-ratio:auto;border-radius:0;font-size:clamp(11.5px,4.4cqh,15px);grid-template-rows:auto minmax(0,1fr)}
+.mb-frame[data-fit=landscape]{
+  & .mb-turn{padding:.25em .6em;line-height:1.15;max-width:97%}
+  & .mb-top{position:absolute;right:.9em;top:.6em;z-index:2;display:block;padding:0}
+  & .mb-logo{display:none}
+  & .mb-icon{width:var(--tap);height:var(--tap)}
+  & .mb-notice{position:absolute;left:20%;top:.4em;max-width:60%;margin:0;z-index:6}
+  & .mb-screen{grid-row:2;grid-template-columns:23% minmax(0,1fr) 17.5em;grid-template-rows:minmax(0,1fr) auto;gap:0 .9em;padding:.5em 0 .5em .7em}
+  & .mb-mira{grid-area:1/1/3/2;gap:.4em;padding:0}
+  & .mb-face{min-height:0}
+  & .mb-thread{height:4.6em;padding:.3em;border-radius:.7em;font-size:.95em}
+  & .mb-turn{padding:.3em .55em;line-height:1.25}
+  & .mb-chat input{text-overflow:ellipsis;min-width:0;height:var(--tap);padding:0 .6em;font-size:16px}
+  & .mb-send{width:var(--tap);height:var(--tap);padding:0;font-size:0;display:grid;place-items:center;flex:none}
+  & .mb-send::after{content:"➤";font-size:16px;line-height:1}
+  & .mb-center{grid-area:1/2/3/3;padding:0 0 1.7em}
+  & .mb-reels{gap:.3em;padding:.5em}
+  & .mb-line{top:calc(100% + .5em);white-space:normal;text-wrap:balance;width:max-content;max-width:100%;font-size:.88em;line-height:1.15}
+  & .mb-line:is(.mb-tier-big,.mb-tier-huge){font-size:1.4em}
+  & .mb-side{display:none}
+  & .mb-ctl{grid-area:1/3/3/4;align-self:stretch;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:space-evenly;gap:.6em .7em;margin:-.5em 0;padding:3.6em .9em .8em;border-radius:0;background:linear-gradient(90deg,rgba(20,8,14,.6),rgba(20,8,14,.9))}
+  & .mb-ctl>.mb-k:first-child{grid-area:1/1}
+  & .mb-ctl>.mb-k:last-child{grid-area:1/2;text-align:right}
+  & .mb-k{min-width:0}
+  & .mb-ctl .mb-stake{grid-area:2/1/3/3;align-items:stretch}
+  & .mb-ctl .mb-auto{grid-area:3/1}
+  & .mb-ctl .mb-spin{grid-area:3/2;min-width:0;padding:0 .6em;height:3.8em}
+  & .mb-spin span{font-size:1.3em}
+  & .mb-autobtn{height:3.8em;box-sizing:border-box;border-radius:1.9em;min-width:4em}
+  & .mb-automenu{left:0;transform:none;width:15.5em}
+  & .mb-stake label{display:none}
+  & .mb-stake-row{justify-content:space-between;padding:.2em}
+  & .mb-step{width:var(--tap);height:var(--tap);font-size:1em}
+  & .mb-stake-presets{height:var(--tap);width:2.4em}
+  & .mb-stake-input{width:3.4em;font-size:max(16px,1.3em)}
+  & .mb-stake-hint{position:absolute;bottom:.1em}
+  & .mb-root[data-shift] .mb-stake,& .mb-root[data-shift] .mb-autobtn:not(.mb-autostop){display:none}
+  & .mb-root[data-shift] .mb-ctl{align-content:end}
+  & .mb-root[data-shift] .mb-auto:not(:has(.mb-autostop))+.mb-spin{grid-column:1/3}
+  & .mb-spin small{white-space:nowrap}
+  & .mb-root[data-shift] .mb-side{display:flex;position:relative;z-index:2;grid-area:1/3;gap:.4em;padding:calc(var(--tap) + .5em) .9em 0;overflow:visible;align-self:start;pointer-events:none}
+  & .mb-card{padding:.4em .6em;font-size:.82em}
+  & .mb-card h3,& .mb-card .mb-rows{display:none}
+  & .mb-meter{margin-bottom:.8em}
+  & .mb-orders{gap:.3em}
+  & .mb-order{flex-direction:row;align-items:center;justify-content:space-between;gap:.4em;padding:.15em .5em;font-size:.82em;border-radius:.7em}
+  & .mb-order-head{flex-direction:column;gap:0;line-height:1.15}
+  & .mb-order:not([data-tier=signature]) .mb-order-head b{white-space:nowrap}
+  & .mb-order-rows{flex-wrap:nowrap;gap:.2em}
+  & .mb-need{gap:.1em;padding-right:.35em}
+  & .mb-need img{width:1.55em;height:1.55em}
 }
 @media (prefers-reduced-motion: reduce){
   .mb-root *,.mb-root *::before,.mb-root *::after{animation:none!important;transition:none!important}
