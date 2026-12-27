@@ -1,0 +1,49 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/admin/routes.ts": "96795e2b16ce2280c57f7a466ff48cb6c846c5dec38b27b13cb1120c83ab8c66",
+    "server/admin/validation.ts": "c7ee0a3397a14dff9e9c1965a2fbcf337dbf126092b51224409b3cb80493f522",
+    "server/index.ts": "8e5f3cbec26b06c52f58db5536fb3b2afb93a3417a3183053e6fbc5d9a59675f",
+    "server/mail/emailApi.ts": "c9c72814a19aa01997b15f4b7f756b7d57a3b89e083dbfcf032b6aaed5f6c1d6",
+    "server/support/assistant.ts": "be115ae7b635e80ea01963688d0db8983f3673b8046e67d71a398406c3e214a2",
+    "server/support/facts.ts": "a787b74fec29abb13ab297c523c96a449d1b5b6757b241b1aba5ae703a0513cc",
+    "server/support/letter.ts": "3ad6e631ea772cc0f5325d529fc8b9b7fe421aa246146847f39f3e0e27221237",
+    "server/support/routes.ts": "d308c15bd0fff5f3928d89c779f8beb9bb51cd8685b82f9ed54712d3ff9f5f1d",
+    "server/support/store.ts": "9f7970b7a0772634539f1946e0ccf18fe8b71110ce12aaece25b37cc824f9689",
+    "src/legal/owner.ts": "44be303f688f81b4e504b319989db50e056db90798dbb1a073b4c518f86e6c93",
+    "src/legal/sections.ts": "0c55fcf9bc2dd1d962e2b03d286ffe581c3abab3673046eac5971a04c00670a3",
+    "src/shared/support.ts": "119dbdcaaa722b5a180558d519916c921ce05795aa60b377ccd4cb1f3455f803"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472",
+    "src/i18n/en.ts": "9522be78a1e05a6cb194bb1d9eed67e7f42434bb9e43f1bbeb9d796cb6c89b44",
+    "src/i18n/progressionEn.ts": "8351282d730976f8398f29d4cf01a7ef89dce2492e52735baf3522e4d585d1d7",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
