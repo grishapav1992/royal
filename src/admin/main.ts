@@ -69,7 +69,7 @@ async function request(path:string,body?:unknown):Promise<any>{
   let response:Response,result:any;if(path!=='access'&&!path.endsWith(WATCH))lastRequest=Date.now();
   try{
     response=await fetch(apiUrl('/api/admin/'+path),{credentials: API_CREDENTIALS,cache:'no-store',method:body===undefined?'GET':'POST',
-      headers:{'Content-Type':'application/json',...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+      headers:{'Content-Type':'application/json','x-royal-site':location.origin,...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     result=await response.json();
   }catch{throw new Error('Ответ сервера не получен. Проверь соединение и повтори запрос.');}
   if(!response.ok){const error=new Error(result.error??'Запрос не выполнен.') as Error&{status:number;code?:string;rejectedCommandId?:string};error.status=response.status;error.code=result.code;error.rejectedCommandId=result.rejectedCommandId;throw error;}return result;

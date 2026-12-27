@@ -14,7 +14,8 @@ function fault(error:unknown){
   const name=(error as Error)?.name;
   if(name==='NotAllowedError'||name==='AbortError')return'Не получилось: запрос отменён или время вышло. Попробуй ещё раз.';
   if(name==='InvalidStateError')return'На этом устройстве ключ уже есть.';
-  if(name==='SecurityError'||name==='NotSupportedError')return'Этот браузер не может создать или прочитать ключ. Открой кабинет в другом браузере.';
+  if(name==='SecurityError')return'Ключ не подходит к адресу этой страницы. Обнови страницу. Если не поможет, напиши разработчику: телефон и браузер ни при чём.';
+  if(name==='NotSupportedError')return'Этот браузер не может создать или прочитать ключ. Открой кабинет в другом браузере.';
   return(error as Error).message;
 }
 const supported=()=>{if(!window.PublicKeyCredential||!navigator.credentials)throw new DOMException('','NotSupportedError');};

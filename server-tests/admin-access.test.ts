@@ -1,10 +1,12 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import express from 'express';
 import { accounts } from '../server/accounts';
 import { AdminAccess } from '../server/admin/access';
+import { CABINET_SITES } from '../server/admin/accessRoutes';
 import { AdminConfirmation } from '../server/admin/confirmation';
 import { installFinanceAdmin } from '../server/admin/routes';
 import { AuthCodes } from '../server/mail/authCodes';
@@ -16,8 +18,8 @@ let now = Date.now(), url = '', letter = '';
 const codes = new AuthCodes(accounts.schema, accounts.ready, async sent => { letter = sent.code; });
 const access = new AdminAccess(accounts, () => now), confirmation = new AdminConfirmation(accounts, codes, undefined, access);
 const db = accounts.financeAdmin.db;
-const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test');
-const env = { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id + ',' + second.account.id };
+const owner = await accounts.login('key-owner@example.test'), second = await accounts.login('key-second@example.test'), player = await accounts.login('key-player@example.test'), mirrored = await accounts.login('key-mirror@example.test');
+const env = { FINANCE_ADMIN_ACCOUNT_IDS: [owner, second, mirrored].map(signed => signed.account.id).join(',') };
 const app = express();
 installPromoCodes(app, { env, worker: false, confirmation });
 installRiskLimits(app, { env, confirmation });
@@ -27,9 +29,9 @@ before(async () => { if (!server.listening) await once(server, 'listening'); url
 after(async () => { server.closeAllConnections(); server.close(); await Promise.all([codes.close(), accounts.close()]); });
 
 type Signed = { token: string; account: { id: string } };
-const caller = ({ token, account }: Signed) => async (path: string, body?: unknown, origin = ORIGIN) => {
+const caller = ({ token, account }: Signed) => async (path: string, body?: unknown, origin = ORIGIN, site?: string) => {
   const res = await fetch(url + '/api/admin/' + path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: origin, 'x-royal-admin-account': account.id } });
+    headers: { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: origin, 'x-royal-admin-account': account.id, ...(site ? { 'x-royal-site': site } : {}) } });
   return { status: res.status, body: await res.json() as any };
 };
 const own = caller(owner);
@@ -203,6 +205,25 @@ test('the last key stays, also when it works on another site, and a refused key 
   const lines: string[] = [], warn = console.warn; console.warn = (line: string) => { lines.push(line); };
   try { assert.equal((await call('access/confirm', { code: 'AAAA' })).status, 400); } finally { console.warn = warn; }
   assert.deepEqual(lines.map(line => JSON.parse(line)), [{ event: 'admin-access-refused', purpose: 'confirm', by: 'code' }]);
+});
+
+test('behind the mirror, which replaces Origin, a key belongs to the site of the page', async () => {
+  const site = 'https://royal-park.top', call = caller(mirrored), client = { origin: site };
+  // Origin is the address of the server in every request that came through the mirror.
+  const behind: typeof own = (path, body) => call(path, body, ORIGIN, site), phone = device('royal-park.top');
+  await db.prepare('DELETE FROM auth_codes').run();
+  const asked = (await behind('access/question', { purpose: 'create', grant: await byLetter(behind) })).body;
+  assert.equal(asked.host, 'royal-park.top');
+  assert.equal((await call('access/keys', { name: 'iPhone', key: phone.create(asked.challenge, { client }) })).status, 400, 'the page has to name itself');
+  assert.equal((await behind('access/keys', { name: 'iPhone', key: phone.create(asked.challenge) })).status, 400, 'signed on the address of the server');
+  assert.equal((await behind('access/keys', { name: 'iPhone', key: phone.create(asked.challenge, { client }) })).status, 200);
+  assert.deepEqual((await behind('access')).body.hosts, ['royal-park.top']);
+  assert.equal((await behind('access/enter', { key: phone.get(await question(behind, 'enter'), { client }) })).status, 200);
+  assert.equal((await behind('access/confirm', { key: phone.get(await question(behind, 'confirm'), { client }) })).status, 200);
+  const next = await behind('access/question', { purpose: 'enter' }); assert.deepEqual(next.body.keys.map((key: any) => key.id), [phone.id]);
+  for (const other of ['https://evil.example', 'http://royal-park.top', 'https://royal-park.top.evil.example', 'https://royal-park.top/', 'null'])
+    assert.equal((await call('access/question', { purpose: 'enter' }, ORIGIN, other)).status, 403, other);
+  assert.deepEqual(CABINET_SITES, readFileSync('deployment/mirror-proxy/domains.txt', 'utf8').split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')));
 });
 
 test('signing out of the club closes the cabinet, and a production server without the keys refuses it', async () => {
