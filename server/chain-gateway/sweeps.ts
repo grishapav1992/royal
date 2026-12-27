@@ -11,7 +11,7 @@ import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  GAS_PRICE_ORACLE, MAX_PAYOUT_GAS, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, dearState, l1FeeCall, payoutGasCap, signedRaw,
+  GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, dearState, gasCeiling, l1FeeCall, signedRaw,
   signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, tronBandwidthFee, tronForwardCall, unsignedTransaction, word, type TronPart,
 } from './transaction';
 import { SUN, readTronSigned } from './tron';
@@ -65,7 +65,7 @@ const sweepGas = (id: string) => isTronId(id) ? TRON_ENERGY : dearState({ id }) 
   : { tx: GAS_TX, known: GAS_KNOWN, fresh: GAS_NEW, anomaly: GAS_ANOMALY_PER_ADDRESS, own: 0n, first: 0n };
 /** Arbitrum counts the data a transaction brings to Ethereum in its own gas, and that part follows the prices there: as much more as a payout may take. */
 export const abnormalGas = (network: Pick<ChainNetwork, 'id'>, addresses: number) =>
-  sweepGas(network.id).tx + (dearState(network) ? 0n : payoutGasCap(network) - MAX_PAYOUT_GAS) + BigInt(addresses) * sweepGas(network.id).anomaly;
+  sweepGas(network.id).tx + gasCeiling(network, isTronId(network.id) ? 100_000n : 0n) + BigInt(addresses) * sweepGas(network.id).anomaly;
 /** Gas estimates one decision may spend looking for frozen addresses. */
 export const BISECT_LIMIT = 32;
 export const RECHECK_MS = DAY, RECHECK_PER_STEP = 5;

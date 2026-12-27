@@ -225,8 +225,11 @@ export const CIRCLE_BLACKLIST_SELECTOR = hash('isBlacklisted(address)').slice(0,
 export const BLOCKED_SELECTOR = hash('isBlocked(address)').slice(0, 10);
 const BLACKLIST_SELECTORS = { usdt: USDT_BLACKLIST_SELECTOR, circle: CIRCLE_BLACKLIST_SELECTOR, blocked: BLOCKED_SELECTOR };
 export const blacklistCall = (kind: keyof typeof BLACKLIST_SELECTORS, address: string) => BLACKLIST_SELECTORS[kind] + word(address);
-/** Gas ceiling of one payout: an ERC-20 transfer costs well under 100 000 gas; a higher estimate is abnormal. */
-export const MAX_PAYOUT_GAS = 300_000n;
+/**
+ * Gas ceiling of one payout with the 30% above its estimate. The first payout of a Safe to a wallet that holds none of the coin takes 240 641 through the
+ * module with a plain coin (Optimism Sepolia, 27.12.2026); the transfer of the real USDC on Base takes 6 300 more, of the USDT on Polygon 23 500.
+ */
+export const MAX_PAYOUT_GAS = 400_000n;
 /**
  * Arbitrum counts the L1 data cost of a transaction in its own gas units, so the estimate of the same transfer grows with the L1 price:
  * a few hundred thousand normally, millions while L1 is expensive. The price ceiling and the coin reserve still bound what it costs.

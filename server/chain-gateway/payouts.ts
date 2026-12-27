@@ -2462,7 +2462,7 @@ export class ChainPayouts {
     if (estimate === null) return this.estimateWait(network, id, { cause: 'reverted' });
     let gasLimit = ceilDiv(estimate * 13n, 10n);
     const cap = payoutGasCap(network);
-    if (gasLimit > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(estimate), cap: String(cap) });
+    if (gasLimit > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) });
     if (gasLimit <= 21_000n) gasLimit = 21_001n;
     maxFee = min(maxFee, feeCap(network) / (gasLimit + BigInt(MAX_ATTEMPTS)));
     tip = min(tip, maxFee);
@@ -3354,7 +3354,7 @@ export class ChainPayouts {
       const estimate = call && token ? await this.estimate(network, signer!, call) : null;
       if (estimate === null) return handBack();
       const gasLimit = ceilDiv(estimate * 13n, 10n), cap = payoutGasCap(network);
-      if (gasLimit > cap) { this.estimateWait(network, id, { cause: 'gas', gas: String(estimate), cap: String(cap) }); return null; }
+      if (gasLimit > cap) { this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) }); return null; }
       build = tron => ({ ...buildPayoutTransaction(network, token!.contract, String(row.address), BigInt(String(row.raw_amount)), nonce, { tip: price, maxFee: price },
         gasLimit, tron), ...call! });
     }

@@ -1658,17 +1658,24 @@ test('on an OP Stack network the coin reserve includes the L1 data fee: short of
 
 test('the gas ceiling of one payout is per network: Arbitrum takes a large estimate, elsewhere the payout waits with a truthful text', async () => {
   const f = await fixture();
-  f.chain.gasEstimate = 400_000n;
+  f.chain.gasEstimate = 310_000n;
   const player = await f.player(100_000_000n);
   const view = await f.request(player, 10_000_000n);
   f.advance(MINUTE); await f.step();
   assert.equal((await f.row(view.id)).state, 'queued');
   const [alert] = f.codes('payout-estimate');
-  assert.deepEqual([alert.params!.cause, alert.params!.gas, alert.params!.cap], ['gas', '400000', '300000']);
+  assert.deepEqual([alert.params!.cause, alert.params!.gas, alert.params!.cap], ['gas', '403000', '400000']);
   const text = alertText(alert);
-  assert.match(text.title, /требует 400000 газа, а на один вывод разрешено не больше 300000/);
+  assert.match(text.title, /требует 403000 газа, а на один вывод разрешено не больше 400000/);
   assert.ok(!/паузе|заморожен/.test(text.advice));
   assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait?.reason, 'gas-cap');
+
+  // The first payout to a wallet without the coin: 240 641 with a plain coin, 23 500 more with the USDT of Polygon (27.12.2026).
+  const first = await fixture();
+  first.chain.gasEstimate = 264_200n;
+  const newcomer = await first.request(await first.player(100_000_000n), 10_000_000n);
+  first.advance(MINUTE); await first.step();
+  assert.deepEqual([(await first.row(newcomer.id)).state, Number((await first.row(newcomer.id)).gas_limit)], ['sending', 343_460]);
 
   const g = await fixture({ id: 'arbitrum-sepolia', chainId: 421614 });
   g.chain.gasEstimate = 400_000n;
