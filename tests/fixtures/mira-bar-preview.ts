@@ -14,7 +14,7 @@ const flags = { drop: false, trigger: false, big: false, lingerie: false };
 const ACCOUNT = 'local-mira-bar';
 
 class LocalClient extends EventTarget {
-  readonly miraBarRules = 1;
+  readonly miraBarRules = 2;
   accountId: string | null = ACCOUNT;
   sessions: ExpansionSession[] = [];
   wallet: { balance: number } | undefined = { balance: 250 };
@@ -26,7 +26,7 @@ class LocalClient extends EventTarget {
   async act(action: any) { if (this.pending) throw Error('Сначала проверь предыдущий ход.'); this.pending = { ...action, id: crypto.randomUUID() }; return this.send(this.pending); }
   async retry() { if (this.pending) return this.send(this.pending); }
   private session(id: string, result: MiraBarResult, stake: string): ExpansionSession {
-    return { id, gameId: MIRA_BAR_GAME, rulesVersion: 1, state: 'settled', stakeUnits: stake, spentUnits: stake,
+    return { id, gameId: MIRA_BAR_GAME, rulesVersion: 2, state: 'settled', stakeUnits: stake, spentUnits: stake,
       returnedUnits: result.baseCreditUnits, view: miraBarExpansionView(result) } as unknown as ExpansionSession;
   }
   private apply(op: any): ExpansionSession {
