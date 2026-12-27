@@ -200,7 +200,7 @@ export class CardTableView {
     else if (this.preview) status = translateText('Условия изменены. Раздай карты.');
     else if (shown) status = escape(shown.view.message);
 
-    const dealer = dealerForGame(this.game);
+    const dealer = dealerForGame(this.game), rulesOpen = this.host.querySelector<HTMLDetailsElement>('.rc-rules')?.open ? 'open' : '';
     this.host.innerHTML = `<section class="rc-game rc-dealer ${this.game}" data-game="${this.game}" style="--felt:${dealer?.tableColor ?? '#305b50'}" aria-label="${escape(CARD_GAME_NAMES[this.game])}">
       <div class="rc-felt">${this.play(view, ended)}${spotsHtml}<div class="rc-print" aria-hidden="true">${escape(PRINTS[this.game])}</div></div>
       ${ribbon}
@@ -209,7 +209,7 @@ export class CardTableView {
         ${client.pending ? `<button type="button" class="rc-tool" data-retry data-focus="retry" ${client.busy ? 'disabled' : ''}>${translateText('Проверить ход')}</button>` : ''}
         <button type="button" class="rc-tool round" data-refresh data-focus="refresh" aria-label="${translateText('Обновить')}" title="${translateText('Обновить')}" ${client.busy || client.loading ? 'disabled' : ''}>↻</button>
         <p class="rc-error" role="alert">${escape(this.error || client.error)}</p>
-        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><ul class="short-rules">${RULES[this.game].map(([ru, en]) => `<li>${language === 'en' ? en : ru}</li>`).join('')}</ul><p>${language === 'en' ? 'The payout includes your stake. RTP is about 98%.' : 'Выплата уже включает ставку. Средний возврат около 98%.'}</p></details></div></section>`;
+        <details class="rc-rules" ${rulesOpen}><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><ul class="short-rules">${RULES[this.game].map(([ru, en]) => `<li>${language === 'en' ? en : ru}</li>`).join('')}</ul><p>${language === 'en' ? 'The payout includes your stake. RTP is about 98%.' : 'Выплата уже включает ставку. Средний возврат около 98%.'}</p></details></div></section>`;
     emitExpansionDealer(this.host, this.game, session, client.accountId, client.busy, !!client.pending);
 
     this.host.querySelectorAll<HTMLButtonElement>('[data-stake]').forEach(button => button.onclick = () => {
