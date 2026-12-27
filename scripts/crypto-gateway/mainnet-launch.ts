@@ -615,7 +615,7 @@ export function settingsText(path: string) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const { path, rehearsal, send, ownerKey } = launchArguments(process.argv.slice(2)), settings = launchSettings(settingsText(path), rehearsal);
-    await launch(settings, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings.network, ownerKey), ...(send ? { send: { code: send.code, signer: () => keySigner(send.key) } } : {}) });
+    await launch(settings, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings, ownerKey), ...(send ? { send: { code: send.code, signer: () => keySigner(send.key) } } : {}) });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Запуск не удался.');
     process.exit(error instanceof UsageError ? 2 : 1);

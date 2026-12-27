@@ -96,15 +96,19 @@ export function safeService(network: SafeNetwork, get: typeof fetch = fetch): Sa
 
 /**
  * Who signs for the owner of the Safe: undefined, so the phone on the site of Safe, or in a rehearsal the test key of `file`, which signs what the
- * command asks for at once. Never on a production network: there the owner's key is on the phone alone.
+ * command asks for at once. Never on a production network: there the owner's key is on the phone alone. The key is read now and not at the first
+ * signature: that comes after the deployment, and other owners in the file would then mean other addresses and all of it again.
  */
-export function standIn(network: SafeNetwork & { test: boolean }, file: string | undefined, load: (file: string) => GasSigner = keySigner): SafeService | undefined {
+export function standIn(s: { network: SafeNetwork & { test: boolean }; owners: string[]; threshold: number }, file: string | undefined, load: (file: string) => GasSigner = keySigner): SafeService | undefined {
   if (!file) return undefined;
-  if (!network.test) throw new UsageError('Ключ владельца из файла подписывает только в тестовой сети. Ничего не отправлено.');
+  if (!s.network.test) throw new UsageError('Ключ владельца из файла подписывает только в тестовой сети. Ничего не отправлено.');
+  const signer = load(file);
+  if (!s.owners.includes(signer.address)) throw new UsageError('Файл --owner-key не от адреса из safe.owners файла настроек. Ничего не отправлено.');
+  if (s.threshold > 1) throw new UsageError('С --owner-key подписывает один ключ, а в файле настроек safe.threshold больше 1. Ничего не отправлено.');
   return async hash => {
     console.log('Вместо телефона подписывает тестовый ключ владельца.');
-    const { yParity, r, s } = load(file).sign(Uint8Array.from(Buffer.from(hash.slice(2), 'hex')));
-    return ['0x' + word(r) + word(s) + (27 + yParity).toString(16)];
+    const { yParity, r, s: low } = signer.sign(Uint8Array.from(Buffer.from(hash.slice(2), 'hex')));
+    return ['0x' + word(r) + word(low) + (27 + yParity).toString(16)];
   };
 }
 

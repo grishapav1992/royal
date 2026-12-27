@@ -559,7 +559,7 @@ for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: th
   assert.ok(f.said().includes(`Тестовая монета: ${checksumAddress(coin)}, ещё нет`), f.said());
   assert.equal(node.sent.length, 0);
   assert.equal(await f.run(f.plan.code), 'enable');
-  f.service.signatures = await standIn(n, '/owner.key', () => keys.phone)!(f.service.asked[0]);
+  f.service.signatures = await standIn(f.settings(), '/owner.key', () => keys.phone)!(f.service.asked[0]);
   assert.equal(await f.run(f.plan.code), 'done', f.said());
   // The code of the file of the rehearsal opens nothing on the production network.
   assert.notEqual(launchPlan(launchSettings(filled(keys, undefined, false, id))).code, f.plan.code);
@@ -581,9 +581,14 @@ for (const id of Object.keys(NETWORK_EXAMPLES) as UsdtNetwork[]) test(`${id}: th
 
 test('the test key signs for the owner in a rehearsal alone, and nothing is deployed where nobody could sign', async t => {
   const f = await fixture(t, { rehearsal: true, usdt: 'polygon' }), hash = '0x' + 'ab'.repeat(32), { polygon, ethereum } = REHEARSALS;
-  assert.deepEqual(await standIn(polygon, '/k', () => f.keys.phone)!(hash), [signHash(f.keys.phone, hash)]);
-  assert.deepEqual([standIn(polygon, undefined), standIn(LAUNCH_NETWORKS.polygon, undefined)], [undefined, undefined]);
-  assert.throws(() => standIn(LAUNCH_NETWORKS.polygon, '/k', () => f.keys.phone), /подписывает только в тестовой сети/);
+  const s = f.settings(), real = launchSettings(filled(f.keys, undefined, false, 'polygon')), phone = () => f.keys.phone;
+  assert.deepEqual(await standIn(s, '/k', phone)!(hash), [signHash(f.keys.phone, hash)]);
+  assert.deepEqual([standIn(s, undefined), standIn(real, undefined)], [undefined, undefined]);
+  assert.throws(() => standIn(real, '/k', phone), /подписывает только в тестовой сети/);
+  // Before anything is deployed: a key that is not the owner's, one key where two must sign, a file that is not there.
+  assert.throws(() => standIn(s, '/k', () => f.keys.gas), /не от адреса из safe\.owners.*Ничего не отправлено/);
+  assert.throws(() => standIn({ ...s, owners: [...s.owners, f.keys.gas.address], threshold: 2 }, '/k', phone), /safe\.threshold больше 1/);
+  assert.throws(() => standIn(s, join(f.directory, 'absent.key')));
   assert.throws(() => safeService(polygon), /нет сайта для сети Polygon Amoy .*--owner-key/);
   assert.doesNotThrow(() => safeService(ethereum));
   await assert.rejects(launch(f.settings(), { rpc: f.rpc, directory: f.directory, log: () => {}, send: { code: f.plan.code, signer: () => f.keys.deployer } }), /--owner-key/);

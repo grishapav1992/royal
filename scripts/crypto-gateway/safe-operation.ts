@@ -343,7 +343,7 @@ export function operationArguments(argv: string[]) {
   if (rehearsal) rest.splice(rest.indexOf('--rehearsal'), 1);
   const [path, name, ...args] = rest, operation = OPERATIONS.find(n => n === name);
   const count = { status: args.length === 0, pause: args.length === 0, resume: true, limits: args.length > 0, apply: args.length === 0, cancel: args.length === 0, payer: args.length === 1, sweeper: args.length === 1 };
-  if (!path || !operation || !count[operation] || [key, ownerKey].some(file => file === undefined || file?.startsWith('--')) || (ownerKey && !rehearsal) || rest.some(a => a.startsWith('--'))) throw usage;
+  if (!path || !operation || !count[operation] || [key, ownerKey].some(file => file !== null && (!file || file.startsWith('--'))) || (ownerKey && !rehearsal) || rest.some(a => a.startsWith('--'))) throw usage;
   return { path: resolve(path), operation, args, rehearsal, key: key ? resolve(key) : undefined, ownerKey: ownerKey ? resolve(ownerKey) : undefined };
 }
 
@@ -351,7 +351,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const { path, operation, args, rehearsal, key, ownerKey } = operationArguments(process.argv.slice(2));
     const settings = launchSettings(settingsText(path), rehearsal);
-    await operate(settings, operation, args, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings.network, ownerKey), ...(key ? { signer: () => keySigner(key) } : {}) });
+    await operate(settings, operation, args, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings, ownerKey), ...(key ? { signer: () => keySigner(key) } : {}) });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Операция не удалась.');
     process.exit(error instanceof UsageError ? 2 : 1);
