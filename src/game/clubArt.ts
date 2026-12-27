@@ -7,6 +7,7 @@ import { CAT_HOME } from '../shared/catHome';
 import { drawCatHome } from './catHomeArt';
 import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { ROYAL_CABINET_IDS, ARCADE_CABINET_POSITIONS } from '../shared/arcadeCatalog';
+import { restCanvas } from './phoneTextures';
 
 export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:string)=>void, onNewZone?:()=>void) {
   const g=scene.make.graphics({x:0,y:0},false);
@@ -30,6 +31,7 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
   g.generateTexture(floor.canvas,floor.width,floor.height);
   Phaser.GameObjects.Graphics.TargetCamera.renderList.length=0;
   floor.refresh();
+  restCanvas(floor);
   g.destroy();
   scene.add.text(crest.x,crest.y-15,'R',{fontFamily:'Georgia',fontSize:'52px',color:'#d2b67b'}).setOrigin(.5).setDepth(.04);
   scene.add.text(crest.x,crest.y+34,'ROYAL CLUB',{fontFamily:'Arial',fontSize:'11px',letterSpacing:3,color:'#c2aa7b'}).setOrigin(.5).setDepth(.04);

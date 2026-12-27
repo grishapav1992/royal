@@ -4,6 +4,7 @@ import { HALL_WINDOWS, HALL_WINDOW_DIVIDERS } from './hallWindows';
 import type Phaser from 'phaser';
 import { CABINETS } from '../shared/cabinets';
 import type { HallId } from '../shared/world';
+import { restCanvas } from './phoneTextures';
 
 type Paint = CanvasRenderingContext2D;
 const brass = '#c6a16b';
@@ -62,6 +63,8 @@ export function createInteriorArt(scene: Phaser.Scene, resolution: number) {
     const raster = interiorRasterSize(w,h,resolution,key.startsWith('club-floor-')||key.startsWith('club-wall-'));
     const t = scene.textures.createCanvas(key, raster.width, raster.height)!;
     t.context.scale(raster.scaleX,raster.scaleY); t.context.lineJoin = 'round'; t.context.lineCap = 'round'; draw(t.context); t.refresh();
+    // The floor gets its second layer in clubArt.
+    if (!key.startsWith('club-floor-')) restCanvas(t);
   };
   for (const hall of ['arcade', 'tables', 'github'] as const) {
     make('club-wall-' + hall, FLOOR.width, HALL_WALL.height, c => {

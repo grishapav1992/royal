@@ -89,6 +89,7 @@ import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigati
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { cutName } from '../ui/tableTexts';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
+import { savePhoneMemory } from './phoneTextures';
 /** How high a jump lifts the drawn character above its shadow at the top of the arc. */
 const JUMP_HEIGHT = 28;
 export { CABINETS, type Cabinet };
@@ -217,6 +218,7 @@ export class RoomScene extends Phaser.Scene {
     super('room'); this.onNear = options.onNear; this.onPlay = options.onPlay; this.onReady = options.onReady;
   }
   preload() {
+    savePhoneMemory(this.game);
     preloadToiletResident(this);
     preloadToiletMerchant(this);
     preloadHouseGuard(this);

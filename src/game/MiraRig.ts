@@ -30,6 +30,8 @@ function registerAtlas(scene:Phaser.Scene,atlas:MiraAtlas):PaintedFrame[]{
     frames.push({image,rect:{x:left,y:top,width:right-left+1,height:bottom-top+1},
       anchorX:(x0+x1)/2-left,anchorY:ground-top,contactOffset:image.height-bodyHeight,scale:1});
   }
+  // Seven full sheets were only read here; an empty canvas gives its memory back at once.
+  canvas.width=0;canvas.height=0;
   const heights=frames.map(f=>f.rect.height).sort((a,b)=>a-b),height='scaleHeight' in spec?spec.scaleHeight:heights[Math.floor(heights.length/2)];
   for(const frame of frames)frame.scale=(spec.fullBody?110:60)/height;
   return frames;

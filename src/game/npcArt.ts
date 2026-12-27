@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Facing } from '../shared/movement';
 import SHEETS from './npcFrames.json';
+import { restCanvas } from './phoneTextures';
 
 /**
  * Painted staff and street residents. Each has one sheet of 192 by 192 cells (the mascot 192 by 256),
@@ -136,6 +137,7 @@ export function createNpcTexture(scene: Phaser.Scene, id: NpcId, image: HTMLImag
     texture.add(`${name}~left`, 0, x, y, w!, h!);
   });
   texture.refresh();
+  restCanvas(texture);
   return key;
 }
 
