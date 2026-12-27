@@ -4,6 +4,9 @@ import type { AdminAccess } from './access';
 
 type Handle = (fn: (req: Request, res: Response) => Promise<unknown>) => RequestHandler;
 
+/** The sites that show the cabinet (deployment/mirror-proxy/domains.txt). The mirror replaces Origin with the address of this server, so a page names itself. */
+export const CABINET_SITES = ['royal-park.top', 'www.royal-park.top', 'royal-club.online', 'www.royal-club.online', 'fresh-royal.xyz'];
+
 /** The owner check and the origin check of /api/admin have passed; whether the cabinet is open is decided by each step. */
 export function installAdminAccess(app: Application, access: AdminAccess, handle: Handle) {
   const body = (req: Request, ...allowed: string[]) => {
@@ -11,8 +14,13 @@ export function installAdminAccess(app: Application, access: AdminAccess, handle
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new AuthError(400, 'Некорректный запрос.');
     return value;
   };
-  // Every POST of the cabinet carries an origin from the list, checked before this point: the key belongs to that site.
-  const origin = (req: Request) => req.get('origin')!, host = (req: Request) => new URL(origin(req)).hostname;
+  // A key belongs to the site of the page. The name the page gave is not trusted: it has to be one of ours, and the device signs its own.
+  const origin = (req: Request) => {
+    const direct = req.get('origin')!, page = req.get('x-royal-site') ?? direct;
+    if (page !== direct && !CABINET_SITES.some(site => page === 'https://' + site)) throw new AuthError(403, 'Этот адрес сайта не разрешён.');
+    return page;
+  };
+  const host = (req: Request) => new URL(origin(req)).hostname;
   app.get('/api/admin/access', handle((_req, res) => access.state(res.locals.account, res.locals.session)));
   app.post('/api/admin/access/question', handle((req, res) => {
     const { purpose, grant } = body(req, 'purpose', 'grant');
