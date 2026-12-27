@@ -10,6 +10,8 @@ export const SKIN_OFFERS = {
   janitor:{priceUnits:'5000000',variantCount:1},
 } as const;
 export type SkinOfferId=keyof typeof SKIN_OFFERS;
+/** Sources of the purchases in the history of a balance. */
+export const SKIN_SOURCES: Record<SkinOfferId, string> = { atelier: 'atelier', janitor: 'janitor-skins' };
 export type SkinPaymentTerms={priceUnits:string;offerId:SkinOfferId};
 export function skinOfferId(value:unknown):SkinOfferId|null{return value===undefined?'atelier':value==='atelier'||value==='janitor'?value:null;}
 export const SKIN_THEME = { id: 'south-park', name: 'Южный парк', version: 1 } as const;

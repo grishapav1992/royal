@@ -12,6 +12,7 @@ import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, typ
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceFilters, FinanceReport } from '../../src/shared/financeAdmin';
 import { cashPlay } from './play';
+import { SkinPurchases } from '../skinPayments';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
@@ -55,6 +56,8 @@ const requestKey = (v: PayoutRequest) => JSON.stringify([v.network, v.token, v.a
 export class CashGames {
   readonly db: PostgresDatabase;
   readonly wallet: DemoWalletStore;
+  /** Looks bought with this balance (server/cash/skins.ts). */
+  readonly purchases: SkinPurchases;
   readonly ready: Promise<void>;
   /** Accounts that play with cash: those with a first deposit. One game server runs at a time, so memory follows the database. */
   private accounts = new Set<string>();
@@ -84,6 +87,7 @@ export class CashGames {
       for (const row of await this.db.prepare('SELECT id FROM accounts').all()) this.accounts.add(String(row.id));
     });
     this.ready.catch(() => {});
+    this.purchases = new SkinPurchases(this.db, this.ready);
   }
   private now: () => number;
   /** The account plays with cash. Known at once, without the database: every request of the games asks. */
