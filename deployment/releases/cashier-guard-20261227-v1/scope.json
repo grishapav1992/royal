@@ -1,0 +1,47 @@
+{
+  "changed": {
+    "server/chain-gateway/deposit-risk-schema.ts": "f0b954d22d0d6dff52a388080c19d0a97481790db85b0a2ce5f2d9b7f78c954a",
+    "server/chain-gateway/deposits.ts": "ca57b3b457512643152e4ce652a36561826940317afe92b9adebe2ce109d3165",
+    "server/chain-gateway/notices.ts": "eeb5819a1aeadea4d12002d5a5db0e05e5dcce7f0c5293c4a43471aee13911a9",
+    "server/chain-gateway/payout-address-schema.ts": "56fb6c30bbacdf54ede40ce7a7276e9280722e5356076459a500517d7031d00a",
+    "server/chain-gateway/payouts.ts": "c67d3261eeb3e6978bb17f8467e83540b40ea83b7559a8583cacfcd1570131b1",
+    "server/chain-gateway/rpc.ts": "e7e1b3737dbd18f464224fd457396315c0f2574d16cbb583e5290901682e3efd",
+    "server/chain-gateway/safe.ts": "bad0f3baf693b87e4c174e9ea1d0fcc93ed7bf2d6a141eba25677292a7343e94",
+    "server/chain-gateway/sweeps.ts": "32a8a8bbb14a9469129ed2a9a934235dcb9ffdb2be24fd03d115d6adef0dda4e",
+    "server/chain-gateway/transaction.ts": "67ab49c7ab18f8b46d10bb1bafc968af874878918c322b045baf990f73a52694",
+    "server/chain-gateway/turnkey.ts": "99c19073361563bf90d3b1cf1484c67fb32cd2503cbaf1f5e606ae7958721c4a",
+    "server/chain-gateway/watch-schema.ts": "4e63fc38ff478117fa2952bfbc7b9cc122a5e0930298b9ed153f1886a6f22430",
+    "server/payments/app.ts": "eaffbf4e9a6476fa6f580a14a3d2b9c799545c8369724870ee9baeac871a25db",
+    "server/payments/index.ts": "198db42622f54a4d0e927d4c94209335dcd5fb9e87f44ed57047ffd70888658f",
+    "server/payments/outbox.ts": "0e69149acca8d719933ca10dab41e059d1f5fc2792c7ca4d94ff97dea6334d6a",
+    "server/payments/pulse.ts": "e3b99bac71426be316b6f10f00de7f9099281e21da537c51d1384571e3ca0415",
+    "src/shared/chainGatewayAdmin.ts": "7be4092f3fe1df7ee82a567e8c696bf81c839fd8465970701e2541ce332598ae",
+    "src/shared/chainTron.ts": "624aec3d23441e1b6cb3190fcc1fc83890404abd1ed451cac29c7965e6d22a48"
+  },
+  "bases": {
+    "server/chain-gateway/deposit-risk-schema.ts": "8f92b4844e74dff04eae3ebe06995e3b960ff0f10a83654cd175b171d12150ac",
+    "server/chain-gateway/deposits.ts": "38094a4f4fb4387fd1d9a6f260da5682febcedadfc56eef6f9ea721fada085a0",
+    "server/chain-gateway/notices.ts": "ad06e1a6c6998037170713f09fb3ec03e65c51647d60205f7f2d6787d5c3c59e",
+    "server/chain-gateway/payout-address-schema.ts": null,
+    "server/chain-gateway/payouts.ts": "78062d4cb5eb110bd6efb6e8e594b3cf58f27635f098e506ad37f6d57751935b",
+    "server/chain-gateway/rpc.ts": "ecfd0b7b505728c0e78bd2b1a65f20f89e298cbff349bddc5ad3c1ca8d93ab53",
+    "server/chain-gateway/safe.ts": "1fa37c3e8031cfeff01e83a58bf71c0d58b5256a197d3a82ebd9fff8a16e3040",
+    "server/chain-gateway/sweeps.ts": "38474c09776f77afd55874a0f44ba3d7f1f3634c046b081127006b865838db16",
+    "server/chain-gateway/transaction.ts": "bd9f766d8c8657dffd921dd984b1435339b88c9eb204599ebb4542c449458c0c",
+    "server/chain-gateway/turnkey.ts": "9fcfc24a42e04f7a186a804179086c0a44e48dea48cb7f5c4f05bb10cea265f9",
+    "server/chain-gateway/watch-schema.ts": null,
+    "server/payments/app.ts": "4695a3ce62496ea9dfa2f175899cbb6633b3807f8fd1594c344d662f70a450a2",
+    "server/payments/index.ts": "79910f33448a2072c595d4b3aad1401d3109e2dc8cfcf8c2a5033af3ed2d02fe",
+    "server/payments/outbox.ts": "68a689cfc542ea3497a7cc848dc64062cd42f48c2a89b17f13def93496320cab",
+    "server/payments/pulse.ts": null,
+    "src/shared/chainGatewayAdmin.ts": "66c9864775ab5afb2dcee020a10c900a741626b029f378c35bb75364acbc800a",
+    "src/shared/chainTron.ts": "4e5962850f9d5ec0315d9182d0b84e04adf6fc11d96dbb0f07d345fd2567f5ca"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}
