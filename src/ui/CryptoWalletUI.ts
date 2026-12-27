@@ -828,7 +828,7 @@ export class CryptoWalletUI {
     const paste = el('button', 'cashier-ghost cashier-mini'); paste.type = 'button'; paste.innerHTML = ICONS.paste; paste.append(el('span', '', translateText('Вставить')));
     paste.onclick = () => { void this.pasteAddress(address); };
     const addressRow = el('div', 'cashier-input-row'); addressRow.append(address, paste);
-    const sender = el('p', 'cashier-note', translateText('Подставлен кошелёк, с которого приходили пополнения. Проверь, что он твой. Если пополнял с биржи, впиши свой личный адрес: деньги, отправленные на общий кошелёк биржи, могут потеряться.'));
+    const sender = el('p', 'cashier-note', translateText('Подставлен кошелёк, с которого приходили пополнения.'));
     sender.id = 'cashier-payout-sender'; sender.hidden = true;
     const amount = el('input', 'cashier-input cashier-input-amount');
     Object.assign(amount, { id: 'cashier-payout-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 20, value: this.draft.amount,

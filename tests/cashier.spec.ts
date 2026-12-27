@@ -743,7 +743,7 @@ for (const width of [1440, 390]) test(`the withdrawal form at ${width}px offers 
   const address = page.locator('#cashier-payout-address'), note = page.locator('#cashier-payout-sender');
   const network = (name: string) => page.locator('[data-payout-pick=network] button', { hasText: name }).click();
   await expect(address).toHaveValue(home); await expect(address).toBeEditable();
-  await expect(note).toContainText('Проверь, что он твой. Если пополнял с биржи, впиши свой личный адрес');
+  await expect(note).toHaveText('Подставлен кошелёк, с которого приходили пополнения.');
   expect(await noSideScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath('sender.png') });
   // Another network brings its own wallet, or none.
@@ -760,7 +760,7 @@ for (const width of [1440, 390]) test(`the withdrawal form at ${width}px offers 
   await page.locator('#cashier-payout-amount').fill('25'); await page.locator('#cashier-next').click();
   await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку');
   await english(page); await openWithdraw(page);
-  await expect(address).toHaveValue(home); await expect(note).toContainText('If you deposited from an exchange, enter your own address');
+  await expect(address).toHaveValue(home); await expect(note).toHaveText('This is the wallet the deposits came from.');
   // The very same address typed by the player is the player's choice too: another network does not replace it.
   await address.fill(home); await expect(note).toBeHidden(); await network('Arbitrum'); await expect(address).toHaveValue(home);
   // Typed and cleared where nothing was offered: a wallet that becomes known later does not fill the field.
