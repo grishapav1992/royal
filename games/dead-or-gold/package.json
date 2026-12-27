@@ -1,0 +1,17 @@
+{
+  "name": "@royal/dead-or-gold",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "gameId": "studio-dead-or-gold",
+  "apiVersion": 1,
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "entry": "entry.ts",
+  "assetRoots": ["dead-or-gold"],
+  "preload": ["dead-or-gold/gallery.webp"],
+  "scripts": {
+    "build": "node ../../scripts/build-game-module.mjs --game dead-or-gold",
+    "check": "tsc -p tsconfig.json"
+  }
+}

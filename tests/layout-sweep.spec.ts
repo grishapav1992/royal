@@ -43,7 +43,7 @@ const READY: Record<string, string> = {
  'royal-plinko': '.vp-board', 'github-crash': '.le-stage', 'original-cr-vs-leo': '.cl-stage',
  'original-jackie-chan': '.jc-stage', 'royal-roulette': '.rr-wheel', 'flag-battle': '.fb-stage',
  'studio-wild-nudge': '.gn-board', 'panda-dragon-preview': '.panda-board', 'studio-heatwave': '.hw-reels',
- 'studio-mira-bar': '.mb-reels', 'studio-thunder-hall': '.th-board',
+ 'studio-mira-bar': '.mb-reels', 'studio-thunder-hall': '.th-board', 'studio-dead-or-gold': '.dg-board, .dg-vault',
 };
 const LOADERS = '.np-load, .vp-load, .gn-load, .panda-load, [data-asset-state="loading"], [data-loading="true"]';
 const INTRO = '[data-cc-action="enter"], [data-lg-dialog-action="enter"], [data-vp="enter"]';

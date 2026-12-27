@@ -1,0 +1,20 @@
+export const en = {
+  demo:'Demo', rules:'Rules', stake:'Stake', payout:'Payout', bonus:'Bonus', auto:'Auto', stop:'Stop',
+  start:'Start', spin:'Spin', lever:'Pull the lever', less:'Lower stake', more:'Raise stake', close:'Close',
+  sound:'Sound', fast:'Fast', normal:'Normal', speed:'Speed', rolling:'Targets in motion', loading:'Loading images', failed:'Could not load the cabinet.',
+  retry:'Retry', recover:'Check round', wait:'Waiting for the server', sync:'Refresh', unavailable:'Refresh the page',
+  signIn:'Sign in to play', blocked:'Finish the current operation', network:'No confirmation received', ready:'Match the portrait to the poster',
+  vault:'Last bullet', shots:'Shots', safe:'Safe', choose:'Choose a safe', bank:'Bank', extra:'Extra shot', vaultReady:'Three safes · Last bullet',
+  price:'Total cost', buy:'Buy bonus', buyInfo:'Six shots at twelve safes. No additional charges.', confirm:'Confirm', apply:'Apply', next:'Continue',
+  autoplay:'Autoplay', rounds:'Paid spins', limit:'Total stake', range:'Enter a stake from $0.10 to', deposited:'Payout', shoot:'Open safe',
+  miss:'No match', partial:'Partial return', even:'Stake returned', win:'Payout', big:'Big win', active:'Bonus in progress',
+  cost:'Paid', match:'Matched shelves', double:'Bullet ×2', blast:'Dynamite', field:'Gallery', wanted:'Wanted', restart:'Refresh balance',
+  symbols:['Red Jack','Miss Violet','Dusty','The Ghost','Coins','Money bag','Gold bars','Ruby','Sheriff star','Dynamite','Gold bullet','Safe','Horseshoe','Diamond','Aces'],
+  info:[
+    'A portrait matching its WANTED poster collects the prizes on that shelf. One stake covers the entire gallery.',
+    'A bullet doubles its shelf. Dynamite on a matching shelf collects the immediate neighbours. Each pays once. No chain explosions.',
+    'Three safes trigger six shots. The bank starts at one stake. Find cash, double the bank or add two stakes and reload a shot. The gallery prize stays separate.',
+    'Buying the bonus costs 100 stakes. It pays 96 stakes on average. About 27% of purchases pay more than the price.',
+    'The total payout is capped at 10,000 stakes. RTP is 96% in both modes. Actual outcomes vary.',
+  ],
+};

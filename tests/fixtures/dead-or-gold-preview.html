@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DEAD OR GOLD · Royal</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#ffedc7;background:#0d1215;font:14px/1.35 system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer;border:1px solid #957950;background:#221b1d;border-radius:7px;padding:7px 12px}
+button:hover{border-color:#f6cb81}
+[hidden]{display:none!important}
+#mini-dialog{background:radial-gradient(ellipse at 42% 42%,#234347,#11191d 70%);border:0;color:#ffe8bc}
+.mini-top{display:flex;align-items:center;gap:8px;min-height:44px;background:linear-gradient(180deg,#292322,#171718);border-bottom:1px solid #80613d}
+.mini-top h2{color:#f5dcad;letter-spacing:.025em;font:700 18px Georgia,serif}
+.mini-top button{padding:5px 12px}
+.mini-stage{min-width:0;min-height:0;flex:1}
+#mini-game{width:100%;margin:0;padding:0}
+#demo-tools{position:absolute;z-index:30;top:56px;right:8px;max-width:96%;width:258px;padding:13px;border:1px solid #bb9457;border-radius:12px;background:#1a2224;display:grid;gap:7px;box-shadow:0 12px 40px #000b}
+#demo-tools small{color:#d5c6ad}
+#demo-tools button[aria-pressed=true]{color:#24140b;background:#ffda8b}
+#lab{color:#ffdc95;border-color:#967344}
+#pause{font-size:20px;line-height:1}
+#club-chat-dock{background:linear-gradient(170deg,#201e22,#16191e);color:#ede4cf}
+.chat-panel{display:flex;flex-direction:column;gap:10px}
+.chat-heading{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid #dcb27130;letter-spacing:.03em}
+.chat-heading strong{font:700 18px Georgia,serif;color:#f5d399}
+.chat-heading .dot{width:8px;height:8px;background:#60d4b8;border-radius:50%;box-shadow:0 0 7px #60d4b85c}
+.chat-log{display:flex;flex-direction:column;overflow:auto;gap:14px;padding:4px 1px}
+.chat-log p{margin:0;line-height:1.55;display:grid;grid-template-columns:32px 1fr;grid-template-rows:auto auto;column-gap:10px;overflow-wrap:anywhere;align-items:start}
+.chat-log p strong{color:var(--tone);font-size:13px}
+.chat-log p i{display:grid;place-items:center;grid-row:1/3;border-radius:50%;height:32px;color:var(--tone);font-weight:bold;font-style:normal;background:color-mix(in srgb,var(--tone) 12%,#1d1b20);border:1px solid color-mix(in srgb,var(--tone) 52%,transparent)}
+.chat-log p span{color:#ede6dc;font-size:14px}
+.chat-panel small{color:#b4a694;font-size:12px}
+#chat-form{display:flex;gap:5px}
+#chat-form input{flex:1;min-width:0;background:#111417;border:1px solid #71583d;border-radius:8px;padding:11px}
+#chat-form button{background:#e5b970;color:#351e10;font-weight:bold}
+#mini-dialog .game-chat-toggle{font-size:13px;color:#ffe2ae;background:#282021}
+@media(max-width:640px),(max-height:440px){
+.mini-top{gap:4px;padding:0 4px!important}
+#mini-dialog .mini-top button{font-size:12px;min-height:35px;padding:3px 7px}
+#mini-dialog .mini-top h2{font-size:12px}
+#mini-dialog #pause{font-size:17px}
+#demo-tools{top:43px;max-height:calc(100dvh - 48px);overflow:auto}
+}
+@media(max-width:350px){#mini-dialog .mini-top h2{font-size:10px}}
+</style></head>
+<body>
+<aside id="dock">
+  <div class="chat-panel">
+    <header class="chat-heading"><span class="dot"></span><strong>Чат зала</strong></header>
+    <div class="chat-log" role="log"></div>
+    <small id="local">Локальный чат для проверки компоновки</small>
+    <form id="chat-form"><input id="chat-text" maxlength="160" placeholder="Написать сообщение" aria-label="Сообщение"><button aria-label="Добавить">↑</button></form>
+  </div>
+</aside>
+<dialog id="mini-dialog" class="mini-dialog originals-mode" data-game="studio-dead-or-gold">
+  <header class="mini-top"><div><h2>DEAD OR GOLD</h2></div>
+    <button id="lab" aria-expanded="false">Стенд</button>
+    <button id="pause" aria-label="Пауза">Ⅱ</button>
+    <button id="reopen" data-close title="Переоткрыть" aria-label="Переоткрыть">↻</button>
+  </header>
+  <div id="demo-tools" hidden>
+    <small id="fixture-hint">Тестовые монеты. Действия остаются на этой странице.</small>
+    <button id="trigger">Три сейфа</button><button id="pair">Совпадение</button>
+    <button id="blast">Динамит</button><button id="big">Крупная выплата</button><button id="miss">Без совпадений</button>
+    <button id="drop">Потерять ответ</button><button id="slow">Задержать ответ</button>
+    <button id="language">English</button>
+  </div>
+  <section class="mini-stage"><main id="mini-game" data-game-module-id="studio-dead-or-gold"></main></section>
+</dialog>
+<script type="module" src="/tests/fixtures/dead-or-gold-preview.ts"></script>
+</body></html>
