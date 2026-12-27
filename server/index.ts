@@ -102,7 +102,7 @@ const server = defineServer({
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames, confirmation });
     // The support adds its own cabinet section too, and an operator without the rights of the owner answers there.
-    const support = installSupport(app, { confirmation, facts: new SupportFacts(accounts, cashierWithGames(accounts.cryptoWallet, cashGames), promos.promo),
+    const support = installSupport(app, { confirmation, facts: new SupportFacts(accounts, cashierWithGames(accounts.cryptoWallet, cashGames), promos.promo, cashGames),
       letters: supportLetters(codes ? emailApiFromEnv() : undefined) }); stopSupport = support.stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames, confirmation, operator: support.operator });
     installDemoWallet(app);
@@ -119,7 +119,7 @@ const server = defineServer({
       try { await accounts.health(); res.json({ ok: true, service: 'royal-arcade' }); }
       catch { res.status(503).json({ ok: false, service: 'royal-arcade' }); }
     });
-    // For the watchman on the other host (deployment/cashier-watch): only whether the cashier works, nothing about it.
+    // Only whether the cashier works, nothing about it.
     app.get('/healthz/cashier', async (_req, res) => {
       const state = await accounts.cryptoWallet.works();
       res.setHeader('Cache-Control', 'no-store'); res.status(state === 'ok' ? 200 : 503).json({ ok: state === 'ok', state, service: 'royal-cashier' });

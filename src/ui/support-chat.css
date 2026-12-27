@@ -67,8 +67,7 @@ body[data-entry-mode=casino] .support-toggle:hover{background:#eae1cf;color:#233
 .support-send,.support-send:hover:not(:disabled){border-color:#304a3d;background:#304a3d;color:#fff8e9}
 .support-row textarea{flex:1;min-width:0;height:44px;min-height:44px;max-height:132px;box-sizing:border-box;margin:0;padding:10px 13px;resize:none;border:1px solid #b8a57f;border-radius:10px;background:#fffdf8;color:#302b2a;font:16px/1.4 system-ui,sans-serif}
 .support-row textarea::placeholder{color:#75695d;opacity:1}
-.support-link{display:block;min-height:44px;margin:2px auto -4px;padding:0 12px;border:0;background:transparent;color:#304a3d;font:600 13px/1 system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px}
-.support-link[hidden],.support-drafts[hidden],.support-error[hidden]{display:none}
+.support-drafts[hidden],.support-error[hidden]{display:none}
 .support-form .support-error{margin-bottom:8px;color:#8f2d3e;font-size:13px}
 .support-drafts{display:flex;gap:8px;margin-bottom:10px}
 .support-draft{position:relative;width:68px;height:52px}
@@ -90,6 +89,5 @@ body[data-entry-mode=casino] .support-toggle:hover{background:#eae1cf;color:#233
   .support-head{padding-block:2px}
   .support-log{padding-block:10px}
   .support-form{padding-block:6px 4px}
-  .support-link{min-height:36px}
 }
 @media(max-height:500px) and (max-width:600px){.support-chat{top:0;height:var(--app-height,100dvh)}}

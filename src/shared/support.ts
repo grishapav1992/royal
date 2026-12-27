@@ -19,13 +19,13 @@ export const SUPPORT_STATUS_NAMES: Record<SupportStatus, string> = { new: 'Но�
 export const SUPPORT_REASONS = ['person', 'money', 'access', 'complaint', 'closing', 'unknown', 'failed', 'off'] as const;
 export type SupportReason = typeof SUPPORT_REASONS[number];
 export const SUPPORT_REASON_NAMES: Record<SupportReason, string> = {
-  person: 'игрок попросил оператора', money: 'спор о деньгах', access: 'подозрение на вход чужого человека',
-  complaint: 'жалоба', closing: 'просьба закрыть аккаунт', unknown: 'помощник не знает ответа', failed: 'помощник не смог ответить', off: 'помощник выключен',
+  person: 'игрок настаивает на операторе', money: 'спор о деньгах', access: 'подозрение на вход чужого человека',
+  complaint: 'жалоба', closing: 'просьба закрыть аккаунт', unknown: 'шаги помощника не помогли', failed: 'помощник не смог ответить', off: 'помощник выключен',
 };
 
 /**
  * Lines the site writes itself; the page chooses the words. ticket: a ticket was created; unavailable: both services of the
- * assistant are silent; limit: the questions of the day are used up; solved and reopened: the state of the ticket changed.
+ * assistant are silent; limit: the questions or the tickets of the day are used up; solved and reopened: the state of the ticket changed.
  */
 export type SupportNote = 'ticket' | 'unavailable' | 'limit' | 'solved' | 'reopened';
 export type SupportOperationState = 'wait' | 'check' | 'sent' | 'done' | 'returned' | 'small' | 'refused' | 'lost' | 'taken';
@@ -37,7 +37,7 @@ export const SUPPORT_OPERATION_NAMES: Record<SupportOperationState, string> = {
 export type SupportOperation = { kind: 'deposit' | 'withdrawal'; units: string; network: string; state: SupportOperationState; at: number };
 export type SupportFile = { id: string; size: number };
 export type SupportMessage = { seq: number; author: 'player' | 'assistant' | 'operator' | 'note'; text: string; at: number;
-  note?: SupportNote; operation?: SupportOperation; files: SupportFile[]; /** The page offers to call an operator under this line. */ offer?: boolean };
+  note?: SupportNote; operation?: SupportOperation; files: SupportFile[]; };
 export type SupportTicket = { number: number; status: SupportStatus };
 export type SupportState = { ticket: SupportTicket | null; messages: SupportMessage[]; unread: number; /** The last question has no answer yet. */ thinking: boolean;
   /** A letter tells about the answer of the operator. */ letters: boolean;
@@ -56,6 +56,6 @@ export type DeskOperator = { id: string; name: string; email: string; fixed?: bo
 export type DeskSettings = { assistant: boolean; /** A service with a key exists; without one the assistant is silent. */ connected: boolean; hints: string; accountDaily: number; globalDaily: number;
   /** Questions the assistant was asked since midnight UTC. */ usedToday: number; operators: DeskOperator[] };
 /** A trial answer; null: no service answered. */
-export type DeskTrialAnswer = { text: string; next: 'answer' | 'offer' | 'operator' } | null;
+export type DeskTrialAnswer = { text: string; next: 'answer' | 'operator' } | null;
 /** saved: with the hints the players have now; edited: with the ones being written, when they differ. */
 export type DeskTrial = { saved: DeskTrialAnswer; edited?: DeskTrialAnswer };
