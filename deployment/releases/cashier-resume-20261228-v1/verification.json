@@ -57,14 +57,24 @@
     "gameAndOtherServicesPreserved": true
   },
   "maintenance": {
-    "status": "error",
-    "reason": "Live source differs without a verified current module publication: server/chain-gateway/deposits.ts",
-    "meaning": "the maintenance recognises releases of the game server and of the game modules only; nothing was deleted, the timer is enabled and active",
-    "resolvedBy": "the next release of the game server, or a maintenance program that recognises a release of the payment service",
-    "freeBytes": 16632934400
+    "status": "completed",
+    "durationSeconds": 66.98,
+    "removedEntries": 0,
+    "freeBytes": 16632119296,
+    "firstResult": "error: Live source differs without a verified current module publication: server/chain-gateway/deposits.ts",
+    "resolvedBy": "PR 177: the maintenance accepts a guarded release of the payment service",
+    "installedFrom": "80e36b00b8122bfba1b94a9ab3ab04c56850ac2a",
+    "updateDirectory": "/opt/royal-maintenance/updates/cashier-releases-80e36b00",
+    "sha256": {
+      "cleanup-release-history.py": "198856ab5bf69beb1c8357bcbfc7b095057bf85bf74434d01d03cafe39bebb32",
+      "production-graph-receipt.py": "0a488e78bc4697150361283144a79573be2227145036078198cfbd300086d7ce"
+    }
   },
   "notVerified": [
-    "two providers that disagree about a transfer, on the server",
-    "the shorter note of the withdrawal form on the sites: it waits for the next mirror publication"
-  ]
+    "two providers that disagree about a transfer, on the server"
+  ],
+  "mirror": {
+    "commit": "35bd64f771f5f4f80c92b158d121d57c82ecf2dc",
+    "shorterNoteOnTheSites": true
+  }
 }

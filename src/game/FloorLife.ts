@@ -126,6 +126,15 @@ class Route {
   }
 }
 
+type Figure = { skin?: number; appearance?: string; prop?: StaffProp };
+export const figureTexture = (scene: Phaser.Scene, { skin = 0, appearance = '', prop }: Figure) =>
+  prop ? createStaffTexture(scene, appearance, prop) : characterTexture(scene, skin, appearance);
+/** Everyone `buildArcade` puts on the first floor, so that the scene can paint them one by one before it. */
+export const ARCADE_FIGURES: readonly Figure[] = [
+  { appearance: PIANIST }, { appearance: WAITER, prop: 'tray-drinks' }, { appearance: CLEANER, prop: 'mop' }, { appearance: DOORMAN },
+  { skin: 7 }, { skin: 9 }, { appearance: DANCER }, { appearance: DANCER_LADY },
+];
+
 class Staff {
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Ellipse;
@@ -139,7 +148,7 @@ class Staff {
   private scaleY = 1;
   /** A worker with a held item gets an atlas where the item is drawn in the hand, in every turn. */
   constructor(private scene: Phaser.Scene, readonly id: string, skin: number, appearance: string, readonly route: Route, readonly offset: number, readonly prop?: StaffProp) {
-    this.key = prop ? createStaffTexture(scene, appearance, prop) : characterTexture(scene, skin, appearance);
+    this.key = figureTexture(scene, { skin, appearance, prop });
     const start = route.sample(0, offset);
     this.shadow = scene.add.ellipse(start.x, start.y - 1, 30, 11, 0x171624, .3).setDepth(.05);
     this.sprite = scene.add.sprite(start.x, start.y, this.key, 'down-6').setOrigin(.5, 1);
