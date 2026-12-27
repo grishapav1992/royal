@@ -69,6 +69,8 @@ const PAYOUT_TITLE: Record<PayoutMode, [string, string]> = {
 const shortAddress = (address: string) => address.slice(0, 6) + '…' + address.slice(-4);
 /** How long «Подтвердить вывод» stays off after the confirmation opens: the second click of a double click or a held Enter meant for «Продолжить». */
 const CONFIRM_HOLD_MS = 700;
+/** Six digits of the code from a letter. */
+const CODE = /^\d{6}$/;
 /** How often the cashier asks for the balance, the transfers and the payouts. */
 const POLL_MS = 15000;
 /** Waits before asking for the balance again after a payout or a cancel: the payment service confirms the new balance within a second or two. */
@@ -98,6 +100,8 @@ export class CryptoWalletUI {
   private step: 'form' | 'confirm' = 'form'; private withdrawKey = ''; private payoutListKey = '';
   /** Until when «Подтвердить вывод» stays off after the confirmation opened. */
   private confirmAt = 0; private confirmTimer?: ReturnType<typeof setTimeout>;
+  /** The code from the letter as typed, and the clock until another letter may be asked for. */
+  private code = ''; private codeTimer?: ReturnType<typeof setTimeout>;
   /** The wallet last confirmed for this account: a refresh refused while the balance is being updated keeps it on screen. */
   private lastWallet?: CryptoWallet;
   /** The id of a request on its first send: until it is answered or lost the confirmation step stays on screen. */
@@ -145,7 +149,7 @@ export class CryptoWalletUI {
     this.$<HTMLButtonElement>('#cashier-confirm').onclick = () => this.confirmPayout();
     this.$<HTMLButtonElement>('#cashier-to-history').onclick = () => this.go('history');
     this.$<HTMLButtonElement>('#cashier-back').onclick = () => {
-      if (this.payoutMode() === 'confirm' && !chainPayouts.busy) { this.step = 'form'; this.request = undefined; this.message = ''; this.render(); }
+      if (this.payoutMode() === 'confirm' && !chainPayouts.busy) { this.step = 'form'; this.request = undefined; this.message = ''; this.code = ''; this.render(); }
     };
     this.$<HTMLButtonElement>('#cashier-discard').onclick = () => this.discardPayout();
     this.dialog.addEventListener('close', () => { this.follow(); this.scene.setLocked(!!document.querySelector('dialog[open]')); });
@@ -164,7 +168,7 @@ export class CryptoWalletUI {
     clearInterval(this.poll);
     this.tab = 'deposit'; this.filter = 'all'; this.message = ''; this.working = false; this.network = ''; this.addressKey = '';
     this.draft = { network: '', token: '', address: '', amount: '' }; this.ownAddress = false; this.step = 'form'; this.withdrawKey = ''; this.payoutListKey = '';
-    this.request = undefined; this.confirmAt = 0; clearTimeout(this.confirmTimer); this.lastWallet = undefined;
+    this.request = undefined; this.confirmAt = 0; clearTimeout(this.confirmTimer); this.code = ''; clearTimeout(this.codeTimer); this.lastWallet = undefined;
     this.firstSend = ''; this.lastPending = ''; this.acceptedId = '';
   }
   private show() {
@@ -217,6 +221,7 @@ export class CryptoWalletUI {
     if (problem) { this.message = problem; this.render(); return; }
     this.draft = { ...this.draft, network: network!.id, token: token!, address: this.draft.address.trim() };
     this.request = { id: crypto.randomUUID(), network: network!.id, token: token!, address: this.draft.address, amountUnits: units! };
+    this.code = '';
     this.step = 'confirm'; this.confirmAt = Date.now() + CONFIRM_HOLD_MS;
     clearTimeout(this.confirmTimer); this.confirmTimer = setTimeout(() => this.render(), CONFIRM_HOLD_MS + 20);
     this.render();
@@ -231,7 +236,7 @@ export class CryptoWalletUI {
     if (mode !== 'confirm' && mode !== 'pending') return;
     if (mode === 'confirm' && Date.now() < this.confirmAt) return;
     const request = chainPayouts.pending ?? this.request;
-    if (!request) return;
+    if (!request || this.needsCode() && !CODE.test(this.code)) return;
     if (!chainPayouts.pending) {
       chainPayouts.clearError();
       const problem = this.requestProblem(request);
@@ -240,11 +245,17 @@ export class CryptoWalletUI {
     void this.run(async () => {
       if (!chainPayouts.pending) this.firstSend = request.id;
       try {
-        const payout = await chainPayouts.submit(request);
+        const payout = await chainPayouts.submit(request, this.code);
         if (payout) this.accepted(payout.id);
+        // The wallet is new: the same request waits on its card for the code from the letter, also one found without an answer.
+        else if (chainPayouts.letter?.id === request.id) { this.request = request; this.step = 'confirm'; }
       } finally { this.firstSend = ''; }
     });
+    // A wrong code is typed anew.
+    this.code = '';
   }
+  /** The request on the card goes to a wallet the casino does not know yet: its card asks for the code from the letter. */
+  private needsCode() { return !chainPayouts.pending && !!this.request && chainPayouts.letter?.id === this.request.id; }
   /** Why a fixed request would not pass now: its network or coin closed, or the limits or the balance changed since it was fixed. */
   private requestProblem(request: ChainPayoutRequest) {
     const network = chainPayouts.network(request.network);
@@ -270,7 +281,7 @@ export class CryptoWalletUI {
   /** The cashier took the request: back to an empty amount, the payout on top of the list below. Said once per request. */
   private accepted(id: string, text = translateText('Заявка на вывод принята. Статус виден ниже и в истории.')) {
     if (id === this.acceptedId) return;
-    this.acceptedId = id; this.step = 'form'; this.request = undefined; this.draft.amount = ''; this.withdrawKey = '';
+    this.acceptedId = id; this.step = 'form'; this.request = undefined; this.code = ''; this.draft.amount = ''; this.withdrawKey = '';
     this.message = text;
     void this.reloadWallet();
   }
@@ -616,7 +627,8 @@ export class CryptoWalletUI {
     const sending = payout === 'confirm' || payout === 'pending', confirm = this.$<HTMLButtonElement>('#cashier-confirm');
     next.hidden = sending || (!network && !payoutStep); next.disabled = this.working || chainDeposits.busy || chainPayouts.busy || !!chainPayouts.cancelling;
     confirm.hidden = !sending;
-    confirm.disabled = this.working || chainPayouts.busy || !!chainPayouts.cancelling || (payout === 'confirm' && Date.now() < this.confirmAt);
+    confirm.disabled = this.working || chainPayouts.busy || !!chainPayouts.cancelling || (payout === 'confirm' && Date.now() < this.confirmAt)
+      || (payout === 'confirm' && this.needsCode() && !CODE.test(this.code));
     this.$('#cashier-confirm-text').textContent = translateText(chainPayouts.busy && !chainPayouts.voiding ? 'Отправляем…'
       : payout === 'confirm' ? 'Подтвердить вывод' : 'Отправить ещё раз');
     this.$('#cashier-next-text').textContent = translateText(payout === 'form' ? 'Продолжить'
@@ -733,14 +745,16 @@ export class CryptoWalletUI {
     const body = this.$('#cashier-withdraw-body'), mode = this.payoutMode(), network = this.payoutNetwork(), token = this.payoutToken(network);
     const networks = this.payoutNetworks(), pending = chainPayouts.pending;
     // The form is rebuilt only when its choices change, so typing, focus and a selected address survive refreshes.
-    const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request] : null,
+    const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request, this.needsCode()] : null,
       mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), chainPayouts.snapshot?.networks.length, network?.id, network?.manualApproval, token] : null,
       mode === 'error' ? chainPayouts.loadError : mode === 'away' ? [this.payoutElsewhere(), networks.map(item => [item.id, item.name])] : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
     if (key !== this.withdrawKey || !body.childElementCount) {
       this.withdrawKey = key;
       body.replaceChildren(...mode === 'form' ? this.payoutForm(network!, token!, networks)
         : mode === 'confirm' || mode === 'pending' ? this.payoutConfirm(mode) : this.payoutClosed(mode));
+      if (this.needsCode()) this.dialog.querySelector<HTMLElement>('#cashier-code')?.focus();
     }
+    if (this.needsCode()) this.updateCode();
     if (mode === 'form') this.updatePayoutForm(network!, token!);
     if (mode === 'pending') this.updatePending();
     this.renderPayoutList(mode === 'confirm' || mode === 'loading' || mode === 'error' ? [] : chainPayouts.snapshot?.payouts ?? []);
@@ -905,8 +919,43 @@ export class CryptoWalletUI {
       const status = el('div', 'cashier-search is-wait'), mark = el('span', 'cashier-search-mark'), text = el('div', 'cashier-search-text');
       status.id = 'cashier-payout-pending';
       status.append(mark, text); nodes.unshift(status);
-    } else nodes.push(el('p', 'cashier-note', translateText('После подтверждения сумма уйдёт в резерв. Пока перевод не отправлен, вывод можно отменить.')));
+    } else if (this.needsCode()) nodes.push(this.codeStep());
+    else nodes.push(el('p', 'cashier-note', translateText('После подтверждения сумма уйдёт в резерв. Пока перевод не отправлен, вывод можно отменить.')));
     return nodes;
+  }
+  /** The field for the code from the letter, below the card of a request to a new wallet. */
+  private codeStep() {
+    const box = el('div', 'cashier-field cashier-code'), label = el('label', 'cashier-field-label', translateText('Код из письма'));
+    label.htmlFor = 'cashier-code';
+    const input = el('input', 'cashier-input cashier-input-amount');
+    Object.assign(input, { id: 'cashier-code', type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '000000', value: this.code });
+    input.setAttribute('aria-describedby', 'cashier-code-note');
+    input.oninput = () => {
+      this.code = input.value = input.value.replace(/\D/g, '');
+      if (this.message) this.message = '';
+      chainPayouts.clearError(); this.render();
+    };
+    input.onkeydown = event => { if (event.key === 'Enter' && !event.repeat) { event.preventDefault(); this.confirmPayout(); } };
+    const again = el('button', 'cashier-ghost cashier-mini'); again.type = 'button'; again.id = 'cashier-code-again';
+    again.onclick = () => { if (this.request) void chainPayouts.sendLetter(this.request); };
+    const row = el('div', 'cashier-input-row'); row.append(input, again);
+    const note = el('p', 'cashier-note'); note.id = 'cashier-code-note';
+    box.append(label, row, note);
+    return box;
+  }
+  private updateCode() {
+    clearTimeout(this.codeTimer);
+    const letter = chainPayouts.letter, input = this.dialog.querySelector<HTMLInputElement>('#cashier-code'), again = this.dialog.querySelector<HTMLButtonElement>('#cashier-code-again');
+    if (!letter || !input || !again) return;
+    if (input.value !== this.code) input.value = this.code;
+    input.readOnly = chainPayouts.busy;
+    const left = Math.max(0, Math.ceil((letter.resendAt - Date.now()) / 1000));
+    again.disabled = chainPayouts.busy || left > 0;
+    again.textContent = left > 0 ? tr`Новый код через ${`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}` : translateText('Запросить новый код');
+    this.dialog.querySelector('#cashier-code-note')!.textContent = translateText(letter.challenge
+      ? 'На этот кошелёк ты ещё не выводил. Мы отправили код на почту твоего аккаунта, он действует 10 минут. Никому его не сообщай.'
+      : 'На этот кошелёк ты ещё не выводил, поэтому нужен код из письма. Письмо не ушло: запроси новый код.');
+    if (left > 0) this.codeTimer = setTimeout(() => this.updateCode(), 1000);
   }
   /** The state of a request without an answer: being sent again, or waiting for the player to send it again. */
   private updatePending() {

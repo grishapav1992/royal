@@ -1,4 +1,5 @@
 import express from 'express';
+import { PULSE_SILENCE_MS, type ServicePulse } from './pulse';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import type { ChainPayoutView } from '../../src/shared/chainPayouts';
 import { CryptoError } from '../crypto/config';
@@ -31,8 +32,8 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
-  notices?: Pick<OwnerNotices, 'decorate'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>) {
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'addressKnown' | 'confirmAddress' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
+  notices?: Pick<OwnerNotices, 'decorate' | 'silentFor'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>, pulse?: Pick<ServicePulse, 'silent'>) {
   validateServiceSecret(requestSecret);
   const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
   if (chain) store.credited = credit => creditNotice(chain, credit);
@@ -43,6 +44,14 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
   app.get('/healthz', async (_req, res) => {
     try { await store.ready; await store.db.prepare('SELECT 1').get(); res.json({ ok: true, service: 'royal-payments' }); }
     catch { res.status(503).json({ ok: false }); }
+  });
+  // Apart from /healthz, which decides about a restart of the container: whether the loops work and the owner can be written to.
+  app.get('/healthz/loops', async (_req, res) => {
+    try {
+      await store.ready; await store.db.prepare('SELECT 1').get();
+      const silent = [...pulse?.silent() ?? [], ...(notices?.silentFor() ?? 0) > PULSE_SILENCE_MS ? ['telegram'] : []];
+      res.status(silent.length ? 503 : 200).json({ ok: !silent.length, silent });
+    } catch { res.status(503).json({ ok: false, silent: ['database'] }); }
   });
   const fail = (error: unknown, res: express.Response) => res.status(error instanceof CryptoError ? error.status : 503)
     .json({ error: error instanceof CryptoError ? error.message : 'Платежный сервис не подтвердил операцию.' });
@@ -165,6 +174,15 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
     const { fundUnits, ...request } = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {} as Record<string, unknown>;
     if (fundUnits !== undefined && (!nileUnits(fundUnits) || fundUnits === '0')) throw new CryptoError(400, 'Некорректная заявка на вывод.');
     return funded(payouts.create(id, request, fundUnits === undefined ? 0n : BigInt(fundUnits as string)));
+  });
+  // Whether the wallet of a withdrawal is known, and the word of the game server that the player confirmed it with a code from a letter.
+  handle('post', 'chain/payouts/address', (id, body) => {
+    if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
+    return payouts.addressKnown(id, body);
+  });
+  handle('post', 'chain/payouts/address/confirm', (id, body) => {
+    if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
+    return payouts.confirmAddress(id, body);
   });
   handle('post', 'chain/payouts/:payout/cancel', (id, body, req) => {
     if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);

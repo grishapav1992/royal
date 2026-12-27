@@ -2,6 +2,7 @@ import { listenHost } from '../listenHost';
 import { createPaymentApp } from './app';
 import { createChainCasino, createChainPayouts, createChainSweeper, createOfficialSanctions, createOwnerNotices, createPaymentRuntime, createRiskScorer } from './runtime';
 import { startPaymentWorkers } from './workers';
+import { ServicePulse } from './pulse';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
 import { ChainReserve } from '../chain-gateway/reserve';
@@ -35,9 +36,14 @@ if (reserve.connected) store.reserve = reserve;
 const casino = createChainCasino(chain, store, payouts);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
-const server = createPaymentApp(store, requestSecret, chain, sweeper, payouts, notices, casino).listen(port, listenHost());
+const pulse = new ServicePulse();
+const server = createPaymentApp(store, requestSecret, chain, sweeper, payouts, notices, casino, pulse).listen(port, listenHost());
 const games = chain.config.games ? (id: string) => chainGatewayAvailable(chain.config, id) : undefined;
-const stopWorkers = startPaymentWorkers(store, outbox, games), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices, sanctions, casino);
+const stopWorkers = startPaymentWorkers(store, { flush: pulse.watch('events', () => outbox.flush()) }, games);
+// With the gateway off none of its loops run, so none is watched.
+const stopChain = !chain.config.enabled ? async () => {} : startChainGatewayWorker({ config: chain.config, scan: pulse.watch('deposits', () => chain.scan()),
+  checkStep: pulse.watch('checks', () => chain.checkStep()), flush: pulse.watch('journal', () => chain.flush()) }, 5000, 60_000,
+pulse.loop('sweeps', sweeper), pulse.loop('payouts', payouts), pulse.loop('notices', notices), pulse.loop('sanctions', sanctions), pulse.loop('casino', casino));
 async function stop() {
   const pending = Promise.all([stopWorkers(), stopChain()]);
   await new Promise<void>(resolve => server.close(() => resolve()));

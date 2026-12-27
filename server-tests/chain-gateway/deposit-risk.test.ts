@@ -178,19 +178,20 @@ test('the sender of every deposit is scored before crediting: at the threshold i
   assert.deepEqual(await f.alerts('deposit-held'), [{ key: 'deposit-held:' + at,
     params: { deposit: at, units: '30000000', token: 'USDC', cause: 'score', score: 71, level: 'High' } }]);
 
-  // A small transfer is scored too: from the risky sender it waits (the score comes from the cache), from a clean one it is pooled.
+  // A small transfer is scored too: from the risky sender it waits (the score comes from the cache); one of a new sender is saved up
+  // unasked until the small ones reach the smallest deposit.
   const small = await f.send(player, 600_000n, RISKY);
   assert.equal((await f.check(small))?.state, 'review');
   assert.deepEqual(f.scorer.calls, [BORDER, RISKY], 'the risky sender was scored once');
   const tiny = await f.send(player, 300_000n, CLEAN);
-  assert.equal((await f.deposit(tiny))?.state, 'below_minimum');
+  assert.deepEqual([await f.deposit(tiny), (await f.check(tiny))?.waits], [undefined, 'small']);
   assert.equal((await f.store.snapshot(player)).pooledUnits, '300000', 'held money is not in the pool');
 
   // The player sees both held deposits as waiting for the administrator; the owner's report counts them.
   const listed = (await f.store.snapshot(player)).deposits;
   assert.deepEqual(listed.map(d => [d.units, d.state]).sort(), [['25000000', 'credited'], ['300000', 'below_minimum'], ['30000000', 'held'], ['600000', 'held']]);
   const status = await f.store.status();
-  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, review: 2, crediting: 0, frozen: 0, units: '30600000', addresses: 1,
+  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, small: 1, review: 2, crediting: 0, frozen: 0, units: '30600000', addresses: 1,
     stranded: { units: '0', addresses: 0 } });
   assert.equal(status.depositCheckTotal, 2);
   assert.deepEqual(status.depositChecks!.map(r => [r.id, r.state, r.cause, r.score, r.sender, r.playerId]),
@@ -501,6 +502,79 @@ test('one player\'s flood of transfers from many senders does not delay another 
   const before = f.scorer.calls.length;
   await f.step(5_000);
   assert.equal(f.scorer.calls.length - before, RISK_CALLS_PER_STEP);
+});
+
+test('dust costs no request: transfers below the smallest deposit wait until the player\'s small ones reach it together, then all of them are checked', async () => {
+  const f = await fixture({ budget: 20 });
+  const flooder = await f.player(), victim = await f.player();
+  const dust: string[] = [];
+  for (let i = 0; i < 20; i++) dust.push(await f.send(flooder, 10_000n, sender(i)));
+  assert.equal(f.scorer.calls.length, 0);
+  // The honest deposit still has a request and is credited at once.
+  await f.send(victim, 50_000_000n, CLEAN);
+  assert.deepEqual([await f.balance(victim), f.scorer.calls.length], ['50000000', 1]);
+  // Hours later the owner has heard of none of it, and the player sees the money saved up, not a check without an end.
+  for (let i = 0; i < 5; i++) await f.step(HOUR);
+  assert.deepEqual([await f.alerts('deposit-held'), (await f.check(dust[0]))!.waits, f.scorer.calls.length], [[], 'small', 1]);
+  const seen = await f.store.snapshot(flooder);
+  assert.deepEqual([seen.pooledUnits, new Set(seen.deposits.map(d => d.state))], ['200000', new Set(['below_minimum'])]);
+  const { risk } = (await f.store.status()).networks[0];
+  assert.deepEqual([risk!.checking, risk!.small, risk!.addresses], [0, 20, 0]);
+  // Small transfers of one sender that reach the smallest deposit: one request, and everything of that sender is credited together.
+  const saver = await f.player();
+  const first = await f.send(saver, 600_000n, sender(100));
+  assert.equal((await f.check(first))!.waits, 'small');
+  await f.send(saver, 400_000n, sender(100));
+  await f.step();
+  assert.deepEqual([await f.balance(saver), f.scorer.calls.length], ['1000000', 2]);
+  // A bad sender is still found before anything is credited.
+  const other = await f.player();
+  const bad = await f.send(other, 500_000n, RISKY);
+  await f.send(other, 500_000n, CLEAN);
+  await f.step();
+  assert.deepEqual([(await f.check(bad))!.state, (await f.check(bad))!.cause, await f.balance(other)], ['review', 'score', '0']);
+  // The owner lowers the smallest deposit: what reaches it now is checked without another transfer.
+  const late = await f.player(), waiting = await f.send(late, 700_000n, sender(200));
+  assert.equal((await f.check(waiting))!.waits, 'small');
+  f.config.minDepositUnits = 700_000n;
+  await f.step(2 * MINUTE);
+  assert.equal(await f.balance(late), '700000');
+});
+
+test('one player and all small transfers together have a share of the daily requests: the others are always left some', async () => {
+  const f = await fixture({ budget: 20 });
+  const player = await f.player();
+  // Small ones that do reach the smallest deposit: two requests a day for this player (half of the share of five), the rest tomorrow.
+  const small: string[] = [];
+  for (let i = 0; i < 6; i++) small.push(await f.send(player, 500_000n, sender(i)));
+  for (let i = 0; i < 4; i++) await f.step(HOUR);
+  assert.equal(f.scorer.calls.length, 2);
+  const states = async () => (await Promise.all(small.map(k => f.check(k)))).map(r => r!.waits ?? r!.state).sort();
+  assert.deepEqual(await states(), ['released', 'released', 'share', 'share', 'share', 'share']);
+  assert.equal(await f.balance(player), '1000000');
+  // Deposits of the smallest size and more have the rest of the share: three more, then the owner decides, told why.
+  const large: string[] = [];
+  for (let i = 0; i < 4; i++) large.push(await f.send(player, 2_000_000n, sender(50 + i)));
+  assert.equal(f.scorer.calls.length, 5);
+  await f.step(HOUR + MINUTE);
+  const over = (await Promise.all(large.map(k => f.check(k)))).filter(r => r!.state !== 'released');
+  assert.deepEqual(over.map(r => [r!.state, r!.cause, r!.error]), [['review', 'no-answer', 'share']]);
+  const [alert] = (await f.store.status()).alerts.filter(a => a.code === 'deposit-held');
+  assert.match(chainAlertText(alert, 'Base Sepolia', u => u).advice, /его доля проверок MistTrack за сутки кончилась\. Один игрок может занять/);
+  // Many players with dust that counts: all of it takes half of the day at most.
+  for (let p = 0; p < 6; p++) {
+    const other = await f.player();
+    for (let i = 0; i < 3; i++) await f.send(other, 500_000n, sender(1000 + p * 10 + i));
+  }
+  await f.step();
+  assert.equal(f.scorer.calls.length, 10);
+  const honest = await f.player();
+  await f.send(honest, 5_000_000n, sender(5000));
+  assert.equal(await f.balance(honest), '5000000');
+  // The next day goes on with what waited.
+  await f.step(12 * HOUR);
+  assert.ok((await states()).filter(s => s === 'released').length > 2);
+  assert.equal((await f.alerts('deposit-held')).length, 1);
 });
 
 test('a deposit no MistTrack request was left for goes to the owner after its hour; a step asks nobody once it has run its time', async () => {

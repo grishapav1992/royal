@@ -208,6 +208,9 @@ export class OwnerNotices {
       fault: this.fault && { cause: this.fault.cause, since: this.fault.since, retryAt: this.nextAt } } };
   }
 
+  /** For how long Telegram has not taken a message that waits for it; 0 while it does. */
+  silentFor(): number { return this.fault ? this.now() - this.fault.since : 0; }
+
   stop() { this.stopping.abort(); }
 }
 

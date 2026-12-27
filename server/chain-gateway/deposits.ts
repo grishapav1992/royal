@@ -24,6 +24,8 @@ import { CASINO_MIGRATION } from './casino-schema';
 import { DEPOSIT_SENDER_MIGRATION, transferSender } from './sender-schema';
 import { USAGE_AGAIN_MIGRATION } from './usage-schema';
 import { TRON_MIGRATION } from './tron-schema';
+import { WATCH_MIGRATION } from './watch-schema';
+import { PAYOUT_ADDRESS_MIGRATION } from './payout-address-schema';
 import type { ChainProviders } from './providers';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
@@ -33,7 +35,7 @@ import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type Ch
 import { SWEEP_MIGRATION } from './sweep-schema';
 import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION, PAYOUT_SENDER_MIGRATION } from './payout-schema';
 import { bindLedgerEnvironment, ENVIRONMENT_MIGRATION } from './ledger-environment';
-import { DEPOSIT_RISK_MIGRATION, DEPOSIT_RISK_USAGE_MIGRATION } from './deposit-risk-schema';
+import { DEPOSIT_RISK_MIGRATION, DEPOSIT_RISK_USAGE_MIGRATION, SMALL_CHECKS_MIGRATION } from './deposit-risk-schema';
 import { MISTTRACK_LEVELS, RiskError, type RiskAnswer, type RiskScorer } from './payout-checks';
 import type { ChainSweeper } from './sweeps';
 import type { ChainPayouts } from './payouts';
@@ -101,6 +103,14 @@ export const RISK_CALLS_PER_STEP = 10;
 export const RISK_STEP_MS = 5_000;
 /** Share of mistTrackDailyRequests that warns the owner; at 100% no request is made until 00:00 UTC. */
 export const RISK_BUDGET_WARN_PERCENT = 90;
+/**
+ * What one player may use of mistTrackDailyRequests in a day, and what all transfers below the smallest deposit together: such transfers cost
+ * a sender next to nothing and must never leave the others without a check. A player's small transfers take at most half of the player's share.
+ */
+export const riskShares = (budget: number) => {
+  const player = Math.max(3, Math.floor(budget / 4));
+  return { player, playerSmall: Math.floor(player / 2), small: Math.ceil(budget / 2) };
+};
 /** Held deposits looked at in one worker step. */
 const RISK_ROWS_PER_STEP = 50;
 /** The sender of coins issued on the network (a mint): MistTrack is never asked about it. */
@@ -253,7 +263,7 @@ export class ChainDepositStore {
   private releasing = new Map<string, Promise<void>>();
   /** The limits the owner changes in the cabinet: the smallest deposit here, those of withdrawals in ChainPayouts. */
   readonly limits: ChainLimits;
-  private poolsAt = 0;
+  private poolsAt = 0; private smallAt = 0;
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
     readonly now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
     this.limits = new ChainLimits(wallet.db, config, () => this.now());
@@ -345,6 +355,12 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, USAGE_AGAIN_MIGRATION))
       // Transactions of TRON (tron-schema.ts).
       .then(() => applySchemaMigration(wallet.db, TRON_MIGRATION))
+      // How far the casino wallets were looked at for transfers of somebody else (watch-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, WATCH_MIGRATION))
+      // Small transfers wait for the check until they reach the smallest deposit together (deposit-risk-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, SMALL_CHECKS_MIGRATION))
+      // Wallets confirmed for withdrawals with a code from a letter (payout-address-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, PAYOUT_ADDRESS_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -459,6 +475,8 @@ export class ChainDepositStore {
         addressChangedAt: current.changedAt, creditAt: network.creditAt ?? 'finalized', ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}) });
     }
     const pool = await this.pool(accountId), now = this.now();
+    // Small transfers not checked yet because they do not reach the smallest deposit are saved up like the checked ones.
+    const waiting = await this.wallet.db.prepare("SELECT coalesce(sum(units),0) AS units FROM chain_deposit_checks WHERE account_id=? AND state='checking' AND waits='small'").get(accountId);
     // The latest search per network, also one that ended in the last day, so the cashier can say it found nothing.
     const watches = await this.wallet.db.prepare(`SELECT DISTINCT ON (network) network,created_at,expires_at,found_at,state FROM chain_watches
       WHERE account_id=? AND (state='active' OR expires_at>?) ORDER BY network,created_at DESC`).all(accountId, now - DAY);
@@ -470,12 +488,12 @@ export class ChainDepositStore {
             WHEN d.state='credited' AND f.taken_units IS NOT NULL AND f.return_id IS NULL THEN 'written_off' ELSE d.state END AS state,d.tx_hash,d.operation_id,d.created_at,
             f.taken_units,f.resolved_at
           FROM chain_deposits d LEFT JOIN chain_deposit_finality f ON f.id=d.id WHERE d.account_id=?
-        UNION ALL SELECT id,network,token,units,CASE state WHEN 'review' THEN 'held' ELSE state END,tx_hash,NULL,created_at,NULL,NULL
+        UNION ALL SELECT id,network,token,units,CASE WHEN state='review' THEN 'held' WHEN state='checking' AND waits='small' THEN 'below_minimum' ELSE state END,tx_hash,NULL,created_at,NULL,NULL
           FROM chain_deposit_checks WHERE account_id=? AND state<>'released'
       ) q ORDER BY created_at DESC,id LIMIT 50`).all(accountId, accountId);
     const names = new Map(this.config.networks.map(n => [n.id, n.name]));
     return {
-      enabled, minDepositUnits: String(await this.limits.depositMin()), pooledUnits: String(pool.units), networks,
+      enabled, minDepositUnits: String(await this.limits.depositMin()), pooledUnits: String(pool.units + BigInt(String(waiting!.units))), networks,
       searches: watches.map(w => ({ network: String(w.network), startedAt: Number(w.created_at), expiresAt: Number(w.expires_at), found: w.found_at !== null,
         active: w.state === 'active' && Number(w.expires_at) > now })),
       deposits: deposits.map(d => ({ network: String(d.network), networkName: names.get(String(d.network)) ?? String(d.network), token: String(d.token),
@@ -551,10 +569,10 @@ export class ChainDepositStore {
       // Deposits held by the risk check: counts per network, also of the addresses the sweeper leaves alone because of them (a deposit a sweep
       // already moved, at or below the sweep mark of its address and token, no longer stops sweeps there). Waiting for the owner means no
       // decision yet; a credit the owner decided and the service still finishes is counted apart.
-      checks: await db.prepare(`SELECT k.network,count(*) FILTER (WHERE k.state='checking') AS checking,
+      checks: await db.prepare(`SELECT k.network,count(*) FILTER (WHERE k.state='checking' AND k.waits IS NULL) AS checking,count(*) FILTER (WHERE k.waits IS NOT NULL AND k.state='checking') AS small,
           count(*) FILTER (WHERE k.state='review' AND k.decision IS NULL) AS review,count(*) FILTER (WHERE k.state='review' AND k.decision='credit') AS crediting,
           count(*) FILTER (WHERE k.state='frozen') AS frozen,coalesce(sum(k.units) FILTER (WHERE k.state='review' AND k.decision IS NULL),0)::text AS units,
-          count(DISTINCT k.contract||k.address) FILTER (WHERE m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)) AS addresses
+          count(DISTINCT k.contract||k.address) FILTER (WHERE (k.state<>'checking' OR k.waits IS NULL) AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log))) AS addresses
         FROM chain_deposit_checks k LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
         WHERE k.state<>'released' GROUP BY k.network`).all(),
       riskUsage: await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day),
@@ -585,7 +603,7 @@ export class ChainDepositStore {
             AND o.state='frozen' AND ${staysSql('o')}) AS address_frozen
         FROM chain_deposit_checks k LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
           LEFT JOIN chain_addresses a ON a.network=k.network AND a.address=k.address
-        WHERE k.state IN ('checking','review') OR (k.state='frozen' AND k.decided_at>?)
+        WHERE k.state='review' OR (k.state='checking' AND k.waits IS NULL) OR (k.state='frozen' AND k.decided_at>?)
         ORDER BY CASE k.state WHEN 'review' THEN 0 WHEN 'checking' THEN 1 ELSE 2 END,k.created_at DESC,k.id LIMIT ${STATUS_ROWS}`).all(now - REVIEW_RECENT_MS),
       // Deposits credited at the safe block that are not final yet, and rolled back ones the owner has not closed, per network (also
       // networks no longer in the settings, so the total of rollbacks counts them).
@@ -645,7 +663,7 @@ export class ChainDepositStore {
         // A network that never ran its daily pass has no next time yet: it runs on the next step.
         safety: { running: !!state && state.pass_to !== null, startedAt: time(state?.pass_started_at),
           nextAt: state && Number(state.safety_next_at) > 0 ? Number(state.safety_next_at) : null },
-        risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), review: Number(held?.review ?? 0),
+        risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), small: Number(held?.small ?? 0), review: Number(held?.review ?? 0),
           crediting: Number(held?.crediting ?? 0), frozen: Number(held?.frozen ?? 0), units: String(held?.units ?? '0'), addresses: Number(held?.addresses ?? 0),
           stranded: { units: String(stranded.get(network.id)?.units ?? '0'), addresses: Number(stranded.get(network.id)?.addresses ?? 0) } },
         ...(network.creditAt === 'safe' || f ? { finality: { creditAt: network.creditAt ?? 'finalized', provisional: Number(f?.provisional ?? 0),
@@ -992,6 +1010,7 @@ export class ChainDepositStore {
     if (now - this.riskPrunedAt >= HOUR) {
       this.riskPrunedAt = now;
       await db.prepare('DELETE FROM chain_sender_risk WHERE checked_at<=?').run(now - RISK_CACHE_MS);
+      await db.prepare('DELETE FROM chain_risk_players WHERE day<?').run(utcDay(now));
     }
     const ids = [...networks.keys()];
     const decided = await db.prepare(`SELECT * FROM chain_deposit_checks WHERE state='review' AND decision='credit' AND network=ANY(?)
@@ -1002,11 +1021,17 @@ export class ChainDepositStore {
           `Chain gateway could not credit held transfer ${row.id}: ${(error as Error).message}`, true);
       }
     }
-    const due = await db.prepare(`SELECT * FROM (SELECT k.*,row_number() OVER (PARTITION BY account_id ORDER BY next_try_at,id) AS turn
-      FROM chain_deposit_checks k WHERE state='checking' AND network=ANY(?) AND next_try_at<=?) q ORDER BY turn,next_try_at,id LIMIT ${RISK_ROWS_PER_STEP}`).all(ids, now);
+    const least = await this.limits.creditMin();
+    if (now >= this.smallAt) {
+      this.smallAt = now + POOLS_MS;
+      await this.wakeSmall(least);
+    }
+    const due = await db.prepare(`SELECT * FROM (SELECT k.*,row_number() OVER (PARTITION BY account_id ORDER BY units<?,next_try_at,id) AS turn
+      FROM chain_deposit_checks k WHERE state='checking' AND network=ANY(?) AND next_try_at<=?) q ORDER BY units<?,turn,next_try_at,id LIMIT ${RISK_ROWS_PER_STEP}`)
+      .all(String(least), ids, now, String(least));
     const step = { calls: RISK_CALLS_PER_STEP, until: now + RISK_STEP_MS };
     for (const row of due) {
-      try { await this.checkOne(networks.get(String(row.network))!, row, step); } catch (error) {
+      try { await this.checkOne(networks.get(String(row.network))!, row, step, least); } catch (error) {
         await db.prepare("UPDATE chain_deposit_checks SET next_try_at=?,updated_at=? WHERE id=? AND state='checking'").run(this.now() + RETRY_MS, this.now(), row.id);
         this.notify({ network: String(row.network), code: 'confirm', params: { deposit: String(row.id), detail: detail(error) } },
           `Chain gateway could not finish transfer ${row.id}: ${(error as Error).message}`, true);
@@ -1018,21 +1043,32 @@ export class ChainDepositStore {
    * One held deposit: released, held for the owner, retried later, or left due when this step has no MistTrack request left (its share,
    * its time or today's budget); an hour after its confirmation such a deposit goes to the owner all the same.
    */
-  private async checkOne(network: ChainNetwork, row: DatabaseRow, step: { calls: number; until: number }) {
+  private async checkOne(network: ChainNetwork, row: DatabaseRow, step: { calls: number; until: number }, least: bigint) {
     const db = this.wallet.db, id = String(row.id), policy = this.riskPolicy(network), now = this.now();
     const c = await this.candidate(network, loadLog(String(row.log_json)));
     // Settings changed under the deposit (a token or the address no longer configured) or do not allow the check: the owner decides.
     if (!policy || !c || c.depositKey !== id) { await this.hold(network.id, row, 'settings', null, null); return; }
     if (policy.mode === 'testnet-skip') { await this.release(network, row); return; }
     const sender = String(row.sender);
-    // Coins issued on this network (a Transfer from the zero address, as when Circle's CCTP mints USDC sent from another network) have no
-    // sender to score: MistTrack is never asked about the zero address and nothing is cached for it, so one answer cannot pass every mint.
-    if (sender === ZERO_SENDER) { await this.hold(network.id, row, 'mint', null, null); return; }
     const cached = await db.prepare('SELECT score,level,checked_at FROM chain_sender_risk WHERE network=? AND address=? AND checked_at>?')
       .get(network.id, sender, now - RISK_CACHE_MS);
     let answer: (RiskAnswer & { at: number }) | null = cached ? { score: Number(cached.score), level: String(cached.level), at: Number(cached.checked_at) } : null;
+    // Below the smallest deposit nothing is credited until the player's small transfers reach it together: till then nobody is asked, and the
+    // owner hears nothing. Dust sent to the players' addresses costs the casino no request.
+    const small = BigInt(row.units) < least;
+    if (!answer && small) {
+      if (await this.smallUnits(String(row.account_id), least) < least) { await this.waitSmall(row, 'small', now + DAY); return; }
+      await this.wakeSmall(least, String(row.account_id));
+    }
+    // Coins issued on this network (a Transfer from the zero address, as when Circle's CCTP mints USDC sent from another network) have no
+    // sender to score: MistTrack is never asked about the zero address and nothing is cached for it, so one answer cannot pass every mint.
+    if (sender === ZERO_SENDER) { await this.hold(network.id, row, 'mint', null, null); return; }
     if (!answer) {
-      const created = Number(row.created_at), late = now - created >= RISK_ANSWER_MS;
+      // The hour counts from the end of a wait for the smallest deposit or for a new day (waitSmall).
+      if (row.waits !== null) {
+        await db.prepare("UPDATE chain_deposit_checks SET waits=NULL,asked_from=?,updated_at=? WHERE id=? AND state='checking'").run(now, now, id);
+      }
+      const created = row.waits !== null ? now : Number(row.asked_from ?? row.created_at), late = now - created >= RISK_ANSWER_MS;
       // MistTrack failed a moment ago: nobody is asked until the pause ends.
       if (now < this.riskPauseUntil) {
         if (late) await this.hold(network.id, row, 'no-answer', null, row.error === null ? null : String(row.error));
@@ -1046,9 +1082,11 @@ export class ChainDepositStore {
       }
       // Today's MistTrack budget is spent (or not set): nobody is asked until 00:00 UTC, and the deposit waits for its hour at most.
       // Without a scorer no request is made, so none is counted.
-      const refused = this.risk ? await this.takeRiskRequest(now) : null;
+      const refused = this.risk ? await this.takeRiskRequest(now, String(row.account_id), small) : null;
       if (refused) {
-        if (late) await this.hold(network.id, row, 'no-answer', null, refused);
+        // Small transfers wait for the requests of the next day instead of going to the owner one by one.
+        if (small && refused !== 'no-budget') await this.waitSmall(row, 'share', chainResetAt(now));
+        else if (late) await this.hold(network.id, row, 'no-answer', null, refused);
         else {
           await db.prepare("UPDATE chain_deposit_checks SET error=?,next_try_at=?,updated_at=? WHERE id=? AND state='checking'")
             .run(refused, Math.min(created + RISK_ANSWER_MS, chainResetAt(now)), now, id);
@@ -1095,10 +1133,14 @@ export class ChainDepositStore {
    * Takes one MistTrack request of today's mistTrackDailyRequests, counted in the database before it is made: null when taken, 'budget'
    * once the budget is spent, 'no-budget' when the settings have none. The owner hears of 90% and of 100% once a day.
    */
-  private async takeRiskRequest(now: number): Promise<'budget' | 'no-budget' | null> {
+  private async takeRiskRequest(now: number, accountId: string, small: boolean): Promise<'budget' | 'share' | 'no-budget' | null> {
     const budget = this.config.mistTrackDailyRequests, day = utcDay(now), db = this.wallet.db;
     if (budget === undefined) return 'no-budget';
     if (this.riskSpentDay === day) return 'budget';
+    const share = riskShares(budget);
+    const mine = Number((await db.prepare('SELECT requests FROM chain_risk_players WHERE day=? AND account_id=?').get(day, accountId))?.requests ?? 0);
+    if (mine >= (small ? share.playerSmall : share.player)) return 'share';
+    if (small && Number((await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day))?.requests ?? 0) >= share.small) return 'share';
     const row = await db.prepare(`INSERT INTO chain_risk_usage(day,requests,updated_at) VALUES (?,1,?) ON CONFLICT (day) DO UPDATE
       SET requests=chain_risk_usage.requests+1,updated_at=excluded.updated_at WHERE chain_risk_usage.requests<? RETURNING requests`).get(day, now, budget);
     const used = row ? Number(row.requests) : Number((await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day))?.requests ?? budget);
@@ -1110,7 +1152,32 @@ export class ChainDepositStore {
         ? `Chain gateway reached the daily MistTrack budget of the deposit check (${budget}); deposits are not scored until 00:00 UTC and go to the owner after an hour`
         : `Chain gateway used ${used} of ${budget} daily MistTrack requests of the deposit check`, false);
     }
-    return row ? null : 'budget';
+    if (!row) return 'budget';
+    await db.prepare(`INSERT INTO chain_risk_players(day,account_id,requests) VALUES (?,?,1) ON CONFLICT (day,account_id) DO UPDATE
+      SET requests=chain_risk_players.requests+1`).run(day, accountId);
+    return null;
+  }
+
+  /** The player's transfers below the smallest deposit, checked and pooled or still waiting for the check. */
+  private async smallUnits(accountId: string, least: bigint) {
+    const row = await this.wallet.db.prepare(`SELECT (SELECT coalesce(sum(units),0) FROM chain_deposits WHERE account_id=? AND state='below_minimum')
+      +(SELECT coalesce(sum(units),0) FROM chain_deposit_checks WHERE account_id=? AND state='checking' AND units<?) AS units`).get(accountId, accountId, String(least));
+    return BigInt(String(row!.units));
+  }
+
+  /** A small transfer waits: 'small' until the player sends more (wakeSmall), 'share' until the requests of a new day. */
+  private async waitSmall(row: DatabaseRow, waits: 'small' | 'share', until: number) {
+    await this.wallet.db.prepare("UPDATE chain_deposit_checks SET waits=?,error=NULL,next_try_at=?,updated_at=? WHERE id=? AND state='checking'")
+      .run(waits, until, this.now(), row.id);
+  }
+
+  /** Small transfers that reach the smallest deposit together, by a new one or because the owner lowered it, are checked from now on. */
+  private async wakeSmall(least: bigint, accountId?: string) {
+    const now = this.now(), one = accountId === undefined ? '' : ' AND account_id=?', id = accountId === undefined ? [] : [accountId];
+    await this.wallet.db.prepare(`UPDATE chain_deposit_checks SET waits=NULL,asked_from=?,next_try_at=?,updated_at=? WHERE state='checking' AND waits='small'${one}
+      AND account_id IN (SELECT account_id FROM (SELECT account_id,units FROM chain_deposit_checks WHERE state='checking' AND (waits='small' OR units<?)${one}
+        UNION ALL SELECT account_id,units FROM chain_deposits WHERE state='below_minimum'${one}) q GROUP BY account_id HAVING sum(units)>=?)`)
+      .run(now, now, now, ...id, String(least), ...id, ...id, String(least));
   }
 
   /** A deposit being checked waits for the owner from now on; the owner hears of it once. */

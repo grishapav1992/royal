@@ -202,7 +202,8 @@ class FakeRpc implements PayoutRpc {
   async blockNumber() { this.check('blockNumber'); return this.chain.head; }
   /** eth_getLogs over the Transfer logs of every receipt in the range, filtered like a node: contracts, then senders and recipients. */
   async transfers(filter: LogFilter) {
-    this.check('transfers');
+    // Without recipients it is the look at the casino wallet (WALLET_WATCH_MS), counted apart from the searches for a payout.
+    this.check(filter.recipients.length ? 'transfers' : 'outgoing');
     assert.ok(filter.toBlock - filter.fromBlock < 500n, 'within maxBlockRange');
     const topic = (list: string[] | undefined, value: string) => !list?.length || list.map(addressTopic).includes(value);
     return [...this.chain.receipts.values()].filter(r => r.blockNumber >= filter.fromBlock && r.blockNumber <= filter.toBlock && r.blockNumber <= this.chain.head)
@@ -2309,8 +2310,9 @@ test('the background search of a network whose waiting payouts are proven up to 
   for (let i = 0; i < 4; i++) { f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step(); }
   assert.equal(searching() - before, 0);
   f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step();
-  // chainId, finalized and blockNumber at each provider, and one eth_getLogs range of the new final blocks.
-  assert.equal(searching() - before, 8);
+  // chainId, finalized and blockNumber at each provider, and one eth_getLogs range of the new final blocks; finalized and blockNumber once
+  // more at the primary one for the look at the casino wallet.
+  assert.equal(searching() - before, 10);
   // Behind (101 ranges of new final blocks at once): from its next run on, every step searches, up to ADVANCE_SCAN_QUERIES ranges, until
   // it has caught up.
   f.chain.head += 50_200n; f.chain.finalize();
@@ -2792,6 +2794,8 @@ test('the form offers a wallet only while every deposit came from it, and the ow
   await from(await f.player(), stranger, 500_000_000n);
   assert.equal(await offered(player), checksumAddress(home));
 
+  const known = async (who: string, address: string, id = randomUUID()) => (await f.payouts.addressKnown(who, { id, network: 'base-sepolia', address })).known;
+  assert.deepEqual([await known(player, home), await known(player, stranger), await known(await f.player(), home)], [true, false, false]);
   // The deposit address is public: whatever a stranger sends to it, more or less, on any network, never offers the stranger's wallet.
   for (const [units, network, end] of [[1_000_000n, 'base-sepolia'], [900_000_000n, 'base-sepolia'], [1_000_000n, 'base'], [50_000_000n, 'base-sepolia', 'returned'],
     [50_000_000n, 'base-sepolia', 'closed']] as const) {
