@@ -5,7 +5,7 @@ import {language} from '../i18n';
 import {ToiletMerchantRoutine} from './toiletMerchantPose';
 
 export const TOILET_MERCHANT_TEXTURE='royal-toilet-janitor-v1';
-export const TOILET_MERCHANT_URL='/assets/toilet/royal-janitor-v1-90a698e1d019.png';
+export const TOILET_MERCHANT_URL='/assets/toilet/royal-janitor-v1-9b0f11c7206f.webp';
 const scale=.28;
 const lines={
   ru:{name:'Жора',beckon:'Эй, приятель... Сюда.',trade:[

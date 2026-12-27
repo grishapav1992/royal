@@ -9,7 +9,7 @@ import { StreetView, type StreetSide } from './streetView';
 import { createStreetWall } from './streetWalls';
 import { StreetRoofStairs } from './RooftopRenderer';
 import { StreetResidents } from './StreetResidents';
-import { RearCasinoWindows,CasinoFacadeWindows } from './RearCasinoWindows';
+import {RearCasinoWindows,CasinoFacadeWindows,type FloorObjects} from './RearCasinoWindows';
 import {FRONT_FACADE,frontWindowLayout} from './frontWindowLife';
 import {frontWindowInterior} from './frontWindowInteriors';
 import type { HallId } from '../shared/world';
@@ -38,7 +38,7 @@ export class StreetRenderer {
   private rearWindows!:RearCasinoWindows;
   private frontWindows:CasinoFacadeWindows;
   readonly mapCanvas: HTMLCanvasElement;
-  constructor(scene: Phaser.Scene, enter: () => void,approach:(id:StreetResidentId)=>void,climb:(point:Point)=>void,readonly view:StreetView,floorObjects?:ReadonlyMap<HallId,readonly Phaser.GameObjects.GameObject[]>,enterWindow:()=>void=()=>{},sitBench:(seats:readonly string[])=>void=()=>{},photo:()=>void=()=>{}) {
+  constructor(scene: Phaser.Scene, enter: () => void,approach:(id:StreetResidentId)=>void,climb:(point:Point)=>void,readonly view:StreetView,floorObjects?:FloorObjects,enterWindow:()=>void=()=>{},sitBench:(seats:readonly string[])=>void=()=>{},photo:()=>void=()=>{}) {
     this.mapCanvas=createStreetArt(scene);
     const b=STREET.building,front=b.y+b.h;
     const base=scene.add.graphics();

@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { Facing } from '../shared/movement';
+import { restCanvas } from './phoneTextures';
 
 /**
  * The painted pianist: one sheet of 192 by 192 cells. The middle 128 by 192 of each cell has the
@@ -80,6 +81,7 @@ export function createPianistTexture(scene: Phaser.Scene, sheet: HTMLImageElemen
     texture.add(`${name}~left`, 0, x, y, w, h);
   });
   texture.refresh();
+  restCanvas(texture);
   for (const [mode, clip] of Object.entries(CLIPS)) for (const facing of DIRECTIONS) {
     const key = `${PIANIST_TEXTURE}-${mode}-${facing}`;
     if (!scene.anims.exists(key)) scene.anims.create({ key, frames: clip.frames(facing).map(frame => ({ key: PIANIST_TEXTURE, frame })), frameRate: clip.rate, repeat: clip.repeat ?? -1 });

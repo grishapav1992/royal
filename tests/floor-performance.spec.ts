@@ -59,7 +59,7 @@ test('all cabinet previews retain their positions, artwork and depth as atlas im
         };
       }),
       painterDisplayed: room.children.list.includes(details.painter),
-      emptyFloors: ['tables', 'github'].map(hall => ({ hall, screens: room.hallDetails.get(hall).screens.length, atlas: Boolean(room.hallDetails.get(hall).atlas) })),
+      emptyFloors: ['tables', 'github'].map(hall => ({ hall, screens: room.hallDetails.get(hall)?.screens.length ?? 0, atlas: Boolean(room.hallDetails.get(hall)?.atlas) })),
     };
   });
   expect(result.screens).toHaveLength(result.expectedScreens);
@@ -262,6 +262,8 @@ test('static decoration keeps plant positions and depth, shares bounded textures
   const result=await page.evaluate(async()=>{
     const room=(window as any).__performanceRoom;
     const {clubPlants}=await import('/src/shared/clubLayout.ts');
+    // A floor is built when it is first entered.
+    for(const hall of ['tables','github','arcade'])room.showHall(hall);
     const keys=room.textures.getTextureKeys().filter((key:string)=>key.startsWith('room-club-decoration-'));
     const textures=keys.map((key:string)=>{const t=room.textures.get(key),source=t.getSourceImage(),data=source.getContext('2d').getImageData(0,0,source.width,source.height).data;let visible=0;for(let i=3;i<data.length;i+=4)if(data[i])visible++;return{key,width:source.width,height:source.height,visible}});
     const positions=['arcade','tables','github'].flatMap(hall=>{

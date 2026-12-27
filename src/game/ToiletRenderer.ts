@@ -3,6 +3,7 @@ import { TOILET,TOILET_WINDOW,TOILET_HALL_DOOR,CARD_TOILET_DOOR,OCCUPIED_TOILET_
 import {paintToiletResident,toiletResidentBounds,toiletResidentRigReady} from './toiletResidentArt';
 import {toiletResidentPose} from './toiletResidentPose';
 import {ToiletMerchant} from './ToiletMerchant';
+import {nearCamera} from './offscreen';
 
 type Paint=CanvasRenderingContext2D;
 const ink='#302f35',cream='#f2ead3',gold='#c9aa70';
@@ -133,7 +134,7 @@ export class ToiletRenderer{
   private lastFrame=-1;
   private reducedMotion=false;
   private pose=toiletResidentPose(0,true);
-  constructor(scene:Phaser.Scene,leave:()=>void,roofView?:HTMLCanvasElement,leaveToHall?:()=>void,approachMerchant:()=>void=()=>{}){
+  constructor(private scene:Phaser.Scene,leave:()=>void,roofView?:HTMLCanvasElement,leaveToHall?:()=>void,approachMerchant:()=>void=()=>{}){
     this.base=document.createElement('canvas');this.base.width=TOILET.width*roomRasterScale;this.base.height=TOILET.height*roomRasterScale;
     const baseContext=this.base.getContext('2d')!;
     baseContext.scale(roomRasterScale,roomRasterScale);
@@ -175,7 +176,7 @@ export class ToiletRenderer{
     if(reducedMotion!==this.reducedMotion){this.reducedMotion=reducedMotion;if(reducedMotion)this.elapsed=0;this.lastFrame=-1;}
     if(!reducedMotion)this.elapsed+=Math.min(100,Math.max(0,delta));
     const frame=reducedMotion?0:Math.floor(this.elapsed*12/1000);
-    if(frame!==this.lastFrame){this.lastFrame=frame;this.pose=toiletResidentPose(this.elapsed,reducedMotion);this.drawResident();}
+    if(frame!==this.lastFrame){this.lastFrame=frame;this.pose=toiletResidentPose(this.elapsed,reducedMotion);const p=TOILET.cubicles[OCCUPIED_TOILET_CUBICLE];if(reducedMotion||nearCamera(this.scene,p.x+50,p.y+70,120))this.drawResident();}
   }
   getState(){const p=TOILET.cubicles[OCCUPIED_TOILET_CUBICLE];return {variant:1,merchant:this.merchant.getState(),openDoors:[...this.open],occupiedCubicle:p.id,floor:TOILET.floor,resident:{...this.pose,artVersion:2,artLoaded:toiletResidentRigReady(),elapsedMs:this.elapsed,frame:this.lastFrame,cubicle:p.id,interactive:false,reducedMotion:this.reducedMotion,bounds:{...toiletResidentBounds,x:p.x+toiletResidentBounds.x,y:p.y+toiletResidentBounds.y}}};}
 }

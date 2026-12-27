@@ -3,9 +3,15 @@ import type { Page } from '@playwright/test';
 /** Chooses a mode tile; with a session the tile only selects, so the panel button then opens the mode. */
 export async function selectEntryMode(page: Page, mode: 'club' | 'casino' = 'club') {
   await page.locator(`.entry-options [data-entry-mode="${mode}"]`).click();
-  const go = page.locator('#entry-continue'), form = page.locator('#login-form');
-  await go.or(form).first().waitFor({ timeout: 30000 }).catch(() => {});
+  const go = page.locator('#entry-continue'), form = page.locator('#login-form'), adult = page.locator('#entry-adult-yes');
+  await go.or(form).or(adult).first().waitFor({ timeout: 30000 }).catch(() => {});
   if (await go.isVisible()) await go.click();
+  if (await form.isVisible()) return;
+  // A new account is asked its age once; the answer itself opens the chosen mode.
+  const asked = await page.waitForFunction(() => document.querySelector('#entry-adult-yes') ? 'age'
+    : document.querySelector('.entry-options')?.getClientRects().length ? '' : 'open', undefined, { timeout: 8000 })
+    .then(result => result.jsonValue()).catch(() => '');
+  if (asked === 'age') await adult.click();
 }
 
 /** Reads the room test hook without failing while the club bundle is still loading after the entry choice. */

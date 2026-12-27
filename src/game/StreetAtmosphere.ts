@@ -7,6 +7,8 @@ import type { Point } from './navigation';
 
 const INK = 0x302d35;
 const GLOW = 'street-glow';
+/** One small picture for every flake: a circle is redrawn from about twenty triangles. */
+const FLAKE = 'street-flake', FLAKE_SIZE = 16, FLAKE_RADIUS = 7;
 // Above the street and its people, below name labels (3000) and snowballs in flight.
 const NIGHT_DEPTH = 2900, GLOW_DEPTH = 2901, SNOW_DEPTH = 2950;
 const PIGEONS: readonly (Point & { flip: 1 | -1 })[] = [{ x: 700, y: 1090, flip: 1 }, { x: 732, y: 1104, flip: -1 }, { x: 672, y: 1112, flip: 1 }, { x: 1000, y: 1095, flip: -1 }];
@@ -26,7 +28,7 @@ export class StreetAtmosphere {
   private night: Phaser.GameObjects.Rectangle;
   private dusk: Phaser.GameObjects.Rectangle;
   private glows: { image: Phaser.GameObjects.Image; point: Point; front: boolean; alpha: number }[] = [];
-  private flakes: { dot: Phaser.GameObjects.Arc; u: number; v: number; speed: number; drift: number; size: number }[] = [];
+  private flakes: { dot: Phaser.GameObjects.Image; u: number; v: number; speed: number; drift: number; size: number }[] = [];
   private pigeons: { g: Phaser.GameObjects.Graphics; home: Point & { flip: 1 | -1 }; state: 'peck' | 'flying' | 'away'; since: number }[] = [];
   private time = 0;
   private evening = 0;
@@ -37,6 +39,10 @@ export class StreetAtmosphere {
       const texture = scene.textures.createCanvas(GLOW, 256, 256)!, c = texture.context, g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
       g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(.6, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       c.fillStyle = g; c.fillRect(0, 0, 256, 256); texture.refresh();
+    }
+    if (!scene.textures.exists(FLAKE)) {
+      const texture = scene.textures.createCanvas(FLAKE, FLAKE_SIZE, FLAKE_SIZE)!, c = texture.context;
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(FLAKE_SIZE / 2, FLAKE_SIZE / 2, FLAKE_RADIUS, 0, Math.PI * 2); c.fill(); texture.refresh();
     }
     const area = { x: -600, y: -2800, w: STREET.width + 1200, h: STREET.height + 3600 };
     this.night = scene.add.rectangle(area.x, area.y, area.w, area.h, 0x1a2140, .5).setOrigin(0).setDepth(NIGHT_DEPTH).setBlendMode(2 /* MULTIPLY */);
@@ -55,7 +61,7 @@ export class StreetAtmosphere {
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 180; i++) {
       const size = 1 + rand() * 2.4;
-      this.flakes.push({ dot: scene.add.circle(0, 0, size, 0xffffff, .55 + rand() * .4).setDepth(SNOW_DEPTH), u: rand(), v: rand(), speed: .05 + size * .035, drift: rand() * Math.PI * 2, size });
+      this.flakes.push({ dot: scene.add.image(0, 0, FLAKE).setScale(size / FLAKE_RADIUS).setAlpha(.55 + rand() * .4).setDepth(SNOW_DEPTH), u: rand(), v: rand(), speed: .05 + size * .035, drift: rand() * Math.PI * 2, size });
     }
     if (options.pigeons) for (const home of PIGEONS) this.pigeons.push({ g: scene.add.graphics().setDepth(home.y), home, state: 'peck', since: 0 });
   }

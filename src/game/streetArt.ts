@@ -6,6 +6,7 @@ import { STREET_SERVICE_PROPS } from './streetDetails';
 import { t } from '../i18n';
 import {FRONT_FACADE} from './frontWindowLife';
 import { paintStreetCity, STREET_CITY_HEIGHT } from './streetCityArt';
+import { restCanvas } from './phoneTextures';
 
 type Paint = CanvasRenderingContext2D;
 const ink = '#29232a', wall = '#681a32', cream = '#f3dcb1', gold = '#f6cf58', snow = '#f8fbff';
@@ -277,6 +278,8 @@ export function createStreetArt(scene:Phaser.Scene){
     if(scene.textures.exists(key))return;
     const texture=scene.textures.createCanvas(key,Math.ceil(w*density),Math.ceil(h*density))!;
     const c=texture.context;c.scale(density,density);c.lineCap='round';c.lineJoin='round';paint(c);texture.refresh();
+    // The map is drawn again for the roof, so it keeps its size.
+    if(key!==STREET_ART.map)restCanvas(texture);
   };
   make(STREET_ART.paving,200,160,2,paving);make(STREET_ART.floor,246,250,2,paintUpperFloor);
   make(STREET_ART.front,STREET.building.w,350,2,paintFront);

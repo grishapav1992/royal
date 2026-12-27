@@ -12,6 +12,7 @@ import { drawFrontalArmSkin, frontalArmPose, frontalBodyPose, frontalLegPose, tr
 import { drawPresetClothing, drawPresetProfileSleeve, drawPresetShoe } from './presetSkinArt';
 
 import type { Facing } from '../shared/movement';
+import { restCanvas, wakeCanvas } from './phoneTextures';
 export type { Facing } from '../shared/movement';
 export const DIRECTIONS: Facing[] = ['down', 'left', 'right', 'up'];
 export const CHARACTER_RESOLUTION = 3;
@@ -69,7 +70,6 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
   }
   const appearance = parseAppearance(serialized);
   const baseKey = appearance ? appearanceKey(appearance) : `citizen-${skin}`;
-  if (!appearance && !isPlayer) return baseKey;
   const key = isPlayer ? `avatar-player-${baseKey}` : baseKey;
   if (!scene.textures.exists(key)) {
     const person = appearance ? 0 : skin;
@@ -175,6 +175,7 @@ function createMountTexture(scene: Phaser.Scene, key: string, skinId: string, re
   const texture = scene.textures.exists(mount) ? scene.textures.get(mount) as Phaser.Textures.CanvasTexture
     : scene.textures.createCanvas(mount, cell * MOUNT_FRAMES.length * resolution, MH * 4 * resolution)!;
   const ctx = texture.context;
+  wakeCanvas(texture);
   ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height); ctx.scale(resolution, resolution);
   DIRECTIONS.forEach((direction, row) => {
     MOUNT_FRAMES.forEach((frame, column) => {
@@ -187,6 +188,7 @@ function createMountTexture(scene: Phaser.Scene, key: string, skinId: string, re
     if (!scene.anims.exists(`${mount}-idle-${direction}`)) scene.anims.create({ key: `${mount}-idle-${direction}`, frames: frames([6, 7, 8, 9]), frameRate: 3, repeat: -1 });
   });
   texture.refresh();
+  restCanvas(texture);
 }
 export function drinkTexture(scene: Phaser.Scene, key: string, drinkId: string) {
   const base = characterBaseTexture(key), drawer = characterDrawers.get(base);
@@ -200,6 +202,7 @@ function paintDrinkTexture(scene: Phaser.Scene, key: string, draw: CharacterDraw
   const texture = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.CanvasTexture
     : scene.textures.createCanvas(key, W * 6 * resolution, H * 8 * resolution)!;
   const ctx = texture.context;
+  wakeCanvas(texture);
   ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height); ctx.scale(resolution, resolution);
   DIRECTIONS.forEach((direction, row) => {
     for (const [action, start, seated] of [['drink', 11, false], ['sitdrink', 17, true]] as const) {
@@ -213,6 +216,7 @@ function paintDrinkTexture(scene: Phaser.Scene, key: string, draw: CharacterDraw
     }
   });
   texture.refresh();
+  restCanvas(texture);
 }
 
 function createCharacterTexture(scene: Phaser.Scene, key: string, draw: CharacterDraw, person: number, resolution = CHARACTER_RESOLUTION) {
@@ -226,6 +230,7 @@ function createCharacterTexture(scene: Phaser.Scene, key: string, draw: Characte
   const texture = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.CanvasTexture
     : scene.textures.createCanvas(key, W * ATLAS_COLUMNS * resolution, H * 8 * resolution)!;
   const ctx = texture.context;
+  wakeCanvas(texture);
   ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height);
   ctx.scale(resolution, resolution);
   const animate = (config: Phaser.Types.Animations.Animation) => { if (config.key && !scene.anims.exists(config.key)) scene.anims.create(config); };
@@ -260,6 +265,7 @@ function createCharacterTexture(scene: Phaser.Scene, key: string, draw: Characte
     }
   });
   texture.refresh();
+  restCanvas(texture);
 }
 
 function drawFrame(c: CanvasRenderingContext2D, p: Palette, facing: Facing, frame: number, seated = false, sip = -1, person = 0, liquid = '#e7a632') {

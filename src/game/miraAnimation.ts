@@ -1,14 +1,14 @@
 import {MIRA_REST_SECONDS,MIRA_SERVICE_SECONDS,miraSeatAmount,type MiraAction,type MiraView} from '../shared/miraRoutine';
 
 export const MIRA_ATLASES={
-  walk:{file:'mira-walk-24.png',columns:6,rows:4,fullBody:true},
-  seat:{file:'mira-seat-cycle.png',columns:6,rows:8,fullBody:true,anchorGround:446,scaleHeight:433},
-  wipe:{file:'mira-wipe-24.png',columns:6,rows:4,fullBody:false,contactGround:319},
-  work:{file:'mira-work-corrected.png',columns:4,rows:4,fullBody:false},
-  react:{file:'mira-react.png',columns:4,rows:4,fullBody:false},
-  serve:{file:'mira-serve-24.png',columns:6,rows:4,fullBody:false,anchorGround:427,scaleHeight:414},
+  walk:{file:'mira-walk-24.webp',columns:6,rows:4,fullBody:true},
+  seat:{file:'mira-seat-cycle.webp',columns:6,rows:8,fullBody:true,anchorGround:446,scaleHeight:433},
+  wipe:{file:'mira-wipe-24.webp',columns:6,rows:4,fullBody:false,contactGround:319},
+  work:{file:'mira-work-corrected.webp',columns:4,rows:4,fullBody:false},
+  react:{file:'mira-react.webp',columns:4,rows:4,fullBody:false},
+  serve:{file:'mira-serve-24.webp',columns:6,rows:4,fullBody:false,anchorGround:427,scaleHeight:414},
   // In-betweens and new poses painted from the work and reaction sheets: frames 0-8 keep the work scale, 9-27 the reaction scale.
-  extra:{file:'mira-extra-28.png',columns:7,rows:4,fullBody:false},
+  extra:{file:'mira-extra-28.webp',columns:7,rows:4,fullBody:false},
 } as const;
 export const MIRA_EXTRA_WORK_FRAMES=9;
 export type MiraAtlas=keyof typeof MIRA_ATLASES;
