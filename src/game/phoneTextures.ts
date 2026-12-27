@@ -5,6 +5,8 @@ import type Phaser from 'phaser';
  * large images at half size on each side. Texture frames use relative coordinates, so the layout does not change.
  */
 const LARGE = 512 * 512;
+/** An animated canvas is uploaded on every drawn frame, so an extra copy would cost more than it saves. */
+const ANIMATED = 1024 * 1024;
 const SCALE = .5;
 
 export const isPhone = () => matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
@@ -32,12 +34,17 @@ export function savePhoneMemory(game: Phaser.Game) {
   if (!gl) return;
   saving.add(game);
   const upload = gl.texImage2D.bind(gl) as (...args: unknown[]) => void;
+  const drawnBefore = new WeakSet<HTMLCanvasElement>();
   // Phaser uploads through this call again after the browser restores a lost context.
   gl.texImage2D = ((...args: unknown[]) => {
     const image = args.at(-1);
     if (args.length !== 6 || !isPicture(image) || image instanceof HTMLCanvasElement && rested.has(image)) return upload(...args);
     const [width, height] = sizeOf(image);
     if (width * height <= LARGE) return upload(...args);
+    if (image instanceof HTMLCanvasElement) {
+      if (width * height <= ANIMATED && drawnBefore.has(image)) return upload(...args);
+      drawnBefore.add(image);
+    }
     const copy = smaller(image);
     upload(...args.slice(0, -1), copy);
     release(copy);

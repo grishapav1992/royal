@@ -13,6 +13,7 @@ const smooth = (value: number) => {
 export class CatIdleMotion {
   private texture: Phaser.Textures.CanvasTexture | null;
   private frames: Record<IdlePose, Phaser.Textures.Frame>;
+  private cutouts: Partial<Record<IdlePose, HTMLCanvasElement>> = {};
   private pose?: IdlePose;
   private elapsed = 0;
   private drawnAt = -Infinity;
@@ -50,10 +51,20 @@ export class CatIdleMotion {
     return { key: this.texture.key, frame: pose };
   }
 
+  /** Hundreds of strips from the full sheet took Safari over 20 ms a frame; a small copy of the pose is cheap. */
+  private cutout(pose: IdlePose) {
+    const made = this.cutouts[pose];
+    if (made) return made;
+    const frame = this.frames[pose], canvas = document.createElement('canvas');
+    canvas.width = frame.cutWidth; canvas.height = frame.cutHeight;
+    canvas.getContext('2d', { willReadFrequently: true })!.drawImage(frame.source.image as HTMLImageElement,
+      frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, 0, 0, frame.cutWidth, frame.cutHeight);
+    return this.cutouts[pose] = canvas;
+  }
+
   private draw(pose: IdlePose) {
     const texture = this.texture!, context = texture.getContext();
-    const frame = this.frames[pose], image = frame.source.image as HTMLImageElement;
-    const { cutX: sx, cutY: sy, cutWidth: width, cutHeight: height } = frame;
+    const image = this.cutout(pose), { width, height } = image;
     context.clearRect(0, 0, texture.width, texture.height);
     if (pose === 'sleeping') {
       const breath = .5 - .5 * Math.cos(this.elapsed * Math.PI * 2 / 3.6);
@@ -63,10 +74,10 @@ export class CatIdleMotion {
         // The sleeping face at the left and the paws below the belly stay still.
         const back = smooth((u - .3) / .22) * (1 - smooth((u - .84) / .16));
         const lift = anchor * .065 * breath * back;
-        context.drawImage(image, sx + x, sy, 1, anchor,
+        context.drawImage(image, x, 0, 1, anchor,
           PADDING + x, PADDING - lift, 1, anchor + lift);
       }
-      context.drawImage(image, sx, sy + anchor, width, height - anchor,
+      context.drawImage(image, 0, anchor, width, height - anchor,
         PADDING, PADDING + anchor, width, height - anchor);
     } else {
       const breath = .5 - .5 * Math.cos(this.elapsed * Math.PI * 2 / 3.2);
@@ -80,7 +91,7 @@ export class CatIdleMotion {
         const chest = smooth((v - .28) / .16) * (1 - smooth((v - .62) / .2));
         const shift = upper * (sway * 1.2 + (height * .46 - y) * .018 * tilt * direction);
         const expand = width * .018 * breath * chest;
-        context.drawImage(image, sx, sy + y, width, 1,
+        context.drawImage(image, 0, y, width, 1,
           PADDING + shift - expand / 2, PADDING + y, width + expand, 1);
       }
     }

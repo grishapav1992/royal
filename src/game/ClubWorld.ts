@@ -29,6 +29,8 @@ export function createClubWorld(options: Omit<ConstructorParameters<typeof RoomS
       // Keep input coordinates and the backing canvas in the same pixel space.
       scale: { mode: Phaser.Scale.NONE, zoom: 1 / density, autoCenter: Phaser.Scale.NO_CENTER },
       input: { windowEvents: false }, scene: [scene], audio: { noAudio: true }, banner: false,
+      // The club uses no Phaser effects; their spare frame buffers alone take about 100 MB on a phone.
+      disablePreFX: true, disablePostFX: true,
     });
   });
 }
