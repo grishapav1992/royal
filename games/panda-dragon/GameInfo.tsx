@@ -72,7 +72,7 @@ export function GameInfo({ disabled }: { disabled: boolean }) {
     </details>
     <details>
       <summary>{say('Подробнее', 'More')}</summary>
-      <p>{say('Пояс мастера растёт с каждым сыгранным раундом и меняет его облик. На выигрыш это не влияет.', 'The belt of the master grows with every round played and changes his look. It does not affect wins.')}</p>
+      <p>{say('Пояс мастера растёт с каждым сыгранным раундом и меняет его облик. На выигрыш не влияют ни пояс, ни талисман раунда.', 'The belt of the master grows with every round played and changes his look. Neither the belt nor the talisman of the round affects the win.')}</p>
       <p>{say('Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.', 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.')}</p>
     </details>
   </GamePanel>;

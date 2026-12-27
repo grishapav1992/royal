@@ -48,7 +48,7 @@ const RULES: Record<DealerTableGameId, readonly RuleText[]> = {
   'variant-war': [
     ['Ставка делится на два фронта. На каждом побеждает старшая карта, туз самый старший.', 'Your stake is split between two fronts. The higher card wins each one, the ace is the highest.'],
     ['«Щит»: победа платит ×1,96 своей половины, ничья ×0,98.', 'Shield: a win pays ×1.96 of its half, a tie ×0.98.'],
-    ['«Атака»: победа платит ×2,08 своей половины, но ничья проигрывает.', 'Attack: a win pays ×2.08 of its half, but a tie loses.'],
+    ['«Атака»: победа платит ×2,0825 своей половины, но ничья проигрывает.', 'Attack: a win pays ×2.0825 of its half, but a tie loses.'],
   ],
 };
 const START: Record<DealerTableGameId, string> = {
