@@ -2462,7 +2462,8 @@ export class ChainPayouts {
     if (estimate === null) return this.estimateWait(network, id, { cause: 'reverted' });
     let gasLimit = ceilDiv(estimate * 13n, 10n);
     const cap = payoutGasCap(network);
-    if (gasLimit > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) });
+    // The signing below may add a unit of gas for each earlier attempt.
+    if (gasLimit + BigInt(MAX_ATTEMPTS) > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) });
     if (gasLimit <= 21_000n) gasLimit = 21_001n;
     maxFee = min(maxFee, feeCap(network) / (gasLimit + BigInt(MAX_ATTEMPTS)));
     tip = min(tip, maxFee);

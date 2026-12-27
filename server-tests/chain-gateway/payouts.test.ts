@@ -1670,6 +1670,13 @@ test('the gas ceiling of one payout is per network: Arbitrum takes a large estim
   assert.ok(!/паузе|заморожен/.test(text.advice));
   assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait?.reason, 'gas-cap');
 
+  // At the very limit there is no room for the units a repeated signature adds: it waits with the same text instead of failing.
+  const edge = await fixture();
+  edge.chain.gasEstimate = 307_690n;
+  const last = await edge.request(await edge.player(100_000_000n), 10_000_000n);
+  edge.advance(MINUTE); await edge.step();
+  assert.deepEqual([(await edge.row(last.id)).state, edge.codes('payout-estimate').map(a => a.params!.gas)], ['queued', ['399997']]);
+
   // The first payout to a wallet without the coin: 240 641 with a plain coin, 23 500 more with the USDT of Polygon (27.12.2026).
   const first = await fixture();
   first.chain.gasEstimate = 264_200n;
