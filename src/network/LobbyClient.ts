@@ -11,7 +11,7 @@ import { mergeActivities, mergePianoNote, type ActivitiesMessage, type Activitie
 import { savedSession, savedRoom, rememberSession, forgetSession } from './sessionRecovery';
 import { configureReconnection, lobbyMatchmakingFetch } from './reconnection';
 import { API_ORIGIN } from './apiBase';
-import { LOBBY_RECOVERY_WINDOW_MS } from '../shared/lobbyConnection';
+import { LOBBY_PLACE_HELD, LOBBY_RECOVERY_WINDOW_MS, LOBBY_TAKEN_OVER } from '../shared/lobbyConnection';
 import type { CabinetPlayResult } from '../shared/cabinetSeating';
 import { parseSnowmanParts, type FireworkEvent, type SnowmanView } from '../shared/streetPlay';
 import type { ToiletActEvent } from '../shared/toiletPlay';
@@ -20,6 +20,8 @@ import { isChatLocation, ROOM_CHAT_PROTOCOL, type CasinoSummary, type ChatReques
 import type { PvpSnapshot } from '../shared/pvp';
 import type { PlayerRecoveryResult } from '../shared/playerRecovery';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+/** Refusals in a row before a returning tab accepts that another device holds the place. */
+const PLACE_HELD_ATTEMPTS = 4;
 export class LobbyClient {
   private client = new Client(import.meta.env.VITE_SERVER_URL || API_ORIGIN || `${location.origin}${import.meta.env.DEV ? '/multiplayer' : ''}`, { fetchFn: lobbyMatchmakingFetch });
   private room?: Room<LobbyState>;
@@ -69,18 +71,19 @@ export class LobbyClient {
     activities: (state: ActivitiesState) => void;
     note: (note: PianoNote) => void;
   }) {}
-  join(roomId?: string, returningToRoom = false, accountId?: string): Promise<void> {
+  /** takeover: the player asked to enter here and to close the place this account holds elsewhere. */
+  join(roomId?: string, returningToRoom = false, accountId?: string, takeover = false): Promise<void> {
     if (this.recovery) return this.recovery;
     if (this.joining) return this.joining;
     if (this.room) return Promise.resolve();
     const generation = ++this.generation;
-    const joining = this.joinRoom(roomId, returningToRoom, accountId, generation).finally(() => {
+    const joining = this.joinRoom(roomId, returningToRoom, accountId, generation, false, takeover).finally(() => {
       if (this.joining === joining) this.joining = undefined;
     });
     this.joining = joining;
     return joining;
   }
-  private async joinRoom(roomId: string | undefined, returningToRoom: boolean, accountId: string | undefined, generation: number, recovering = false) {
+  private async joinRoom(roomId: string | undefined, returningToRoom: boolean, accountId: string | undefined, generation: number, recovering = false, takeover = false) {
     if (!recovering) this.releaseCabinetWhenConnected = false;
     this.activities=undefined;
     this.setStatus(recovering ? 'reconnecting' : 'connecting');
@@ -88,7 +91,8 @@ export class LobbyClient {
       const explicitRoom=!!roomId;roomId??=savedRoom(accountId);
       let room: Room<LobbyState> | undefined;
       // A network-error page or direct navigation can discard history.state while the account-bound reservation is still valid.
-      const token = savedSession(accountId, roomId);
+      // A takeover closes the saved place, so its token has nothing to return to.
+      const token = takeover ? undefined : savedSession(accountId, roomId);
       if (token) {
         for(let attempt=0;attempt<5;attempt++){
         const attemptToken=savedSession(accountId,roomId)??token;
@@ -109,15 +113,16 @@ export class LobbyClient {
       if (generation !== this.generation) { void room?.leave(); return; }
       const recovered = Boolean(room);
       if (!room) {
+        const options = { activityProtocol: 1, ...(takeover ? { takeover: true } : {}) };
         try {
           // A new entry into this tab's previous room joins the fullest room instead. Invitations and recovery keep their room.
           const reuseRoom = roomId && !(returningToRoom && !recovering);
-          room = reuseRoom ? await this.client.joinById<LobbyState>(roomId!, {activityProtocol:1}) : await this.client.joinOrCreate<LobbyState>('lobby', {activityProtocol:1});
+          room = reuseRoom ? await this.client.joinById<LobbyState>(roomId!, options) : await this.client.joinOrCreate<LobbyState>('lobby', options);
         } catch (error) {
           if (generation !== this.generation) return;
           // Empty rooms can disappear while this tab reloads. Explicit invitations still show an error.
           if (!returningToRoom || (error as { code?: number }).code !== ErrorCode.MATCHMAKE_INVALID_ROOM_ID) throw error;
-          room = await this.client.joinOrCreate<LobbyState>('lobby', {activityProtocol:1});
+          room = await this.client.joinOrCreate<LobbyState>('lobby', options);
         }
       }
       if (generation !== this.generation) { void room.leave(); return; }
@@ -246,7 +251,7 @@ export class LobbyClient {
       room.onLeave(code => {
         if (!current()) return;
         this.lastCloseCode = code;
-        if (code === 4000) forgetSession(accountId, room.roomId, room.reconnectionToken);
+        if (code === 4000 || code === LOBBY_TAKEN_OVER) forgetSession(accountId, room.roomId, room.reconnectionToken);
         this.room = undefined;
         // The SDK also uses 4003 when reconnection fails. Club sanctions never close the room.
         if (!denied && [1001, 1006, 4001, 4003].includes(code)) {
@@ -271,6 +276,7 @@ export class LobbyClient {
   }
   private recoverRoom(roomId: string, accountId: string | undefined) {
     const generation = ++this.generation, deadline = Date.now() + LOBBY_RECOVERY_WINDOW_MS;
+    let held = 0;
     this.setStatus('reconnecting');
     const recovery = (async () => {
       while (generation === this.generation && Date.now() < deadline) {
@@ -285,6 +291,8 @@ export class LobbyClient {
             this.events.notice(translateText(error instanceof Error ? error.message : 'Ошибка подключения к залу.'));
             break;
           }
+          held = code === LOBBY_PLACE_HELD ? held + 1 : 0;
+          if (held >= PLACE_HELD_ATTEMPTS) { this.lastCloseCode = LOBBY_TAKEN_OVER; break; }
         }
         await new Promise<void>(resolve => {
           const cancel = () => { this.recoveryWait = undefined; resolve(); };
@@ -376,6 +384,8 @@ export class LobbyClient {
     this.room.send(type, type==='inputs'?{revision:this.revision,inputs:data}:type==='target'||type==='move'||type==='stair-window'?{...data as object,revision:this.revision}:data);
     return true;
   }
+  /** The last connection ended because this account holds its place elsewhere. */
+  get takenOver() { return this.lastCloseCode === LOBBY_TAKEN_OVER; }
   sendChat(request: ChatRequest): boolean { return this.send('chat', request); }
   requestChatHistory(): boolean { return this.send('history', { version: ROOM_CHAT_PROTOCOL }); }
   getState() { return { status: this.status, roomId: this.room?.roomId, selfId: this.room?.sessionId, lastCloseCode: this.lastCloseCode, recoveryAttempts: this.recoveryAttempts }; }

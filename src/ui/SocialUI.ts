@@ -120,9 +120,9 @@ export class SocialUI {
       try { await navigator.clipboard.writeText(url.toString()); this.toast(translateText('Ссылка на эту комнату скопирована. Отправь её другу.')); }
       catch { window.prompt(translateText('Ссылка для приглашения в эту комнату:'), url.toString()); }
     });
-    this.auth = new AuthUI(scene, async () => {
+    this.auth = new AuthUI(scene, async takeover => {
       const roomId = new URL(location.href).searchParams.get('room') || undefined;
-      await this.client.join(roomId, Boolean(roomId && history.state?.royalJoinedRoom === roomId), this.auth.account?.id);
+      await this.client.join(roomId, Boolean(roomId && history.state?.royalJoinedRoom === roomId), this.auth.account?.id, takeover);
     }, () => this.client.leave());
     this.dialog = this.auth.dialog; this.error = this.auth.error;
     this.security = new SecurityUI(scene);
@@ -233,7 +233,7 @@ export class SocialUI {
     if (status === 'connected' && !document.querySelector('dialog[open]')) this.scene.setLocked(false);
     if (status === 'disconnected' && this.roomId && !this.dialog.open) {
       document.querySelector<HTMLDialogElement>('#mini-dialog')?.close();
-      this.auth.showRejoin(); this.scene.setLocked(true);
+      this.auth.showRejoin(this.client.takenOver); this.scene.setLocked(true);
     }
   }
   private setChatVisit(visit: ChatVisit | null | undefined) {

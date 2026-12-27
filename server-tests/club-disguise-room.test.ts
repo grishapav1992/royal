@@ -41,6 +41,8 @@ async function roomVisit(context: TestContext, token: string, duringJoin?: () =>
   context.mock.method(room, 'broadcast', () => {});
   context.mock.method(room.clock, 'setInterval', () => ({ clear() {} }));
   room.onCreate();
+  // One process admits an account once. These rooms stand for halls of separate processes.
+  (LobbyRoom as unknown as { open: Set<LobbyRoom> }).open.delete(room);
   context.after(() => { room.onDispose(); room.clock.clear(); });
 
   const packets: { type: string; value: unknown }[] = [];
