@@ -87,8 +87,11 @@ export const SAFE_PROBE_CALL = MODULE_SELECTORS.pay + word(0n).repeat(5);
  * safePause): to the module, value 0, exactly these four bytes. Turnkey's policy allows this shape too, and its probe signs it.
  */
 export const SAFE_PAUSE_CALL = MODULE_SELECTORS.pause;
-/** Gas limit of that pause: a pause by the payer writes one storage slot and emits one event; the rest is headroom. */
-export const SAFE_PAUSE_GAS = 100_000n;
+/**
+ * Gas limit of that pause: a pause by the payer writes one storage slot and emits one event. 48 489 gas on Optimism Sepolia and 130 835 on Ethereum
+ * Sepolia on 27.12.2026, where a new slot costs more (dearState); the rest is headroom, and only the gas used is paid for.
+ */
+export const SAFE_PAUSE_GAS = 250_000n;
 
 /** quote(player, inFlight): the limits the module would apply to the player now, and whether the payout in flight is already used. */
 export const safeQuoteCall = (accountId: string, inFlight?: string) =>

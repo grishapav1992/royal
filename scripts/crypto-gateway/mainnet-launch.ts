@@ -6,11 +6,11 @@ import { paymentGatewayConfig, ZERO_ADDRESS, type ChainGatewayConfig, type Chain
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import { boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, SAFE_SELECTORS, tokenUnits, type SafeLimits } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
-import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
+import { dearState, factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { LAUNCH_NETWORKS, REHEARSALS, type LaunchNetwork } from './launch-networks';
-import { isReleaseSafe, pairReader, settled, type PairReader } from './pair-reader';
+import { isReleaseSafe, pairReader, settled, withoutFinalState, type PairReader } from './pair-reader';
 import { selector, type Limits } from './safe-abi';
 import {
   create2Address, createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, SAFE_VERSION, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE,
@@ -65,6 +65,12 @@ export const TEST_ACCOUNTS: readonly string[] = ['0xcbb340317715e9e8579b27b35312
 export const PLANNED_GAS = { coin: 500_000n, safe: 450_000n, module: 3_300_000n, factory: 1_800_000n } as const;
 /** The same for the Safe transaction that enables the module, sent by this script with the signature of the phone. */
 export const ENABLE_GAS = 150_000n;
+/**
+ * Both where new state is dear (dearState): on Ethereum Sepolia on 27.12.2026 the limits were 1 468, 16 768 and 8 492 thousand and 357 for the module's
+ * enabling, for a contract pays for each of its bytes there. Ethereum itself asks as little as Base until 26.01.2027.
+ */
+const DEAR_PLANNED_GAS = { coin: 3_500_000n, safe: 1_600_000n, module: 18_000_000n, factory: 9_500_000n, enable: 450_000n } as const;
+export const plannedGas = (network: { id: string }) => dearState(network) ? DEAR_PLANNED_GAS : { ...PLANNED_GAS, enable: ENABLE_GAS };
 /** Fixes the Safe's address together with its owners and the Safe build. */
 const SAFE_SALT_NONCE = BigInt('0x' + Buffer.from('royal-base-safe/1').toString('hex'));
 const ZERO_SALT = word(0n);
@@ -324,6 +330,8 @@ async function otherSweeper(read: PairReader, s: LaunchSettings, plan: LaunchPla
 async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings) {
   const { token } = s.network;
   await checkChainId(rpc, s.network);
+  const blind = await withoutFinalState(rpc, SINGLETON_FACTORY), nodes = 'CHAIN_GATEWAY_RPC_' + s.network.id.toUpperCase().replace(/-/g, '_');
+  if (blind.length) throw new Error(`${blind.length > 1 ? 'Оба узла не отвечают' : blind[0] === 'primary' ? 'Первый узел не отвечает' : 'Второй узел не отвечает'} про окончательный блок сети, а настройки берутся из него. Ничего не сделано. Если повтор через минуту не поможет, задай другой узел: ${blind.map(which => `${nodes}_${which.toUpperCase()}`).join(' и ')}.`);
   for (const [name, at, code] of [...[release.singleton, release.proxyFactory, release.fallbackHandler].map(c => [c.name, c.address, c.code] as const),
     ['Safe singleton factory', SINGLETON_FACTORY, SINGLETON_FACTORY_CODE] as const]) {
     if (await read.code(at) !== code) throw new Error(`По адресу ${label(at)} в сети ${s.network.title} нет ${name} выпуска Safe ${SAFE_VERSION}. Ничего не сделано.`);
@@ -478,7 +486,7 @@ async function describeFees(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPa
   log('');
   log(`${s.network.coin} на комиссии`);
   if (enableLeft) {
-    const need = await mostFee(s.network, rpc, [...missing.map(step => [PLANNED_GAS[step.name], step.data.length / 2] as const), [ENABLE_GAS, execSize(plan.enable)]]);
+    const gas = plannedGas(s.network), need = await mostFee(s.network, rpc, [...missing.map(step => [gas[step.name], step.data.length / 2] as const), [gas.enable, execSize(plan.enable)]]);
     const has = await read.eth(s.deployer);
     log(`  Разовый ключ развёртывания: ${formatEth(has)}, на ${missing.length ? 'оставшиеся контракты и включение модуля' : 'включение модуля'} нужно до `
       + `${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);

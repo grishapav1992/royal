@@ -91,7 +91,7 @@ const out = (outage: string) => (error: unknown) => error instanceof SignerUnava
 test('the signing settings: exactly the production networks of the cashier and test chains with their modules and price ceiling, everything else refused', () => {
   assert.deepEqual([...NETWORKS.values()], [{ chainId: 84532, modules: [MODULE], maxFeeWei: GWEI, dailyFeeWei: 10n ** 16n, dailyTransactions: 50 },
     { chainId: 421614, modules: [MODULE, OTHER_MODULE], maxFeeWei: GWEI / 2n, dailyFeeWei: 10n ** 16n, dailyTransactions: 50 }]);
-  const network = { chainId: 84532, modules: [checksumAddress(MODULE)], maxFeeGwei: '1.5', dailyFees: '0.00045', dailyTransactions: 1 };
+  const network = { chainId: 84532, modules: [checksumAddress(MODULE)], maxFeeGwei: '1.5', dailyFees: '0.0006', dailyTransactions: 1 };
   assert.deepEqual([...signingNetworks({ networks: [network] }).values()], [{ chainId: 84532, modules: [MODULE], maxFeeWei: 1_500_000_000n, dailyFeeWei: PAYOUT_GAS_CAP * 1_500_000_000n, dailyTransactions: 1 }]);
   assert.deepEqual([...signingNetworks({ networks: [{ ...network, chainId: 8453 }] }).keys()], [8453], 'Base, where players are paid from the Safe');
   for (const bad of [null, [], {}, { networks: [] }, { networks: {} }, { networks: [network], extra: 1 }, { networks: [null] }, { networks: [{ ...network, name: 'x' }] },
@@ -104,7 +104,7 @@ test('the signing settings: exactly the production networks of the cashier and t
     { networks: [{ ...network, maxFeeGwei: 1 }] }, { networks: [{ ...network, maxFeeGwei: '0' }] }, { networks: [{ ...network, maxFeeGwei: '-1' }] }, { networks: [{ ...network, maxFeeGwei: '1e3' }] }, { networks: [{ ...network, maxFeeGwei: '1.0000000001' }] },
     // The allowance of a day is written out, and one payout at the highest price fits in it.
     { networks: [{ chainId: 84532, modules: [MODULE], maxFeeGwei: '1' }] }, { networks: [{ ...network, dailyFees: undefined }] }, { networks: [{ ...network, dailyFees: 1 }] }, { networks: [{ ...network, dailyFees: '0' }] },
-    { networks: [{ ...network, dailyFees: '0.000449999999999999' }] }, { networks: [{ ...network, dailyFees: '0.0000000000000000001' }] }, { networks: [{ ...network, dailyFees: '-1' }] },
+    { networks: [{ ...network, dailyFees: '0.000599999999999999' }] }, { networks: [{ ...network, dailyFees: '0.0000000000000000001' }] }, { networks: [{ ...network, dailyFees: '-1' }] },
     { networks: [{ ...network, dailyTransactions: 0 }] }, { networks: [{ ...network, dailyTransactions: 10_001 }] }, { networks: [{ ...network, dailyTransactions: 1.5 }] }, { networks: [{ ...network, dailyTransactions: '5' }] }]) {
     assert.throws(() => signingNetworks(bad), /^Error: (Invalid signing|Duplicate signing network)/, JSON.stringify(bad));
   }
@@ -168,6 +168,8 @@ test('the policy signs the module calls of the gateway and a cancel to itself, n
   assert.deepEqual(shape({ chainId: 421614n, gasLimit: arbitrum }), { shape: 'pay' });
   assert.deepEqual(shape({ chainId: 421614n, gasLimit: arbitrum + 1n }), { refusal: 'gas' });
   assert.deepEqual(shape({ data: SAFE_PAUSE_CALL, gasLimit: SAFE_PAUSE_GAS + 1n }), { refusal: 'gas' });
+  // What the pause took on Ethereum Sepolia on 27.12.2026, a third above it: the emergency brake must not run out of gas there.
+  assert.ok(130_835n * 13n / 10n < SAFE_PAUSE_GAS);
   assert.deepEqual(shape({ to: ADDRESS, data: '0x', gasLimit: CANCEL_GAS + 1n }), { refusal: 'gas' });
   // Arbitrum counts the L1 data cost in the gas of the cancel and of the pause too.
   for (const [name, call] of Object.entries({ cancel: { to: ADDRESS, data: '0x' }, pause: { data: SAFE_PAUSE_CALL } })) {
@@ -534,7 +536,7 @@ test('the process makes its key and the shared secret in files, runs with them, 
   assert.match(inside.err, /outside every Git checkout/);
   assert.equal(existsSync(join(process.cwd(), 'payout-test.key')), false);
 
-  writeFileSync(settings, JSON.stringify({ networks: [{ chainId: 84532, modules: [MODULE], maxFeeGwei: '1', dailyFees: '0.0003', dailyTransactions: 5 }] }));
+  writeFileSync(settings, JSON.stringify({ networks: [{ chainId: 84532, modules: [MODULE], maxFeeGwei: '1', dailyFees: '0.0004', dailyTransactions: 5 }] }));
   const port = await new Promise<number>(done => { const probe = createSocketServer(); probe.listen(0, '127.0.0.1', () => { const { port: free } = probe.address() as AddressInfo; probe.close(() => done(free)); }); });
   const env = { PAYOUT_SIGNER_KEY_FILE: key, PAYOUT_SIGNER_SECRET_FILE: secret, PAYOUT_SIGNER_CONFIG_FILE: settings, PAYOUT_SIGNER_LEDGER_FILE: ledger, PORT: String(port) };
   const run = async () => {
@@ -552,7 +554,7 @@ test('the process makes its key and the shared secret in files, runs with them, 
   // The ledger is an owner-only file without a secret, and it holds over a kill: a dearer transaction does not fit in the day any more.
   assert.equal(statSync(ledger).mode & 0o777, 0o600);
   assert.deepEqual(JSON.parse(readFileSync(ledger, 'utf8')).signed.map((e: { nonce: string; feeWei: string }) => [e.nonce, e.feeWei]), [['4', String(250_000n * GWEI / 10n)]]);
-  const dear = { ...fields, nonce: 5n, maxFee: GWEI, gasLimit: 290_000n };
+  const dear = { ...fields, nonce: 5n, maxFee: GWEI, gasLimit: 390_000n };
   await assert.rejects(signer.signTransaction(dear), out('daily'));
   running.child.kill('SIGKILL');
   await running.done;
@@ -569,7 +571,7 @@ test('the process makes its key and the shared secret in files, runs with them, 
   const look = () => command([], { CHAIN_GATEWAY_CONFIG_FILE: gateway, PAYOUT_SIGNER_SECRET_FILE: secret }, CHECK);
   write();
   const facts = `Signing address: ${checksumAddress(address)}\npayoutSigner: server\nChain id 84532, modules ${checksumAddress(MODULE)}\n`;
-  const used = `Signed in 24 hours: 1 of 5 transactions, at most ${250_000n * GWEI / 10n} of ${3n * 10n ** 14n} wei of fees\n`;
+  const used = `Signed in 24 hours: 1 of 5 transactions, at most ${250_000n * GWEI / 10n} of ${4n * 10n ** 14n} wei of fees\n`;
   assert.deepEqual(await look(), { code: 0, out: facts + used + 'Probe signatures: ok\n', err: '' });
   write({}, { maxFeeGwei: '2' });
   assert.deepEqual(await look(), { code: 1, out: facts, err: 'The signing server refused: permission\n' });

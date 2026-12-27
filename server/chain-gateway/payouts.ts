@@ -34,7 +34,7 @@ import { tronReference } from './tron-rpc';
 import { tronEnd, tronTarget, VAULT_PAID, vaultCheckCause, vaultPayCall } from './vault';
 import {
   CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, gasCeiling, l1FeeCall, payoutGasCap,
-  signedRaw, signingDigest, transactionHash, transferCall, tronBandwidthFee, unsignedTransaction, word, type SweepTxFields, type TronPart,
+  signedRaw, signingDigest, transactionHash, transferCall, tronBandwidthFee, TRON_PAUSE_ENERGY, unsignedTransaction, word, type SweepTxFields, type TronPart,
 } from './transaction';
 
 // Player payouts of the own gateway: a player's USD balance leaves as USDC or USDT to the player's own address, as one ERC-20 transfer
@@ -2462,7 +2462,8 @@ export class ChainPayouts {
     if (estimate === null) return this.estimateWait(network, id, { cause: 'reverted' });
     let gasLimit = ceilDiv(estimate * 13n, 10n);
     const cap = payoutGasCap(network);
-    if (gasLimit > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(estimate), cap: String(cap) });
+    // The signing below may add a unit of gas for each earlier attempt.
+    if (gasLimit + BigInt(MAX_ATTEMPTS) > cap) return this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) });
     if (gasLimit <= 21_000n) gasLimit = 21_001n;
     maxFee = min(maxFee, feeCap(network) / (gasLimit + BigInt(MAX_ATTEMPTS)));
     tip = min(tip, maxFee);
@@ -2688,9 +2689,10 @@ export class ChainPayouts {
         if (nonces[0] !== nonces[1]) return failed('nonce');
         const tron = await this.tronPart(network, key), fees = await rpc.primary.fees(tron ? 'tron' : 'eip1559');
         // Without an estimate the ordinary limit goes: a pause that may run short is better than none.
-        const gasLimit = await this.fixedGas(network, key, module, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS).catch(error => {
+        const ordinary = tron ? TRON_PAUSE_ENERGY : SAFE_PAUSE_GAS;
+        const gasLimit = await this.fixedGas(network, key, module, SAFE_PAUSE_CALL, ordinary).catch(error => {
           if (!(error instanceof ChainRpcError)) throw error;
-          return SAFE_PAUSE_GAS;
+          return ordinary;
         });
         const maxFee = min(settings.maxFeeWei, tron ? fees.gasPrice! : RPC_FEE_CAP_WEI / gasLimit);
         const tip = tron ? maxFee : min(max(fees.tip ?? 0n, settings.minTipWei), maxFee);
@@ -3353,7 +3355,7 @@ export class ChainPayouts {
       const estimate = call && token ? await this.estimate(network, signer!, call) : null;
       if (estimate === null) return handBack();
       const gasLimit = ceilDiv(estimate * 13n, 10n), cap = payoutGasCap(network);
-      if (gasLimit > cap) { this.estimateWait(network, id, { cause: 'gas', gas: String(estimate), cap: String(cap) }); return null; }
+      if (gasLimit > cap) { this.estimateWait(network, id, { cause: 'gas', gas: String(gasLimit), cap: String(cap) }); return null; }
       build = tron => ({ ...buildPayoutTransaction(network, token!.contract, String(row.address), BigInt(String(row.raw_amount)), nonce, { tip: price, maxFee: price },
         gasLimit, tron), ...call! });
     }

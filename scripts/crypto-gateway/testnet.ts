@@ -228,10 +228,17 @@ export async function currentPrice(rpc: Rpc) {
   if (tip < 1_000_000n) tip = 1_000_000n;
   return { tip, maxFee: base * 2n + tip };
 }
+/** The most gas one transaction may ask for (EIP-7825). */
+const MOST_TX_GAS = 16_777_216n;
+/** A fifth above the estimate, as far as that limit: the payout module alone takes 13.7 million on Ethereum Sepolia. */
+export const roomyGas = (estimate: bigint) => {
+  const roomy = estimate + estimate / 5n + 10_000n;
+  return estimate < MOST_TX_GAS && roomy > MOST_TX_GAS ? MOST_TX_GAS : roomy;
+};
 async function quote(rpc: Rpc, from: string, tx: SendTx) {
   const data = tx.data ?? '0x', value = tx.value ?? 0n, { tip, maxFee } = await currentPrice(rpc);
   const estimate = tx.gas ?? rpcInteger(await rpc.call<string>('eth_estimateGas', [{ from, ...(tx.to ? { to: tx.to } : {}), data, value: '0x' + value.toString(16) }]));
-  const gasLimit = tx.gas ?? estimate + estimate / 5n + 10_000n;
+  const gasLimit = tx.gas ?? roomyGas(estimate);
   return { tip, maxFee, gasLimit };
 }
 
