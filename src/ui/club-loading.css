@@ -1,0 +1,6 @@
+.club-notice{flex-direction:column;z-index:3;padding:24px;text-align:center;font-size:15px;line-height:1.4}
+.club-notice p{margin:0;max-width:34ch}
+.club-notice .club-notice-status{display:flex;align-items:center;justify-content:center;gap:12px}
+.club-notice .primary-button{min-height:44px}
+.club-notice [hidden]{display:none}
+.entry-slow{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;text-align:center}

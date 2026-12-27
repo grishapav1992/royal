@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {BAR_POSITION} from '../shared/furniture';
 import {MIRA_COUNTER_FRONT_Y,type MiraView} from '../shared/miraRoutine';
 import {isMiraPouring,MIRA_ATLASES,MIRA_EXTRA_WORK_FRAMES,sampleMiraFrame,type MiraAtlas,type MiraFrame} from './miraAnimation';
+import {MIRA_FRAMES} from './miraFrames';
 import {ROYAL_BAR_DEPTH} from './royalBarLayers';
 
 type Rect={x:number;y:number;width:number;height:number};
@@ -9,32 +10,21 @@ type PaintedFrame={texture:string;rect:Rect;anchorX:number;anchorY:number;contac
 /** The figure is cut at the edges of this box, so the counter hides the rest of her. */
 const SIZE={width:128,height:180};
 
-/** Register opaque artwork with a single scale for the complete sheet. */
+/** Register opaque artwork with a single scale for the complete sheet. The boxes were measured in advance, see `miraFrames`. */
 function registerAtlas(scene:Phaser.Scene,atlas:MiraAtlas):PaintedFrame[]{
-  const spec=MIRA_ATLASES[atlas],key='mira-painted-'+atlas,texture=scene.textures.get(key),image=texture.getSourceImage() as HTMLImageElement;
-  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
-  const context=canvas.getContext('2d',{willReadFrequently:true})!;context.drawImage(image,0,0);
+  const spec=MIRA_ATLASES[atlas],sheet=MIRA_FRAMES[atlas],key='mira-painted-'+atlas,texture=scene.textures.get(key);
   // The wipe atlas packs matching body and hand-contact tiles in two halves.
   const contactGround='contactGround' in spec?spec.contactGround:undefined;
-  const bodyHeight=contactGround===undefined?image.height:image.height/2;
+  const bodyHeight=contactGround===undefined?sheet.height:sheet.height/2,contactOffset=sheet.height-bodyHeight;
   const anchorGround='anchorGround' in spec?spec.anchorGround:contactGround;
-  const pixels=context.getImageData(0,0,image.width,bodyHeight).data,frames:PaintedFrame[]=[];
-  for(let row=0;row<spec.rows;row++)for(let col=0;col<spec.columns;col++){
-    const x0=Math.floor(col*image.width/spec.columns),x1=Math.floor((col+1)*image.width/spec.columns);
-    const y0=Math.floor(row*bodyHeight/spec.rows),y1=Math.floor((row+1)*bodyHeight/spec.rows);
-    let left=x1,top=y1,right=x0,bottom=y0;
-    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(pixels[(y*image.width+x)*4+3]>200){
-      left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
-    }
-    if(right<=left||bottom<=top)throw new Error('Empty painted Mira frame: '+atlas+' '+frames.length);
-    const ground=anchorGround===undefined?bottom+1:y0+anchorGround;
-    const name=frames.length,width=right-left+1,height=bottom-top+1,contactOffset=image.height-bodyHeight;
-    if(!texture.has('body-'+name))texture.add('body-'+name,0,left,top,width,height);
-    if(contactOffset&&!texture.has('hands-'+name))texture.add('hands-'+name,0,left,top+contactOffset,width,height);
-    frames.push({texture:key,rect:{x:left,y:top,width,height},anchorX:(x0+x1)/2-left,anchorY:ground-top,contactOffset,scale:1});
-  }
-  // Seven full sheets were only read here; an empty canvas gives its memory back at once.
-  canvas.width=0;canvas.height=0;
+  const frames=sheet.frames.map(([x,y,width,height],name):PaintedFrame=>{
+    const col=name%spec.columns,row=Math.floor(name/spec.columns);
+    const x0=Math.floor(col*sheet.width/spec.columns),x1=Math.floor((col+1)*sheet.width/spec.columns),y0=Math.floor(row*bodyHeight/spec.rows);
+    const ground=anchorGround===undefined?y+height:y0+anchorGround;
+    if(!texture.has('body-'+name))texture.add('body-'+name,0,x,y,width,height);
+    if(contactOffset&&!texture.has('hands-'+name))texture.add('hands-'+name,0,x,y+contactOffset,width,height);
+    return {texture:key,rect:{x,y,width,height},anchorX:(x0+x1)/2-x,anchorY:ground-y,contactOffset,scale:1};
+  });
   const heights=frames.map(f=>f.rect.height).sort((a,b)=>a-b),height='scaleHeight' in spec?spec.scaleHeight:heights[Math.floor(heights.length/2)];
   for(const frame of frames)frame.scale=(spec.fullBody?110:60)/height;
   return frames;

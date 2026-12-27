@@ -2,10 +2,19 @@ import './i18n/paymentMethodsEn';
 import { openEntry } from './ui/EntryLogin';
 import type { EntryMode } from './ui/EntryModes';
 import { t } from './i18n/index';
+import { orOfferReload, reloadPage } from './ui/ClubLoading';
 import { installBuildRefresh } from './network/buildRefresh';
 
 installBuildRefresh();
 
+/** The entry card stays as it is while the page is still loading. */
+function offerReload() {
+  const root = document.createElement('div'), button = document.createElement('button');
+  root.className = 'entry-slow'; root.setAttribute('role', 'alert');
+  button.type = 'button'; button.className = 'primary-button'; button.textContent = t('Обновить страницу'); button.onclick = reloadPage;
+  root.append(t('Рояль загружается дольше обычного.'), button);
+  document.querySelector('#app')!.prepend(root);
+}
 async function boot() {
   const url = new URL(location.href);
   let mode: EntryMode = 'club';
@@ -17,7 +26,8 @@ async function boot() {
       history.replaceState(history.state, '', url);
     }
   }
-  const { startRoyal } = await import('./main');
+  const { startRoyal } = await orOfferReload(import('./main'), offerReload);
+  document.querySelector('.entry-slow')?.remove();
   await startRoyal(mode);
 }
 void boot().catch(error => {
