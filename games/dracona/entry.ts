@@ -2,6 +2,7 @@ import { readGameHost, type GameModuleV1 } from '../../src/modules/GameHostContr
 import { Dracona } from './DraconaUI';
 import { styles } from './styles';
 import { requestStyles } from './requestStyles';
+import { shortRulesStyles } from '../../src/ui/shortRulesStyles';
 import { draconaText } from './text';
 import './shell.css';
 
@@ -42,7 +43,7 @@ export const mount: GameModuleV1['mount'] = host => {
     const doc = owner.contentDocument;
     doc.documentElement.lang = readGameHost().i18n.language;
     doc.title = owner.title;
-    const style = doc.createElement('style'); style.textContent = styles+requestStyles;
+    const style = doc.createElement('style'); style.textContent = styles+requestStyles+shortRulesStyles;
     doc.head.replaceChildren(style);
     const app = doc.createElement('div'); app.id = 'app';
     doc.body.replaceChildren(app);

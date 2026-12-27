@@ -6,6 +6,7 @@ import { BIG_WIN_MULTIPLIER } from './layout';
 import { mountPanda } from './mountPanda';
 import { limitStakes } from './stakeLimit';
 import './panda.css';
+import '../../src/ui/short-rules.css';
 
 export const { gameId, apiVersion, rulesVersion, progressVersion } = DRAGON_PATH;
 

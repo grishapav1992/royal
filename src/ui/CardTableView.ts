@@ -1,7 +1,9 @@
-import { t as translateText, tr, locale } from '../i18n/index';
+import { language, t as translateText, tr, locale } from '../i18n/index';
+import type { RuleText } from './shortRules';
+import './short-rules.css';
 import { resetGameOutcomes } from './gameReactions';
-import { NEXT_VARIANT_DEFAULTS, NEXT_VARIANT_RULES, duelMultiplier, duelWinChance, warMultiplier, splitStakeUnits, type NextVariantSettings, type NextVariantView } from '../shared/casinoNextVariants';
-import { BATCH_VARIANT_DEFAULTS, BATCH_VARIANT_RULES, POKER_TARGET_COUNTS, pokerTargetMultiplier, BLACKJACK_TARGET_COUNTS, blackjackTargetMultiplier, type BatchVariantSettings, type BatchVariantView } from '../shared/casinoBatchVariants';
+import { NEXT_VARIANT_DEFAULTS, duelMultiplier, duelWinChance, warMultiplier, splitStakeUnits, type NextVariantSettings, type NextVariantView } from '../shared/casinoNextVariants';
+import { BATCH_VARIANT_DEFAULTS, POKER_TARGET_COUNTS, pokerTargetMultiplier, BLACKJACK_TARGET_COUNTS, blackjackTargetMultiplier, type BatchVariantSettings, type BatchVariantView } from '../shared/casinoBatchVariants';
 import { CARD_GAME_NAMES, dealerForGame } from '../shared/cardTables';
 import { DEMO_BETS } from '../shared/demoWallet';
 import { expansionClient as client, type NewExpansionAction } from '../wallet/ExpansionClient';
@@ -25,6 +27,29 @@ const DUEL_GAPS: Record<string, [number, number]> = { tie: [0, 0], near: [1, 3],
 const PRINTS: Record<DealerTableGameId, string> = {
   'variant-blackjack-target': 'Royal · 21', 'variant-triple-poker': 'Royal · Three card club',
   'variant-duel': translateText('Royal · Дракон и тигр'), 'variant-war': translateText('Royal · Два фронта'),
+};
+/** Short table rules. The long texts stay with the frozen mathematics and are not shown. */
+const RULES: Record<DealerTableGameId, readonly RuleText[]> = {
+  'variant-blackjack-target': [
+    ['Выбери сумму трёх карт: 17-18, 19-20 или ровно 21.', 'Pick the total of three cards: 17-18, 19-20 or exactly 21.'],
+    ['Раздай карты. Совпало: ты выиграл.', 'Deal the cards. A match wins.'],
+    ['Картинки стоят 10. Туз стоит 11, а при переборе 1.', 'Face cards count as 10. An ace is 11, or 1 if the total goes over 21.'],
+  ],
+  'variant-triple-poker': [
+    ['Выбери, что выпадет в трёх картах: пара, одна масть или три подряд.', 'Pick what three cards will make: a pair, one suit or three in a row.'],
+    ['Раздай карты. Совпало: ты выиграл.', 'Deal the cards. A match wins.'],
+    ['Тройка тоже считается парой. Туз подходит и к А-2-3, и к Д-К-А.', 'Three of a kind counts as a pair. An ace fits both A-2-3 and Q-K-A.'],
+  ],
+  'variant-duel': [
+    ['Выйдут две карты. Угадай разрыв между ними: ничья, 1-3, 4-7 или 8-12.', 'Two cards come out. Guess the gap between them: a tie, 1-3, 4-7 or 8-12.'],
+    ['Чем реже такой разрыв, тем больше выплата.', 'The rarer the gap, the bigger the payout.'],
+    ['Туз считается единицей.', 'An ace counts as one.'],
+  ],
+  'variant-war': [
+    ['Ставка делится на два фронта. На каждом побеждает старшая карта, туз самый старший.', 'Your stake is split between two fronts. The higher card wins each one, the ace is the highest.'],
+    ['«Щит»: победа платит ×1,96 своей половины, ничья ×0,98.', 'Shield: a win pays ×1.96 of its half, a tie ×0.98.'],
+    ['«Атака»: победа платит ×2,08 своей половины, но ничья проигрывает.', 'Attack: a win pays ×2.08 of its half, but a tie loses.'],
+  ],
 };
 const START: Record<DealerTableGameId, string> = {
   'variant-blackjack-target': translateText('Раздать'), 'variant-triple-poker': translateText('Раздать'),
@@ -176,7 +201,6 @@ export class CardTableView {
     else if (shown) status = escape(shown.view.message);
 
     const dealer = dealerForGame(this.game);
-    const rules = this.batch ? BATCH_VARIANT_RULES[this.game as 'variant-triple-poker'] : NEXT_VARIANT_RULES[this.game as 'variant-duel'];
     this.host.innerHTML = `<section class="rc-game rc-dealer ${this.game}" data-game="${this.game}" style="--felt:${dealer?.tableColor ?? '#305b50'}" aria-label="${escape(CARD_GAME_NAMES[this.game])}">
       <div class="rc-felt">${this.play(view, ended)}${spotsHtml}<div class="rc-print" aria-hidden="true">${escape(PRINTS[this.game])}</div></div>
       ${ribbon}
@@ -185,7 +209,7 @@ export class CardTableView {
         ${client.pending ? `<button type="button" class="rc-tool" data-retry data-focus="retry" ${client.busy ? 'disabled' : ''}>${translateText('Проверить ход')}</button>` : ''}
         <button type="button" class="rc-tool round" data-refresh data-focus="refresh" aria-label="${translateText('Обновить')}" title="${translateText('Обновить')}" ${client.busy || client.loading ? 'disabled' : ''}>↻</button>
         <p class="rc-error" role="alert">${escape(this.error || client.error)}</p>
-        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><p>${escape(rules)}</p><p>${translateText('Множитель показывает полную выплату вместе со ставкой. Выплаты округляются вниз до 0,01 USDT.')}</p></details></div></section>`;
+        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><ul class="short-rules">${RULES[this.game].map(([ru, en]) => `<li>${language === 'en' ? en : ru}</li>`).join('')}</ul><p>${language === 'en' ? 'The payout includes your stake. Average return is about 98%.' : 'Выплата уже включает ставку. Средний возврат около 98%.'}</p></details></div></section>`;
     emitExpansionDealer(this.host, this.game, session, client.accountId, client.busy, !!client.pending);
 
     this.host.querySelectorAll<HTMLButtonElement>('[data-stake]').forEach(button => button.onclick = () => {

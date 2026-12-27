@@ -26,10 +26,8 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Сколько вращений? Каждое по {0}': 'How many spins? Each costs {0}',
   '{0} вращений, всего до {1}': '{0} spins, up to {1} in total',
   'Остановится кнопкой «Стоп», на паузе, при ошибке или когда не хватит баланса.': 'Stops with the Stop button, on a pause, on an error or when the balance runs short.',
-  'Кнопка «Авто» крутит {0} раундов подряд по выбранной ставке, каждый раунд оплачивается отдельно, как обычное вращение. Следующий начинается, когда предыдущий показан до конца, вместе со сменой. Автоигра останавливается кнопкой «Стоп», на паузе или в скрытой вкладке, при ошибке и когда не хватает баланса. Ставку во время автоигры менять нельзя.': 'The Auto button plays {0} rounds in a row at the chosen stake; each round is paid separately, like an ordinary spin. The next one starts once the previous one has been shown in full, shift included. Autoplay stops with the Stop button, on a pause or in a hidden tab, on an error and when the balance runs short. The stake cannot be changed during autoplay.',
   'Включить звук': 'Turn sound on',
   'Выключить звук': 'Turn sound off',
-  'Шаги бонуса меняют образ Миры. Образ сохраняется только до конца бонуса и не продаётся.': "Bonus steps change Mira's outfit. The outfit lasts only until the end of the bonus and is not for sale.",
   'Разговор с Мирой': 'Conversation with Mira',
   'Ты': 'You',
   'Мира': 'Mira',
@@ -92,15 +90,6 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
 
   // Rules
   'Символ': 'Symbol',
-  'Поле 5×3, 243 пути. Символ платит, если стоит на соседних барабанах слева направо в любой строке. Выплата за путь умножается на ставку, все пути входят в одну ставку.': 'A 5×3 field with 243 ways. A symbol pays when it stands on adjacent reels from the left, in any row. The pay per way is multiplied by the stake; all ways are included in one stake.',
-  'Шейкеры встряхиваются и все открываются одним и тем же символом.': 'Shakers are shaken and all open as the same symbol.',
-  'Три, четыре или пять колокольчиков «Последний заказ» в любом месте дают {0}, {1} или {2} бесплатных вращений.': 'Three, four or five Last Call bells anywhere give {0}, {1} or {2} free spins.',
-  'Гости делают три заказа: простой (два ингредиента по {0}), средний (три ингредиента по {1}, {2} и {3}) и фирменный «Рояль» ({4} коктейлей и два ингредиента по {5}). Символы с барабанов наливаются во все заказы, которым они нужны.': 'Guests place three orders: simple (two ingredients, {0} each), medium (three ingredients, {1}, {2} and {3}) and the Signature Royal ({4} cocktails and two ingredients, {5} each). Symbols from the reels are poured into every order that needs them.',
-  'Выполненный заказ платит {0}, {1} или {2} ставок и сменяется новым. Средний и фирменный дают ещё одно вращение, всего не больше {3}.': 'A completed order pays {0}, {1} or {2} stakes and is replaced by a new one. Medium and signature orders add one more spin, {3} at most in total.',
-  'На {0}, {1} и {2} заказах призы следующих заказов растут до ×{3}, ×{4} и ×{5}. Пути в бонусе платят как обычно.': 'At {0}, {1} and {2} orders the prizes of the following orders grow to ×{3}, ×{4} and ×{5}. Ways in the bonus pay as usual.',
-  'Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.': 'The stake is charged once for the whole round, and the bonus is included. There is no bonus purchase. Theoretical return 96%. The largest win is capped at 10,000 stakes.',
-  'Образы Миры': "Mira's outfits",
-  'Ответы Миры в чате пока заготовлены заранее.': "Mira's chat replies are prepared in advance for now.",
 
   // Age question
   'Нет': 'No',
@@ -112,4 +101,14 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
 
   // Mira's prepared lines live with both languages in src/shared/miraBarLines.ts.
   ...MIRA_BAR_LINES_EN,
+  'Одинаковые символы на трёх соседних барабанах слева дают выигрыш. Строка не важна.': 'Matching symbols on three reels in a row from the left pay. The row does not matter.',
+  'Все шейкеры открываются одним и тем же символом.': 'All shakers open as the same symbol.',
+  '3, 4 или 5 колокольчиков дают 8, 10 или 12 бесплатных вращений.': '3, 4 or 5 bells give 8, 10 or 12 free spins.',
+  'В бонусе собирай коктейли для гостей: каждый готовый заказ платит.': 'In the bonus, mix drinks for the guests: every finished order pays.',
+  'Выплаты в таблице умножаются на ставку.': 'Paytable values are multiplied by your stake.',
+  'Средний и фирменный заказ дают ещё одно вращение, всего до 20.': 'A medium or a signature order adds one spin, up to 20 in total.',
+  'После 3, 6 и 8 заказов награды за следующие растут до ×2, ×3 и ×5.': 'After 3, 6 and 8 orders the prizes for the next ones grow to ×2, ×3 and ×5.',
+  'Максимальный выигрыш: 10 000 ставок. Средний возврат 96%.': 'Maximum win: 10,000 stakes. Average return is 96%.',
+  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'A stake from 0.10 USDT pays for the whole round. Lost connection? Your round is saved.',
+  'Подробнее': 'More',
 };

@@ -3,6 +3,7 @@ import { THUNDER_HALL } from '../../src/modules/GameModuleCatalog';
 import { createThunderServices } from './wallet-binding';
 import { mountThunderHall } from './mountThunderHall';
 import './thunder-hall.css';
+import '../../src/ui/short-rules.css';
 
 export const { gameId, apiVersion, rulesVersion, progressVersion } = THUNDER_HALL;
 

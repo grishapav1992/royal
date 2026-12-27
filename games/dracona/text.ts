@@ -1,5 +1,4 @@
 import { language, t } from '../../src/i18n/index';
-import { DRACONA_RULES } from '../../src/shared/dracona';
 
 // Labels travel with the package. The installed host dictionary can predate them.
 const english: Record<string, string> = {
@@ -57,15 +56,14 @@ const english: Record<string, string> = {
   'Магия сохранена': 'The magic is kept', '{0} за бонус': '{0} for the bonus',
   'Серебряные руны гаснут. Поместье снова ждет твоего заклинания.': 'The silver runes fade. The manor awaits your next spell.',
   'Тайны шкафа': 'Secrets of the cabinet',
-  'Автоигра.': 'Autoplay.', 'Выбери 10, 25, 50 или 100 платных вращений и нажми «Старт». Бесплатные вращения проходят сами и не расходуют серию. «Стоп» завершает текущее вращение и отменяет остаток. Серия также останавливается при закрытии итога бонуса, открытии правил, нехватке средств или ошибке.': 'Choose 10, 25, 50 or 100 paid spins and press Start. Free spins play by themselves and do not use up the series. Stop finishes the current spin and cancels the rest. The series also stops when a bonus result is dismissed, the rules are opened, funds run out or an error occurs.',
-  'Скорость.': 'Speed.', 'Обычная, быстрая или турбо. Изменение применяется со следующего вращения.': 'Normal, fast or turbo. A change applies from the next spin.',
-  'Каскады.': 'Cascades.', 'Пять одинаковых символов, соединенных по горизонтали или вертикали, дают выигрыш. Они исчезают, остальные падают, сверху приходят новые. До 8 каскадов за вращение.': 'Five matching symbols connected horizontally or vertically pay. They vanish, the others fall, new ones come from above. Up to 8 cascades per spin.',
-  'Переносы.': 'Transfers.', 'Символ шкафа дает обмен участка 2 × 2 с четырьмя символами по ту сторону. После обмена поле снова проверяется. До 3 переносов за вращение.': 'A cabinet symbol swaps a 2 × 2 block with the four symbols on the other side. The field is checked again after the swap. Up to 3 transfers per spin.',
-  'Память поместья.': 'Memory of the manor.', 'Три герба на одном показе поля открывают 8 бесплатных вращений. Во время бонуса три герба добавляют еще 2, максимум 20 за серию. Ставка фиксируется при входе в бонус. В 45% бонусных вращений резерв зачарован: все четыре его символа одинаковые.': 'Three crests on one view of the field open 8 free spins. During the bonus three crests add 2 more, up to 20 per series. The stake is fixed when the bonus starts. In 45% of bonus spins the reserve is enchanted: all four of its symbols match.',
-  'Серебряные руны.': 'Silver runes.', 'В бонусе каждый перенос повышает руны своих клеток на один, от ×2 до ×5. Для группы берется наибольшая руна, множители не перемножаются. После бонуса руны сбрасываются.': 'In the bonus every transfer raises the runes of its cells by one, from ×2 to ×5. A group uses its highest rune, multipliers are not multiplied together. The runes reset after the bonus.',
-  'Выплаты за группу.': 'Group payouts.', '5–6 символов: {0} ставки; 7–8: {1}; 9–11: {2}; 12–15: {3}; 16–20: {4}. Затем применяется ценность символа: зелье ×1,3, кольцо ×1,2, книга ×1,1, ключ ×1, изумруд ×0,9, перо ×0,8, и руна. Итог округляется до {5}.': '5–6 symbols: {0} of the stake; 7–8: {1}; 9–11: {2}; 12–15: {3}; 16–20: {4}. Then the symbol value applies: potion ×1.3, ring ×1.2, book ×1.1, key ×1, emerald ×0.9, feather ×0.8, and the rune. The result is rounded to {5}.',
-  'целого USDT': 'a whole USDT', '0,01 USDT вниз для каждой группы': '0.01 USDT down for each group',
-  [DRACONA_RULES]: 'A 5 × 4 field. Groups of five or more adjacent symbols pay and cascade, up to eight per spin. The vanishing cabinet swaps a 2 × 2 block with the reserve, up to three transfers. Three crests on one view of the field open eight free spins. In the bonus a transfer is guaranteed, the runes of its cells are kept and grow from ×2 to ×5. A group uses its highest rune. Three more crests add two spins, up to 20 per bonus. In 45% of free spins the reserve has four matching symbols. One stake, the whole series pays to the shared wallet after the bonus.',
+
+
+
+
+
+
+
+
 };
 
 /** Fixed labels only: player data never passes through here. */

@@ -93,8 +93,8 @@ export class CardDuelView {
     const suitChoices = this.suitFor === null ? [] : [...new Set(cardMoves.filter(m => m.card === this.suitFor && m.suit !== undefined).map(m => m.suit!))].sort();
     const suits = this.suitFor === null ? '' : tr`<div class="rc-suitpick" role="dialog" aria-label="Выбор масти"><h3>Восьмёрка меняет масть</h3><p>Какую масть заказать сопернику?</p><div>${suitChoices.map(suit => `<button type="button" class="${suit === 1 || suit === 2 ? 'red' : ''}" data-suit="${suit}" ${busy ? 'disabled' : ''}>${SUITS[suit]}<small>${SUIT_NAMES[suit]}</small></button>`).join('')}</div><button type="button" data-cancel>Отмена</button></div>`;
     const rules = eights
-      ? t('Сбрось все карты первым. Играй в масть или в ранг верхней карты. Восьмёрка меняет масть. За ход можно взять одну карту; если после этого есть допустимая карта, её нужно сыграть. Последняя карта объявляется автоматически.')
-      : tr`Колода 36 карт, по шесть карт в руке. Покрывай старшей картой той же масти или козырем. Подкидывать можно ранги со стола, не больше шести карт и не больше исходного числа карт защитника. После взятия нападающий может подкинуть ещё карты. ${this.id === 'transfer-durak' ? t('Переводить можно только до первого покрытия, картой того же ранга, если у нового защитника хватает карт.') : ''} Обмена козырной шестёрки нет. Если оба избавились от карт одновременно, ничья.`;
+      ? t('Сбрось все карты первым. Клади карту той же масти или того же ранга, восьмёрка меняет масть. Нечем ходить: возьми карту. Если теперь есть чем ходить, ходи.')
+      : tr`Останься без карт первым. Отбивайся старшей картой той же масти или козырем. Подкидывать можно те же ранги, что на столе, не больше шести карт. ${this.id === 'transfer-durak' ? t('Переводи атаку картой того же ранга, пока не начал отбиваться.') : ''}`;
     const rulesOpen = this.root.querySelector<HTMLDetailsElement>('.rc-rules')?.open ? 'open' : '';
 
     this.root.innerHTML = tr`<section class="rc-game rc-pvp ${this.id}" aria-label="${escape(t(PVP_GAMES[this.id]))}"><div class="rc-felt">
