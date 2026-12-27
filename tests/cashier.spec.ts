@@ -530,7 +530,9 @@ async function payoutSide(page: Page) {
      * What the next request meets: 'lose' drops it before the cashier, 'made' drops the answer after the payout is made, 'late' drops the answer
      * and the request reaches the cashier only later, just before a void of its id.
      */
-    post: '' as '' | 'lose' | 'made' | 'late' | 'refuse', refusal: '', late: [] as any[], voidAnswer: '' as '' | 'down', walletDown: 0,
+    post: '' as '' | 'lose' | 'made' | 'late' | 'refuse', refusal: '', refusalStatus: 409, late: [] as any[], voidAnswer: '' as '' | 'down', walletDown: 0,
+    /** A wallet the casino does not know: a request to it needs this code. mailDown: the next letter does not leave. */
+    unknown: '', code: '481516', letters: [] as any[], mailDown: false, retryIn: 60, confirmedMeanwhile: false,
   };
   await forbidRemoved(page);
   await page.route('**/api/crypto-wallet', route => {
@@ -554,11 +556,24 @@ async function payoutSide(page: Page) {
       return route.fulfill({ json: { enabled: true, networks: side.networks, payouts: [...side.payouts].sort((a, b) => b.createdAt - a.createdAt) } });
     }
     const body = route.request().postDataJSON(), mode = side.post; side.posts.push(body); side.post = '';
-    if (mode === 'refuse') return route.fulfill({ status: 409, json: { error: side.refusal } });
+    if (mode === 'refuse') return route.fulfill({ status: side.refusalStatus, json: { error: side.refusal } });
+    if (mode !== 'lose' && body.address === side.unknown && !side.payouts.some(payout => payout.id === body.id)) {
+      if (body.code === undefined) return route.fulfill({ status: 403, json: { error: 'Это новый кошелёк: подтверди вывод кодом из письма. Если поля для кода нет, обнови страницу.', code: 'confirm_address' } });
+      if (body.code !== side.code || body.challenge !== 'c'.repeat(64)) {
+        return route.fulfill({ status: 400, json: { error: 'Код неверный или устарел. Проверь его или запроси новый.', code: 'signup_code_invalid' } });
+      }
+      side.unknown = '';
+    }
     if (mode === 'lose') return route.abort('failed');
     if (mode === 'late') { side.late.push(body); return route.abort('failed'); }
     const row = make(body);
     return mode === 'made' ? route.abort('failed') : route.fulfill({ json: row });
+  });
+  await page.route('**/api/crypto-wallet/chain/payouts/letter', route => {
+    side.letters.push(route.request().postDataJSON());
+    if (side.mailDown) { side.mailDown = false; return route.fulfill({ status: 503, json: { error: 'Не удалось отправить письмо. Попробуй ещё раз.', code: 'mail_failed' } }); }
+    if (side.confirmedMeanwhile) { side.confirmedMeanwhile = false; side.unknown = ''; return route.fulfill({ json: { known: true } }); }
+    return route.fulfill({ json: { known: false, challenge: 'c'.repeat(64), retryIn: side.retryIn, kept: false } });
   });
   await page.route(/\/api\/crypto-wallet\/chain\/payouts\/[^/]+\/void$/, route => {
     const id = new URL(route.request().url()).pathname.split('/').at(-2)!; side.voids.push({ id, body: route.request().postDataJSON() });
@@ -625,6 +640,75 @@ test('a reopened cashier shows no address, QR or copy button until its first loa
   await english(page);
   await expect(panel.locator('.cashier-address-changed')).toHaveText(`The deposit address on Base changed on December 16, ${year}. Do not use the old address any more: `
     + 'send only to the address above.');
+});
+
+for (const width of [1440, 390]) test(`a new wallet at ${width}px: the withdrawal asks for the code of a letter, a known one never does`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  const side = await payoutSide(page); side.unknown = PAYOUT_ADDRESS; side.mailDown = true; side.retryIn = 2;
+  await login(page); await openWithdraw(page);
+  const message = page.locator('#crypto-wallet-message'), next = page.locator('#cashier-next'), confirm = page.locator('#cashier-confirm');
+  const code = page.locator('#cashier-code'), again = page.locator('#cashier-code-again'), note = page.locator('#cashier-code-note');
+  const fill = async (amount: string) => {
+    await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill(amount); await next.click();
+    await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку'); await expect(confirm).toBeEnabled();
+  };
+  await fill('25');
+  await expect(code).toHaveCount(0);
+  // The first letter did not leave: the card says so and another one can be asked for at once.
+  await confirm.click();
+  await expect(note).toHaveText('На этот кошелёк ты ещё не выводил, поэтому нужен код из письма. Письмо не ушло: запроси новый код.');
+  await expect(message).toHaveText('Не удалось отправить письмо. Попробуй ещё раз.');
+  await expect(confirm).toBeDisabled(); await expect(code).toBeFocused();
+  await again.click();
+  await expect(note).toHaveText('На этот кошелёк ты ещё не выводил. Мы отправили код на почту твоего аккаунта, он действует 10 минут. Никому его не сообщай.');
+  await expect(again).toBeDisabled(); await expect(again).toHaveText(/^Новый код через 0:0\d$/);
+  await expect(again).toHaveText('Запросить новый код'); await expect(again).toBeEnabled();
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`code-${width}.png`) });
+  // Only six digits send the request; a wrong code stays on the card and is typed anew.
+  await code.pressSequentially('12 34a5'); await expect(code).toHaveValue('12345'); await expect(confirm).toBeDisabled();
+  await code.pressSequentially('6'); await code.press('Enter');
+  await expect(message).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
+  await expect(code).toHaveValue(''); await expect(confirm).toBeDisabled();
+  // The cashier refuses for a reason of its own: the code is used up, so the card asks for none until the request goes again.
+  await code.fill(side.code); side.post = 'refuse'; side.refusal = 'Превышен суточный лимит вывода в этой сети.'; await confirm.click();
+  await expect(message).toHaveText(side.refusal); await expect(code).toHaveCount(0); await expect(confirm).toBeEnabled();
+  await confirm.click(); await expect(code).toBeVisible();
+  // After too many requests the code was not looked at: the same one is typed again.
+  await code.fill(side.code); side.post = 'refuse'; side.refusalStatus = 429; side.refusal = 'Слишком много запросов. Попробуй чуть позже.'; await confirm.click();
+  await expect(message).toHaveText(side.refusal); await expect(code).toBeVisible();
+  expect(new Set(side.posts.map(post => post.id)).size).toBe(1); expect(side.voids).toHaveLength(0);
+  // An answer lost on its way: the first request may still arrive, so it is voided and the code is asked for under a new number.
+  await code.fill(side.code); side.post = 'lose'; await confirm.click();
+  await expect(page.locator('#cashier-payout-pending')).toBeVisible(); await expect(code).toHaveCount(0);
+  await confirm.click(); await expect(code).toBeVisible();
+  await code.fill(side.code); await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.voids.map(row => row.id)).toEqual([side.posts[0].id]); expect(side.payouts.map(row => row.id)).toEqual([side.posts.at(-1).id]);
+  expect(new Set(side.posts.map(post => post.id)).size).toBe(2);
+  expect(Object.keys(side.posts[0]).sort()).toEqual(['address', 'amountUnits', 'id', 'network', 'token']);
+  expect(side.posts.at(-1)).toEqual({ ...side.posts[0], id: side.payouts[0].id, challenge: 'c'.repeat(64), code: side.code });
+  expect(side.letters.map(letter => Object.keys(letter).sort().join(','))).toEqual([...Array(3).fill('address,id,network'), 'address,challenge,id,network']);
+  // The wallet is known now.
+  const sent = side.letters.length;
+  await fill('10'); await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.payouts).toHaveLength(2); expect(side.letters).toHaveLength(sent);
+  // The first request was lost, yet the wallet is confirmed by the time a code is asked for: the new request goes without one.
+  side.unknown = PAYOUT_ADDRESS; side.confirmedMeanwhile = true;
+  await fill('10'); side.post = 'lose'; await confirm.click(); await expect(page.locator('#cashier-payout-pending')).toBeVisible();
+  await confirm.click(); await expect(page.locator('#cashier-payout-pending')).toHaveCount(0); await expect(code).toHaveCount(0);
+  await expect(confirm).toBeEnabled(); await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect([side.voids.length, side.payouts.length, side.payouts.at(-1).id]).toEqual([2, 3, side.posts.at(-1).id]);
+  // Going back drops the code step; the English cashier says the same.
+  side.unknown = PAYOUT_ADDRESS; await english(page); await openWithdraw(page);
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('10'); await next.click();
+  await expect(confirm).toBeEnabled(); await confirm.click();
+  await expect(note).toHaveText('You have not withdrawn to this wallet before. We sent a code to the email of your account; it works for 10 minutes. Do not share it with anyone.');
+  await expect(page.locator('.cashier-main')).not.toContainText(/[А-Яа-я]/);
+  await page.locator('#cashier-back').click(); await expect(code).toHaveCount(0);
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('10');
 });
 
 for (const width of [1440, 390]) test(`a test network at ${width}px: said above the address and above the withdrawal, in both languages, and nowhere on a real one`, async ({ page }) => {

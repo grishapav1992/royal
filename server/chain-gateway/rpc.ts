@@ -18,6 +18,7 @@ export interface ChainBlock { number: bigint; hash: string; timestamp?: bigint }
  */
 export interface ChainTransferReceipt { status: boolean; blockNumber: bigint; blockHash: string; logs: ChainLog[] }
 /** senders: only transfers from these addresses (topic 1); any sender when absent. */
+/** Transfers to the recipients, or, with an empty list of them, every transfer of the senders. */
 export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: string[]; recipients: string[]; senders?: string[] }
 
 /** The calls the gateway makes; tests replace it with an in-memory chain. */
@@ -199,12 +200,13 @@ export class JsonRpcReader implements ChainReader {
   }
 
   async transfers(filter: LogFilter) {
-    if (filter.toBlock < filter.fromBlock || !filter.contracts.length || !filter.recipients.length) return [];
+    if (filter.toBlock < filter.fromBlock || !filter.contracts.length || (!filter.recipients.length && !filter.senders?.length)) return [];
     const logs: ChainLog[] = [];
-    for (let i = 0; i < filter.recipients.length; i += MAX_TOPICS) {
+    for (let i = 0; i < Math.max(1, filter.recipients.length); i += MAX_TOPICS) {
       const result = await this.request('eth_getLogs', [{
         fromBlock: hexQuantity(filter.fromBlock), toBlock: hexQuantity(filter.toBlock), address: filter.contracts,
-        topics: [TRANSFER_TOPIC, filter.senders?.length ? filter.senders.map(addressTopic) : null, filter.recipients.slice(i, i + MAX_TOPICS).map(addressTopic)],
+        topics: [TRANSFER_TOPIC, filter.senders?.length ? filter.senders.map(addressTopic) : null,
+          ...(filter.recipients.length ? [filter.recipients.slice(i, i + MAX_TOPICS).map(addressTopic)] : [])],
       }]);
       if (!Array.isArray(result)) throw new ChainRpcError('Invalid eth_getLogs result');
       for (const log of result) logs.push(parseLog(log));

@@ -11,13 +11,14 @@ import { installDragonPathProgress } from './dragonPathProgressRoutes';
 import { installGameModuleAssets } from './gameModuleAssets';
 import { installCasinoApiPro } from './casinoApiProRoutes';
 import { installCryptoWallet } from './cryptoWalletRoutes';
+import { PayoutConfirmation } from './payoutConfirmation';
 import { installPaymentCredits } from './payments/credits';
 import { installPaymentMethods } from './payments/methods';
 import { installSandboxPayments } from './payments/sandbox-routes';
 import { installMira } from './miraRoutes';
 import { installSkinStudio } from './skinStudioRoutes';
 import { defineServer, defineRoom } from '@colyseus/core';
-import { WebSocketTransport } from '@colyseus/ws-transport';
+import { GuardedWebSocketTransport } from './socketGuard';
 import express from 'express';
 import { resolve } from 'node:path';
 import { LobbyRoom } from './LobbyRoom';
@@ -57,7 +58,7 @@ let stopCash: (() => Promise<void>) | undefined;
 let stopSupport: (() => Promise<void>) | undefined;
 let stopAutoWriteOff: (() => Promise<void>) | undefined;
 const server = defineServer({
-  transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
+  transport: new GuardedWebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
   beforeListen: async () => { await accounts.ready; await cashGames?.ready; await codes?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
@@ -110,13 +111,18 @@ const server = defineServer({
     installProgression(app);
     stopSandbox = installSandboxPayments(app);
     installCasinoApiPro(app);
-    stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames));
+    stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames), undefined, new PayoutConfirmation(accounts.cryptoWallet, codes));
       installPaymentCredits(app, accounts.paymentCredits, accounts.paymentEventSecret);
     await installMira(app);
     stopSkinStudio = await installSkinStudio(app);
     app.get('/healthz', async (_req, res) => {
       try { await accounts.health(); res.json({ ok: true, service: 'royal-arcade' }); }
       catch { res.status(503).json({ ok: false, service: 'royal-arcade' }); }
+    });
+    // For the watchman on the other host (deployment/cashier-watch): only whether the cashier works, nothing about it.
+    app.get('/healthz/cashier', async (_req, res) => {
+      const state = await accounts.cryptoWallet.works();
+      res.setHeader('Cache-Control', 'no-store'); res.status(state === 'ok' ? 200 : 503).json({ ok: state === 'ok', state, service: 'royal-cashier' });
     });
     installGameModuleAssets(app);
     // The frontend host serves the client bundle in the split topology.

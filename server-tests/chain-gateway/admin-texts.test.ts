@@ -101,6 +101,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'casino-cancelled': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7' },
   'casino-slow': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7', tx: '0x' + 'ab'.repeat(32) },
   'casino-paid': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7', tx: '0x' + 'ab'.repeat(32) },
+  'casino-outflow': { units: '100500000', token: 'USDC', address: '0x52908400098527886E0F7030069857D2E4169EE7', tx: '0x' + 'ab'.repeat(32) },
   'writeoff-auto': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', taken: '30000000', cancelled: 1 },
   'writeoff-owner': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', cause: 'choice' },
   'writeoff-burst': { count: 4, limit: 3 },
@@ -202,7 +203,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
-    critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
+    critical: ['address', 'casino-outflow', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'provider-down', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
     info: ['casino-cancelled', 'casino-paid', 'payout-cancelled', 'payout-resume', 'provider-back', 'resume', 'sweep-unfrozen'],

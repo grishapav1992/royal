@@ -3148,6 +3148,20 @@ test('an address and token with a deposit the risk check holds is not swept; its
   assert.deepEqual((await f.status()).networks[0].sweep!.waiting, []);
 });
 
+test('small transfers that wait for each other do not keep an address out of the sweeps until they add up to 5 dollars', async () => {
+  const f = await fixture(), [a, b] = [await f.player(), await f.player()];
+  await f.deposit(a, 120_000_000n); await f.deposit(b, 150_000_000n);
+  const small = async (account: string, units: bigint, waits: 'small' | 'share') => {
+    const key = await riskHeld(f, account, units, 'checking'); await f.db.prepare('UPDATE chain_deposit_checks SET waits=? WHERE id=?').run(waits, key);
+  };
+  await small(a, 10_000n, 'small'); await small(a, 4_989_999n, 'share');
+  await small(b, 2_500_000n, 'small'); await small(b, 2_500_000n, 'share');
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted[0].data), { token: USDC, salts: [depositSalt(a)] }, 'one cent short of the sum goes, the whole sum stays');
+  await settle(f);
+  assert.deepEqual([f.chain.balance(USDC, f.address(a)), f.chain.balance(USDC, f.address(b))], [0n, 155_000_000n]);
+});
+
 test('after a freeze the new address is swept with its own salt; the old one keeps the frozen token and gives its other; an address row the factory does not derive is never swept', async () => {
   const f = await fixture();
   const [a, b] = [await f.player(), await f.player()];
