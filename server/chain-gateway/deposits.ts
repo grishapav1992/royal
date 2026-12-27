@@ -1702,6 +1702,7 @@ export class ChainDepositStore {
       // Searches of a network that credits at the safe block read blocks that are not final: the transaction may have moved to another
       // block since it was found. The same block with other contents still halts the network.
       if (network.creditAt === 'safe' && receipt.blockHash !== log.blockHash) return this.movePending(network, readers, row, log, now);
+      if (await this.settled(network, readers, row, log, receipt)) return true;
       await this.halt(network, HALT_RECEIPT + depositKey);
     }
     // A transfer recorded earlier in another block (a reorganisation moved its transaction) is not a new deposit: the finality check
@@ -1719,6 +1720,36 @@ export class ChainDepositStore {
       return true;
     }
     await this.settle(network, log, c);
+    return true;
+  }
+
+  /**
+   * The queued transfer halted the network before and the owner let it go on. The false side may be the provider that found it, and its
+   * words would halt the network at every resume. The finding provider is asked again: once it tells of this place in the transaction what
+   * the confirming one does, their common answer takes the place in the queue (or nothing does, when neither shows a transfer to a player
+   * there), and the finding provider confirms it as any other transfer. False: they still disagree, or the owner has not looked yet.
+   */
+  private async settled(network: ChainNetwork, readers: ChainReaders, row: DatabaseRow, log: ChainLog, receipt: ChainReceipt): Promise<boolean> {
+    const db = this.wallet.db, depositKey = String(row.id), confirming: Role = row.confirm_with === 'primary' ? 'primary' : 'secondary';
+    const finding: Role = confirming === 'primary' ? 'secondary' : 'primary';
+    if (!await db.prepare('SELECT 1 FROM chain_resumes WHERE network=? AND halted_reason=? LIMIT 1').get(network.id, (HALT_RECEIPT + depositKey).slice(0, 200))) return false;
+    const told = (r: ChainReceipt | null) => r && JSON.stringify([r.status, r.blockHash, String(r.blockNumber), r.log && [r.log.address, r.log.topics, r.log.data]]);
+    const again = await readers[finding].receipt(log.transactionHash, log.logIndex);
+    if (told(again) !== told(receipt)) return false;
+    // A provider that numbers the logs otherwise shows the player's transfer at another place of the same transaction.
+    const others = receipt.status ? await readers[confirming].transferReceipt(log.transactionHash, log.address, '0x' + log.topics[2].slice(26)) : null;
+    if (receipt.status && !others) throw new ChainRpcError('The confirming provider lost the receipt it gave');
+    const logs = new Map((receipt.status ? [...receipt.log ? [receipt.log] : [], ...others?.logs ?? []] : []).map(l => [l.logIndex, l]));
+    await db.transaction(async () => {
+      await db.prepare('DELETE FROM chain_pending WHERE id=?').run(depositKey);
+      for (const next of logs.values()) {
+        const c = await this.candidate(network, next);
+        if (!c || await this.known(c.depositKey)) continue;
+        await db.prepare(`INSERT INTO chain_pending(id,network,account_id,log_json,confirm_with,attempts,next_try_at,created_at)
+          VALUES (?,?,?,?,?,0,?,?) ON CONFLICT DO NOTHING`).run(c.depositKey, network.id, c.accountId, storedLog(next), finding, this.now(), Number(row.created_at));
+      }
+    });
+    this.alert(`Chain gateway on ${network.id}: both providers now agree on ${depositKey}, the queue took their answer`);
     return true;
   }
 
