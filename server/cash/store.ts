@@ -12,7 +12,7 @@ import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, typ
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceFilters, FinanceReport } from '../../src/shared/financeAdmin';
 import { cashPlay } from './play';
-import { CashSkins } from './skins';
+import { SkinPurchases } from '../skinPayments';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
@@ -56,8 +56,8 @@ const requestKey = (v: PayoutRequest) => JSON.stringify([v.network, v.token, v.a
 export class CashGames {
   readonly db: PostgresDatabase;
   readonly wallet: DemoWalletStore;
-  /** Looks bought with this balance. */
-  readonly skins: CashSkins;
+  /** Looks bought with this balance (server/cash/skins.ts). */
+  readonly purchases: SkinPurchases;
   readonly ready: Promise<void>;
   /** Accounts that play with cash: those with a first deposit. One game server runs at a time, so memory follows the database. */
   private accounts = new Set<string>();
@@ -84,13 +84,10 @@ export class CashGames {
       await applySchemaMigration(this.db, { id: 'cash-transfers-v3', statements: [
         "ALTER TABLE cash_transfers ADD COLUMN won_cents BIGINT NOT NULL DEFAULT 0 CHECK(won_cents>=0 AND (won_cents=0 OR kind='debit'))",
       ] });
-      await applySchemaMigration(this.db, { id: 'cash-skin-orders-v1', statements: [
-        'CREATE TABLE cash_skin_orders(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),created_at BIGINT NOT NULL)',
-      ] });
       for (const row of await this.db.prepare('SELECT id FROM accounts').all()) this.accounts.add(String(row.id));
     });
     this.ready.catch(() => {});
-    this.skins = new CashSkins(this.db, this.ready, this.now);
+    this.purchases = new SkinPurchases(this.db, this.ready);
   }
   private now: () => number;
   /** The account plays with cash. Known at once, without the database: every request of the games asks. */

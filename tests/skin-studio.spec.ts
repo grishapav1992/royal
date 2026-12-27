@@ -219,6 +219,21 @@ test('an order keeps the balance the player saw when it was pressed, also after 
   await expect.poll(() => balances).toEqual(['play', 'play', 'cash']);
 });
 
+test('an unanswered order kept by an earlier page is never sent as an order for the money of the cashier', async ({ page }) => {
+  const balances: (string | null)[] = [];
+  await page.route('**/api/skin-studio**', async route => {
+    if (route.request().method() === 'POST') { balances.push(new URL(route.request().url()).searchParams.get('balance')); await route.fulfill({ status: 409, json: { error: ORDER_BALANCE_CHANGED } }); return; }
+    await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, job: null, wardrobe: [], equippedId: null } });
+  });
+  await page.addInitScript(([account, id]) => { if (!sessionStorage.length) sessionStorage.setItem('royal-skin-generation:' + account, JSON.stringify({ id, prompt: 'Золотая куртка', offerId: 'atelier' })); }, [user, jobId]);
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(async () => { const path = '/src/network/apiBase.ts'; (await import(path)).showCashGames(true); });
+  await openAtelier(page);
+  await page.getByRole('button', { name: 'Проверить отправленный запрос' }).click();
+  await expect(page.locator('#skin-status')).toContainText('Баланс сменился');
+  expect(balances).toEqual(['play']);
+});
+
 test('Phaser replaces the fallback atlas after download and renders distinct turns, walking and sitting frames', async ({ page }) => {
   const shapes = Array.from({ length: 16 }, (_, i) => `<g transform="translate(${i % 4 * 256},${Math.floor(i / 4) * 384})" fill="${['#dd4433', '#33bb66', '#3344dd', '#ddaa33'][Math.floor(i / 4)]}"><circle cx="128" cy="110" r="60"/><rect x="75" y="170" width="106" height="${i % 4 === 3 ? 80 : 160}"/><rect x="${90 + i % 4 * 8}" y="330" width="30" height="20"/></g>`).join('');
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${shapes}</svg>`)).png().toBuffer();
