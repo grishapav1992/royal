@@ -77,6 +77,9 @@ export const supportEnglish: Record<string, string> = {
   'Сегодня уже приложено 20 скриншотов. Остальные можно добавить завтра.': 'You have already attached 20 screenshots today. You can add more tomorrow.',
   'Подойдут картинки PNG, JPEG или WebP.': 'Use a PNG, JPEG or WebP image.',
   'Картинку не удалось открыть. Сохрани скриншот ещё раз и приложи его снова.': 'The image could not be opened. Save the screenshot again and attach it once more.',
+  'Сейчас скриншот приложить не получится. Опиши словами, что на нём.': 'A screenshot cannot be attached right now. Describe what it shows in words.',
+  'Сейчас много скриншотов сразу. Повтори через минуту.': 'Too many screenshots at once. Try again in a minute.',
+  'Сегодня уже приложено много скриншотов. Остальные можно добавить завтра.': 'You have attached many screenshots today. You can add more tomorrow.',
   'Файл слишком большой: до 5 МБ.': 'The file is too large: up to 5 MB.',
 };
 Object.assign(english, supportEnglish);

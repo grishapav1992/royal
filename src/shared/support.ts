@@ -43,4 +43,4 @@ export type DeskList = { rows: DeskRow[]; count: number; unanswered: number };
 export type DeskMessage = SupportMessage & { operator?: string; /** Pictures deleted after their time. */ gone?: number };
 /** email: for the owner only. balanceUnits null: the cashier did not answer; undefined: it is not connected. */
 export type DeskPlayer = { id: string; name: string; email?: string; joinedAt: number; blocked: boolean; balanceUnits?: string | null; operations: SupportOperation[] };
-export type DeskTicket = DeskRow & { reason: SupportReason; why: string; createdAt: number; messages: DeskMessage[]; seen: number; person: DeskPlayer; letters: boolean };
+export type DeskTicket = DeskRow & { reason: SupportReason; why: string; createdAt: number; messages: DeskMessage[]; seen: number; /** The player still has this ticket in the chat; otherwise an answer would reach nobody. */ shown: boolean; person: DeskPlayer; letters: boolean };

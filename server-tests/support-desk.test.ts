@@ -106,7 +106,40 @@ test('the same message sent twice is one line and one paid question', async () =
   open(); gate = undefined;
   const state = await settled(anna);
   assert.equal(state.messages.filter(m => m.text === 'Ещё вопрос').length, 1);
-  assert.ok(asked.length - before <= 2);
+  assert.equal(asked.length - before, 1);
+});
+
+test('a line written during an answer gets its own, and an answer cut by a restart is taken up again', async () => {
+  const who = await signIn('restart') as Signed;
+  let open!: () => void; gate = new Promise(resolve => { open = resolve; }); const before = asked.length;
+  await call(who, '/api/support/messages', { id: randomUUID(), text: 'Первый', files: [] });
+  while (asked.length === before) await new Promise(resolve => setTimeout(resolve, 5));
+  await call(who, '/api/support/messages', { id: randomUUID(), text: 'Второй', files: [] });
+  open(); gate = undefined;
+  assert.deepEqual((await settled(who)).messages.map(m => m.author), ['player', 'player', 'assistant', 'assistant']);
+  assert.equal(asked.length - before, 2);
+  assert.match(JSON.stringify(asked.at(-1)!.body.messages.at(-1)), /Второй/, 'the last thing the service reads is the question');
+  // A line saved by a server that stopped before the answer.
+  await support.post(who.account.id, { id: randomUUID(), text: 'Третий' });
+  assert.equal((await call(who, '/api/support')).body.thinking, true);
+  const state = await settled(who); assert.equal(last(state).author, 'assistant'); assert.equal(asked.length - before, 3);
+});
+
+test('an answer to a ticket the player has left is refused', async () => {
+  const who = await signIn('left') as Signed; await write(who, 'Вопрос');
+  const { ticket } = (await call(who, '/api/support/operator', {})).body as SupportState, path = '/api/admin/support/tickets/' + ticket!.number;
+  await call(operator, path + '/status', { status: 'solved' }); await call(who, '/api/support/new', {});
+  const seen = (await call(operator, path)).body as DeskTicket; assert.equal(seen.shown, false);
+  const sent = letters.length, refused = await call(operator, path + '/reply', { id: randomUUID(), text: 'Ответ', basis: seen.messages.at(-1)!.seq });
+  assert.equal(refused.status, 409); assert.equal(letters.length, sent); assert.equal((await call(operator, path)).body.status, 'solved');
+});
+
+test('pictures that do not open are limited too, and a heavy one is made small', async () => {
+  const who = await signIn('files') as Signed, broken = Buffer.concat([(await picture()).subarray(0, 60), Buffer.alloc(200)]), codes: number[] = [];
+  const noise = await sharp(Buffer.from(Uint8Array.from({ length: 1800 * 1500 * 3 }, () => Math.random() * 256)), { raw: { width: 1800, height: 1500, channels: 3 } }).jpeg({ quality: 60 }).toBuffer();
+  const heavy = await call(who, '/api/support/files', noise.subarray(0)); assert.equal(heavy.status, 200, JSON.stringify(heavy.body)); assert.ok(heavy.body.size < 1.5 * 1024 * 1024, String(heavy.body.size));
+  for (let i = 0; i < 11; i++) codes.push((await call(who, '/api/support/files', broken)).status);
+  assert.deepEqual([...new Set(codes)], [400, 429]);
 });
 
 test('pictures are redrawn, belong to their player and reach the assistant', async () => {

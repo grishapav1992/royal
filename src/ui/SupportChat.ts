@@ -122,13 +122,15 @@ export class SupportChat {
     if (this.account) this.timer = window.setTimeout(() => void this.refresh(), this.panel.hidden ? QUIET_MS : this.state?.thinking ? THINKING_MS : OPEN_MS);
   }
   private refreshing = false;
+  /** Grows with every request that changes the talk: an answer asked for before it is already old. */
+  private turn = 0;
   private async refresh() {
-    const account = this.account;
+    const { account, turn } = this;
     if (!account || this.refreshing || document.hidden) { this.plan(); return; }
     this.refreshing = true;
     try {
       if (this.panel.hidden) { const { unread } = await this.request<{ unread: number }>('/unread'); if (account === this.account) this.badge(unread); }
-      else { const state = await this.request<SupportState>(''); if (account === this.account && !this.busy) this.accept(state); }
+      else { const state = await this.request<SupportState>(''); if (account === this.account && turn === this.turn && !this.busy) this.accept(state); }
     } catch { if (account === this.account && !this.state && !this.panel.hidden) { this.error = translateText('Переписка не загрузилась. Повторяем…'); this.render(); } }
     finally { this.refreshing = false; this.plan(); }
   }
@@ -146,8 +148,8 @@ export class SupportChat {
   /** One request at a time; the talk is drawn from its answer. */
   private async run(work: () => Promise<SupportState>) {
     if (this.busy || !this.account) return false;
-    const account = this.account; this.busy = true; this.error = ''; this.render();
-    try { const state = await work(); if (account !== this.account) return false; this.busy = false; this.accept(state); this.plan(); return true; }
+    const account = this.account; this.turn++; this.busy = true; this.error = ''; this.render();
+    try { const state = await work(); if (account !== this.account) return false; this.turn++; this.busy = false; this.accept(state); this.plan(); return true; }
     catch (error) {
       if (account !== this.account) return false;
       this.busy = false; this.error = (error as { answered?: boolean }).answered === undefined ? translateText(SENT_AGAIN) : (error as Error).message;
@@ -156,11 +158,11 @@ export class SupportChat {
   }
   private act(path: '/operator' | '/new') { return this.run(() => this.request<SupportState>(path, {})); }
   private async send(value: string) {
-    const text = value.trim(), files = this.drafts.flatMap(draft => draft.id ?? []);
+    const text = value.trim(), sent = [...this.drafts], files = sent.flatMap(draft => draft.id ?? []);
     if (this.busy || this.drafts.some(draft => !draft.id && !draft.failed) || !text && !files.length) return;
     if (this.pending?.text !== text || this.pending.files.join() !== files.join()) this.pending = { id: crypto.randomUUID(), text, files };
     if (await this.run(() => this.request<SupportState>('/messages', this.pending!))) {
-      this.pending = undefined; this.drafts.forEach(draft => URL.revokeObjectURL(draft.url)); this.drafts = [];
+      this.pending = undefined; sent.forEach(draft => URL.revokeObjectURL(draft.url)); this.drafts = this.drafts.filter(draft => !sent.includes(draft));
       if (this.text.value.trim() === text) this.text.value = '';
       this.grow(); this.render(); this.toEnd();
     }

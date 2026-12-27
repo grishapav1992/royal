@@ -35,12 +35,12 @@ const picture = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"
 const say = async (id: string, text: string, files: string[] = []) => { clock += 60_000; await support.post(id, { id: randomUUID(), text, files }); };
 const alex = await enter('alex', 'Alex');
 await say(alex, 'Почему не зачислили деньги?', [(await support.saveFile(alex, picture)).id]);
-clock += 9000; await support.answer(alex, { text: 'На скриншоте вижу перевод 100 USDC в сети Base, но среди твоих пополнений его нет. Передаю вопрос оператору.' }, { reason: 'money', topic: 'Не зачислено 100 USDC в сети Base', why: 'Перевода нет среди пополнений, поиск за сутки его не нашёл. На скриншоте: 100 USDC, Base, статус Success.' });
+clock += 9000; await support.answer(alex, (await support.history(alex)).upTo, { text: 'На скриншоте вижу перевод 100 USDC в сети Base, но среди твоих пополнений его нет. Передаю вопрос оператору.' }, { reason: 'money', topic: 'Не зачислено 100 USDC в сети Base', why: 'Перевода нет среди пополнений, поиск за сутки его не нашёл. На скриншоте: 100 USDC, Base, статус Success.' });
 await say(alex, 'Отправлял вчера около часа дня');
 const names = ['Marina', 'Gleb', 'Long_Name-Player', 'Vera', 'Timur'], topics = ['Не согласен со списанием после отмены перевода', 'Просит закрыть аккаунт', 'Вывод отклонён, хочет узнать причину и что делать дальше, чтобы получить деньги', 'Подозревает, что в аккаунт вошёл кто-то другой', 'Спрашивает о живом покере'], reasons = ['money', 'closing', 'money', 'access', 'unknown'] as const;
 for (const [i, name] of names.entries()) {
   const id = await enter('player' + i, name); clock = now - (20 - i * 4) * hour;
-  await say(id, topics[i] + '.'); await support.answer(id, { text: 'Передаю вопрос оператору.' }, { reason: reasons[i], topic: topics[i], why: '' });
+  await say(id, topics[i] + '.'); await support.answer(id, (await support.history(id)).upTo, { text: 'Передаю вопрос оператору.' }, { reason: reasons[i], topic: topics[i], why: '' });
   const { ticket } = await support.view(id), number = ticket!.number; clock += 20 * 60_000;
   if (i > 0) await support.reply(operator, number, { id: randomUUID(), text: 'Здравствуй! Посмотрели, сейчас расскажем подробнее.', basis: Number.MAX_SAFE_INTEGER });
   if (i === 2) await say(id, 'Спасибо, жду.');

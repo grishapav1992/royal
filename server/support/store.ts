@@ -14,6 +14,8 @@ const TALK_AGE = DAY;
 /** Pictures live this long after the ticket is solved, talks without a ticket this long in all. */
 export const KEEP_MS = 30 * DAY;
 const PER_MINUTE = 8, FILES_PER_DAY = 20, TICKETS_PER_DAY = 5, SHOWN = 200, PAGE = 30;
+/** Pictures kept at one time: of one player, and the size of all of them, so nobody fills the disk of the database. */
+const FILES_KEPT = 60, ALL_FILES_BYTES = 2 * 1024 ** 3;
 
 export type SupportLimits = { accountDaily: number; globalDaily: number };
 export function supportLimits(env: NodeJS.ProcessEnv = process.env): SupportLimits {
@@ -42,7 +44,7 @@ export type Answer = { text: string; offer?: boolean; operation?: SupportOperati
 export type Handover = { reason: SupportReason; topic: string; why: string };
 /** files: how many pictures the line had; pictures: those the assistant gets to see. */
 export type TalkLine = { player: boolean; text: string; files: number; pictures: Buffer[] };
-export type Posted = { seq: number; ticket: SupportTicket | null; /** The assistant still owes an answer to this line. */ open: boolean };
+export type Posted = { seq: number; ticket: SupportTicket | null };
 
 const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 
@@ -64,7 +66,7 @@ export class SupportStore {
         seq BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
         ticket BIGINT REFERENCES support_tickets(number) ON DELETE CASCADE, request_id TEXT NOT NULL,
         author TEXT NOT NULL CHECK(author IN ('player','assistant','operator','note')), text TEXT NOT NULL, note TEXT, operation TEXT,
-        offer BOOLEAN NOT NULL DEFAULT FALSE, files INTEGER NOT NULL DEFAULT 0, operator_id TEXT, created_at BIGINT NOT NULL)`,
+        offer BOOLEAN NOT NULL DEFAULT FALSE, files INTEGER NOT NULL DEFAULT 0, operator_id TEXT, answers BIGINT, created_at BIGINT NOT NULL)`,
       'CREATE UNIQUE INDEX support_messages_request_v1 ON support_messages(account_id,request_id)',
       'CREATE INDEX support_messages_ticket_v1 ON support_messages(ticket,seq)',
       'CREATE INDEX support_messages_account_v1 ON support_messages(account_id,created_at)',
@@ -125,10 +127,10 @@ export class SupportStore {
       WHERE account_id=? AND shown`).run(upTo, accountId);
   }
 
-  private async add(accountId: string, line: { author: SupportMessage['author']; text?: string; ticket?: number | null; requestId?: string; files?: number; operatorId?: string } & Omit<Partial<Answer>, 'text'>) {
-    const row = await this.db.prepare(`INSERT INTO support_messages(account_id,ticket,request_id,author,text,note,operation,offer,files,operator_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING seq`)
+  private async add(accountId: string, line: { author: SupportMessage['author']; text?: string; ticket?: number | null; requestId?: string; files?: number; operatorId?: string; answers?: number } & Omit<Partial<Answer>, 'text'>) {
+    const row = await this.db.prepare(`INSERT INTO support_messages(account_id,ticket,request_id,author,text,note,operation,offer,files,operator_id,answers,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING seq`)
       .get(accountId, line.ticket ?? null, line.requestId ?? randomUUID(), line.author, line.text ?? '', line.note ?? null, line.operation ? JSON.stringify(line.operation) : null,
-        line.offer === true, line.files ?? 0, line.operatorId ?? null, this.now());
+        line.offer === true, line.files ?? 0, line.operatorId ?? null, line.answers ?? null, this.now());
     return Number(row!.seq);
   }
   /** A line of the player. The same request id makes one line however often it is sent. */
@@ -138,12 +140,9 @@ export class SupportStore {
     files.forEach(uuid);
     const text = supportText(value.text, !files.length);
     return this.own(accountId, async () => {
-      const known = await this.db.prepare('SELECT seq,ticket,author FROM support_messages WHERE account_id=? AND request_id=?').get(accountId, id);
+      const known = await this.db.prepare('SELECT seq FROM support_messages WHERE account_id=? AND request_id=?').get(accountId, id);
       const ticket = await this.shownTicket(accountId);
-      if (known) {
-        const later = await this.db.prepare("SELECT 1 FROM support_messages WHERE account_id=? AND seq>? AND author<>'player' LIMIT 1").get(accountId, known.seq);
-        return { seq: Number(known.seq), ticket: ticket && { number: ticket.number, status: ticket.status }, open: known.author === 'player' && known.ticket === null && !later };
-      }
+      if (known) return { seq: Number(known.seq), ticket: ticket && { number: ticket.number, status: ticket.status } };
       const recent = await this.db.prepare("SELECT count(*)::int AS n FROM support_messages WHERE account_id=? AND author='player' AND created_at>?").get(accountId, this.now() - MINUTE);
       if (Number(recent!.n) >= PER_MINUTE) throw new AuthError(429, 'Слишком много сообщений подряд. Подожди минуту.');
       const seq = await this.add(accountId, { author: 'player', text, ticket: ticket?.number, requestId: id, files: files.length });
@@ -151,30 +150,38 @@ export class SupportStore {
         const taken = await this.db.prepare('UPDATE support_files SET message=? WHERE account_id=? AND message IS NULL AND id=ANY(?::text[])').run(seq, accountId, files);
         if (taken.changes !== files.length) throw new AuthError(409, 'Скриншот не сохранился. Приложи его ещё раз.');
       }
-      if (!ticket) return { seq, ticket: null, open: true };
+      if (!ticket) return { seq, ticket: null };
       const status = ticket.status === 'solved' ? 'new' : ticket.status === 'waiting' ? 'progress' : ticket.status;
       if (ticket.status === 'solved') await this.add(accountId, { author: 'note', note: 'reopened', ticket: ticket.number });
       await this.db.prepare('UPDATE support_tickets SET status=?,unanswered=TRUE,updated_at=?,solved_at=NULL WHERE number=?').run(status, this.now(), ticket.number);
-      return { seq, ticket: { number: ticket.number, status }, open: false };
+      return { seq, ticket: { number: ticket.number, status } };
     });
   }
-  /** The talk as the assistant reads it, oldest first. The bodies of the pictures come with the newest lines only: at most three in all. */
-  async history(accountId: string, limit = 12): Promise<TalkLine[]> {
+  /** Whether the assistant still owes an answer. It stands in the database, so a restart of the server in the middle of an answer loses nothing. */
+  async owed(accountId: string) {
     await this.ready;
-    const rows = (await this.talk(accountId)).filter(row => row.author === 'player' || row.author === 'assistant').slice(0, limit), lines: TalkLine[] = [];
+    return !!await this.db.prepare(`SELECT 1 FROM support_messages WHERE account_id=? AND ticket IS NULL AND author='player' AND created_at>?
+      AND seq>(SELECT coalesce(max(answers),0) FROM support_messages WHERE account_id=?) AND NOT EXISTS(SELECT 1 FROM support_tickets WHERE account_id=? AND shown) LIMIT 1`)
+      .get(accountId, this.now() - TALK_AGE, accountId, accountId);
+  }
+  /** The talk as the assistant reads it, oldest first; an answer stands after the line it answers. upTo: the newest line of the player in it. The bodies of the pictures come with the newest lines only: at most three in all. */
+  async history(accountId: string, limit = 12): Promise<{ talk: TalkLine[]; upTo: number }> {
+    await this.ready;
+    const rows = (await this.talk(accountId)).filter(row => row.author === 'player' || row.author === 'assistant')
+      .sort((a, b) => Number(b.answers ?? b.seq) - Number(a.answers ?? a.seq) || Number(b.seq) - Number(a.seq)).slice(0, limit), lines: TalkLine[] = [];
     let left = SUPPORT_FILES_MAX;
     for (const row of rows) {
       const pictures = Number(row.files) && left ? await this.db.prepare('SELECT body FROM support_files WHERE message=? ORDER BY created_at,id LIMIT ?').all(row.seq, left) : [];
       left -= pictures.length;
       lines.push({ player: row.author === 'player', text: String(row.text), files: Number(row.files), pictures: pictures.map(picture => picture.body as Buffer) });
     }
-    return lines.reverse();
+    return { talk: lines.reverse(), upTo: Number(rows.find(row => row.author === 'player')?.seq ?? 0) };
   }
-  /** The answer of the assistant. A ticket made while it was thinking silences it. */
-  async answer(accountId: string, answer: Answer, handover?: Handover): Promise<void> {
+  /** The answer of the assistant to the lines up to `answers`. A ticket made while it was thinking silences it. */
+  async answer(accountId: string, answers: number, answer: Answer, handover?: Handover): Promise<void> {
     await this.own(accountId, async () => {
       if (await this.shownTicket(accountId)) return;
-      const seq = await this.add(accountId, { author: answer.note ? 'note' : 'assistant', ...answer });
+      const seq = await this.add(accountId, { author: answer.note ? 'note' : 'assistant', answers, ...answer });
       if (handover) await this.create(accountId, handover).catch(async error => {
         // The ticket limit of the day must not hide the answer itself: the button under it tells the player about the limit.
         if (!(error instanceof AuthError)) throw error;
@@ -218,6 +225,8 @@ export class SupportStore {
     await this.ready;
     const row = await this.db.prepare('SELECT count(*)::int AS n FROM support_files WHERE account_id=? AND created_at>?').get(accountId, this.now() - DAY);
     if (Number(row!.n) >= FILES_PER_DAY) throw new AuthError(429, 'Сегодня уже приложено 20 скриншотов. Остальные можно добавить завтра.');
+    const kept = await this.db.prepare('SELECT count(*) FILTER (WHERE account_id=?)::int AS mine,coalesce(sum(size),0)::bigint AS bytes FROM support_files').get(accountId);
+    if (Number(kept!.mine) >= FILES_KEPT || Number(kept!.bytes) >= ALL_FILES_BYTES) throw new AuthError(429, 'Сейчас скриншот приложить не получится. Опиши словами, что на нём.');
   }
   async saveFile(accountId: string, body: Buffer): Promise<SupportFile> {
     return this.own(accountId, async () => {
@@ -280,7 +289,7 @@ export class SupportStore {
     const files = await this.filesOf(lines.filter(line => Number(line.files)).map(line => Number(line.seq)));
     const messages = lines.map((line): DeskMessage => { const message = this.message(line, files), gone = Number(line.files) - message.files.length;
       return { ...message, ...(line.operator ? { operator: String(line.operator) } : {}), ...(gone > 0 ? { gone } : {}) }; });
-    return { ...this.rowOf(row), reason: row.reason as SupportReason, why: String(row.why), createdAt: Number(row.created_at), seen: Number(row.seen), messages };
+    return { ...this.rowOf(row), reason: row.reason as SupportReason, why: String(row.why), createdAt: Number(row.created_at), seen: Number(row.seen), shown: row.shown === true, messages };
   }
   /**
    * The answer of a person. basis: the last line the operator had on the screen, so an answer never misses what the player has just added.
@@ -292,10 +301,11 @@ export class SupportStore {
     return this.own(accountId, async () => {
       if (await this.db.prepare('SELECT 1 FROM support_messages WHERE account_id=? AND request_id=?').get(accountId, id)) return { accountId, letter: false };
       const newer = await this.db.prepare("SELECT 1 FROM support_messages WHERE ticket=? AND author='player' AND seq>? LIMIT 1").get(number, value.basis);
+      const before = (await this.db.prepare('SELECT seen,letter_after,shown FROM support_tickets WHERE number=?').get(number))!;
+      if (!before.shown) throw new AuthError(409, 'Игрок уже начал новый разговор и ответ в этой заявке не увидит.');
       if (newer) throw new AuthError(409, 'Игрок написал ещё. Прочитай новое сообщение и отправь ответ ещё раз.', 'support_newer');
       const seq = await this.add(accountId, { author: 'operator', text, ticket: number as number, requestId: id, operatorId }), now = this.now();
-      const before = await this.db.prepare('SELECT seen,letter_after FROM support_tickets WHERE number=?').get(number);
-      const letter = Number(before!.letter_after) <= Number(before!.seen);
+      const letter = Number(before.letter_after) <= Number(before.seen);
       await this.db.prepare(`UPDATE support_tickets SET status='waiting',unanswered=FALSE,updated_at=?,solved_at=NULL,letter_after=CASE WHEN ? THEN ? ELSE letter_after END WHERE number=?`)
         .run(now, letter, seq, number);
       return { accountId, letter };

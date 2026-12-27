@@ -34,13 +34,15 @@ export function createSupportTab({ api, notice, active, owner, unanswered }: Dep
     content = target;
     if (!$('.desk')) {
       drawn = '';
-      content.innerHTML = `<div class="segment desk-filters" role="group" aria-label="Какие заявки показать">${FILTERS.map(([id, name]) => `<button data-desk-filter="${id}">${name}</button>`).join('')}</div>
-        <div class="desk"><section class="panel desk-list" aria-label="Заявки">${loading}</section><section class="panel desk-talk" aria-label="Переписка"></section><section class="panel desk-person" aria-label="Игрок"></section></div>`;
-      content.onclick = event => void press(event.target as HTMLElement);
-      content.onsubmit = event => { event.preventDefault(); void reply(); };
-      content.oninput = event => { const field = event.target as HTMLTextAreaElement; if (field.name === 'answer' && chosen) drafts.set(chosen, { text: field.value, id: crypto.randomUUID() }); };
-      content.onchange = event => { const field = event.target as HTMLSelectElement; if (field.name === 'status') void change(field.value); };
-      content.onkeydown = event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && (event.target as HTMLElement).matches('textarea')) { event.preventDefault(); void reply(); } };
+      // The section has an element of its own: the other sections share the page and must not reach these handlers.
+      content.innerHTML = `<div class="desk-section"><div class="segment desk-filters" role="group" aria-label="Какие заявки показать">${FILTERS.map(([id, name]) => `<button data-desk-filter="${id}">${name}</button>`).join('')}</div>
+        <div class="desk"><section class="panel desk-list" aria-label="Заявки">${loading}</section><section class="panel desk-talk" aria-label="Переписка"></section><section class="panel desk-person" aria-label="Игрок"></section></div></div>`;
+      const section = content.querySelector<HTMLElement>('.desk-section')!;
+      section.onclick = event => void press(event.target as HTMLElement);
+      section.onsubmit = event => { event.preventDefault(); void reply(); };
+      section.oninput = event => { const field = event.target as HTMLTextAreaElement; if (field.name === 'answer' && chosen) drafts.set(chosen, { text: field.value, id: crypto.randomUUID() }); };
+      section.onchange = event => { const field = event.target as HTMLSelectElement; if (field.name === 'status') void change(field.value); };
+      section.onkeydown = event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && (event.target as HTMLElement).matches('textarea')) { event.preventDefault(); void reply(); } };
     }
     await refresh();
   }
@@ -109,7 +111,8 @@ export function createSupportTab({ api, notice, active, owner, unanswered }: Dep
     talk.querySelector('h2')!.textContent = `Заявка № ${ticket.number}`;
     talk.querySelector('.desk-head small')!.textContent = `${ticket.person.name}, создана ${moment(ticket.createdAt)}`;
     talk.querySelector('select')!.value = ticket.status;
-    talk.querySelector('.desk-form small')!.textContent = ticket.letters ? 'Игрок увидит ответ в чате и получит письмо.' : 'Игрок увидит ответ в чате и отметку на кнопке «Поддержка».';
+    talk.querySelectorAll<HTMLInputElement>('.desk-form textarea,.desk-form .primary').forEach(field => { field.disabled = !ticket!.shown; });
+    talk.querySelector('.desk-form small')!.textContent = !ticket.shown ? 'Игрок уже начал новый разговор. Ответить в этой заявке нельзя.' : ticket.letters ? 'Игрок увидит ответ в чате и получит письмо.' : 'Игрок увидит ответ в чате и отметку на кнопке «Поддержка».';
     const key = JSON.stringify([ticket.number, ticket.messages, ticket.seen]);
     if (key !== drawn) {
       const log = talk.querySelector<HTMLElement>('.desk-log')!, atEnd = !drawn || log.scrollHeight - log.scrollTop - log.clientHeight < 80;

@@ -41,3 +41,12 @@ test('the owner opens the section from the menu of a phone and goes back to the 
   await expect(page.getByRole('button', { name: 'Отправить' })).toBeInViewport();
   await page.getByRole('button', { name: 'К списку заявок' }).click(); await expect(page.locator('.desk-list')).toBeVisible(); await expect(page.locator('.desk-talk')).toBeHidden();
 });
+
+test('a filter of another section does not touch the ticket that was open', async ({ page }) => {
+  const changed: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/support/')) changed.push(request.url()); });
+  await enter(page, 'owner'); await page.locator('nav [data-section="support"]').click(); await expect(page.locator('.desk-head h2')).toBeVisible();
+  await page.locator('nav [data-section="promo"]').click(); const status = page.locator('#content select[name="status"]').first(); await expect(status).toBeAttached();
+  // Without codes the filter is hidden, so the choice is made by an event.
+  await status.evaluate((el: HTMLSelectElement) => { el.value = 'new'; el.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(300);
+  expect(changed).toEqual([]);
+});

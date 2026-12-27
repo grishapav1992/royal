@@ -494,6 +494,7 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
 
 /* «Поддержка»: the list, the talk and the player side by side; a phone shows the list or the talk. */
 .support-count{background:#d8405a}
+.desk-section{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .desk-filters{width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .desk{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr) minmax(230px,270px);gap:16px;align-items:start}
 .desk>.panel{margin:0;padding:0;min-width:0}
@@ -554,7 +555,7 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
   .desk-person{grid-column:1/-1}
 }
 @media(max-width:900px){
-  .desk-filters{order:0;width:100%}
+  .desk-filters{width:100%}
   .desk-filters button{flex:none;padding:0 14px}
   .desk{display:block}
   .desk-filters:has(+.desk.is-open){display:none}
