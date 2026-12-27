@@ -16,22 +16,29 @@ import { decisionCount,decisionsView,networkProblems,networksView,payoutWarning 
 import { freeFigure,homeView,operationCoin,operationList,operationRows,pager,statusBadge } from './home';
 import { createPromoTab } from './promo';
 import { createGamesTab } from './games';
+import { createSupportTab,QUIET } from './support';
 import { limitsView } from './limits';
 import { createCasinoTab,WATCH } from './casino';
 
-type Tab='home'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
-type SectionId='home'|'players'|'money'|'games'|'promo'|'settings';
-/** Six sections; a section with several parts shows them as tabs under its title. */
-const SECTIONS:readonly{id:SectionId;title:string;tabs:readonly(readonly[id:Tab,title:string,short?:string])[]}[]=[
+type Tab='home'|'support'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
+type SectionId='home'|'support'|'players'|'money'|'games'|'promo'|'settings';
+/** Seven sections; a section with several parts shows them as tabs under its title. */
+type Section={id:SectionId;title:string;tabs:readonly(readonly[id:Tab,title:string,short?:string])[]};
+const SECTIONS:readonly Section[]=[
   {id:'home',title:'Главная',tabs:[['home','']]},{id:'players',title:'Игроки',tabs:[['players','']]},
   {id:'money',title:'Деньги',tabs:[['operations','Все операции','Все'],['deposits','Пополнения'],['withdrawals','Выводы'],['casino','Деньги казино','Казино']]},
-  {id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
+  {id:'support',title:'Поддержка',tabs:[['support','']]},{id:'games',title:'Игры',tabs:[['games','']]},{id:'promo',title:'Промокоды',tabs:[['promo','']]},
   {id:'settings',title:'Настройки',tabs:[['limits','Лимиты'],['gateway','Сети'],['access','Вход'],['audit','Журнал действий']]},
 ];
+/** An employee who only answers the players. The server refuses everything else by itself. */
+const OPERATOR_SECTIONS:readonly Section[]=[{id:'support',title:'Поддержка',tabs:[['support','']]},{id:'settings',title:'Вход',tabs:[['access','']]}];
+let role:'admin'|'operator'='admin';
 /** The keys have a tab of their own only on a server that uses them. */
 let keysUsed=false;
 const shown=(id:Tab)=>id!=='access'||keysUsed;
-const sectionOf=(id:Tab)=>SECTIONS.find(s=>s.tabs.some(([t])=>t===id))!;
+const sections=()=>(role==='operator'?OPERATOR_SECTIONS:SECTIONS).filter(s=>s.tabs.some(([t])=>shown(t)));
+const has=(id:Tab)=>shown(id)&&sections().some(s=>s.tabs.some(([t])=>t===id));
+const sectionOf=(id:Tab)=>sections().find(s=>s.tabs.some(([t])=>t===id))!;
 const RANGES={1:['Сегодня','за сегодня'],7:['7 дней','за 7 дней'],30:['30 дней','за 30 дней'],all:['Всё время','за всё время']} as const;
 type Range=keyof typeof RANGES;
 const RANGE_ORDER:readonly string[]=['1','7','30','all'];
@@ -69,7 +76,7 @@ async function guarded(path:string,body?:unknown){
   try{return await request(path,body);}catch(error){if((error as {code?:string}).code==='admin_locked')void lock();throw error;}
 }
 async function request(path:string,body?:unknown):Promise<any>{
-  let response:Response,result:any;if(path!=='access'&&!path.endsWith(WATCH))lastRequest=Date.now();
+  let response:Response,result:any;if(path!=='access'&&!path.endsWith(WATCH)&&!path.endsWith(QUIET))lastRequest=Date.now();
   try{
     response=await fetch(apiUrl('/api/admin/'+path),{credentials: API_CREDENTIALS,cache:'no-store',method:body===undefined?'GET':'POST',
       headers:{'Content-Type':'application/json','x-royal-site':location.origin,...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -133,7 +140,7 @@ async function checkIdle(){
   let open=false;try{open=(await request('access')).entered;}catch(error){open=(error as any).status===404;}
   if(!open)await lock();
 }
-window.setInterval(()=>void checkIdle(),30000);
+window.setInterval(()=>{void checkIdle();if(entered&&tab!=='support'&&!document.hidden)void supportTab.watch();},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkIdle();});
 /** Reading and typing make no requests of their own, so they keep the cabinet open from here. */
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{if(entered&&Date.now()-lastRequest>5*60_000)void api('session').catch(()=>undefined);},true);
@@ -144,27 +151,32 @@ const headAction=(html:string)=>{const slot=$('#head-slot');slot.innerHTML=html;
 const shared={api,notice:(message:string,error?:boolean)=>notice(message,error),modal:(html:string)=>modal(html),h,date};
 const promoTab=createPromoTab({...shared,headAction,active:()=>tab==='promo'});
 const gamesTab=createGamesTab({...shared,active:()=>tab==='games',report:()=>askReport('payments',{...period(),page:1,size:100})});
+const supportTab=createSupportTab({...shared,active:()=>entered&&tab==='support',owner:()=>role==='admin',unanswered:value=>root.querySelectorAll<HTMLElement>('.support-count').forEach(el=>{
+  el.hidden=!value;el.textContent=value>99?'99+':String(value);el.setAttribute('aria-label','Ждут ответа: '+value);})});
 const accessTab=createAccessTab({...shared,ask:guarded,active:()=>tab==='access'});
 const casinoTab=createCasinoTab({...shared,money:u=>money(u),environment:test=>{if(test)setTest(true);},active:()=>entered&&tab==='casino'});
 /** Who made an action: the automatic write-off of lost deposits has no account. */
 const actorName=(id:string,name?:string|null)=>id===CHAIN_AUTO_ACTOR?'Автоматически':name||(id===account?.id?account!.name:id);
 
-const NAV_ICON:Record<SectionId,IconName>={home:'home',players:'players',money:'money',games:'games',promo:'promo',settings:'settings'};
+const NAV_ICON:Record<SectionId,IconName>={home:'home',players:'players',money:'money',support:'support',games:'games',promo:'promo',settings:'settings'};
 const MAIN_ON_PHONE:readonly SectionId[]=['home','players','money'];
+const onPhone=(id:SectionId)=>role==='operator'||MAIN_ON_PHONE.includes(id);
+const SUPPORT_SIGN='<b class="nav-count support-count" hidden></b>';
 /** The number of decisions that wait, or a dot when a network needs attention. */
-const navSign=(id:SectionId|'more')=>id==='home'?'<b class="nav-count" hidden></b>':id==='settings'||id==='more'?'<i class="nav-dot" role="img" aria-label="Сети требуют внимания" hidden></i>':'';
+const navSign=(id:SectionId|'more')=>id==='support'?SUPPORT_SIGN:role==='operator'?'':id==='home'?'<b class="nav-count" hidden></b>':id==='settings'||id==='more'?'<i class="nav-dot" role="img" aria-label="Сети требуют внимания" hidden></i>'+(id==='more'?SUPPORT_SIGN:''):'';
 const navButton=(s:typeof SECTIONS[number])=>`<button data-tab="${s.tabs[0][0]}" data-section="${s.id}">${icon(NAV_ICON[s.id])}<span>${s.title}</span>${navSign(s.id)}</button>`;
 function shell(){
   drawn=undefined;
-  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/" title="Открыть казино">Р<span>Рояль</span></a><nav aria-label="Разделы">${SECTIONS.map(navButton).join('')}</nav><div class="sidebar-foot"><strong>${h(account!.name)}</strong><button class="text-button" data-logout>Выйти</button></div></aside>
+  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/" title="Открыть казино">Р<span>Рояль</span></a><nav aria-label="Разделы">${sections().map(navButton).join('')}</nav><div class="sidebar-foot"><strong>${h(account!.name)}</strong><button class="text-button" data-logout>Выйти</button></div></aside>
   <main class="workspace"><header class="topbar"><h1></h1><span id="environment" class="badge review" ${testMoney?'':'hidden'}>Тестовые деньги</span><div class="header-actions"><div class="segment" id="range" role="group" aria-label="Период">${RANGE_ORDER.map(r=>`<button data-range="${r}">${RANGES[r as unknown as Range][0]}</button>`).join('')}</div><div id="head-slot"></div><button id="refresh" class="icon-button" aria-label="Обновить" title="Обновить">${icon('refresh')}</button></div></header>
   <div id="pending"></div><div id="tabs" class="tabs" role="group" aria-label="Части раздела"></div><section id="content"></section></main></div>
-  <div class="bottom-nav" role="navigation" aria-label="Разделы">${SECTIONS.filter(s=>MAIN_ON_PHONE.includes(s.id)).map(navButton).join('')}<button data-more-menu aria-expanded="false">${icon('more')}<span>Ещё</span>${navSign('more')}</button></div>
-  <div id="more" class="more-menu" hidden>${SECTIONS.filter(s=>!MAIN_ON_PHONE.includes(s.id)).map(navButton).join('')}<a href="/">Открыть казино</a><button data-logout>Выйти</button></div>
+  <div class="bottom-nav" role="navigation" aria-label="Разделы">${sections().filter(s=>onPhone(s.id)).map(navButton).join('')}<button data-more-menu aria-expanded="false">${icon('more')}<span>Ещё</span>${navSign('more')}</button></div>
+  <div id="more" class="more-menu" hidden>${sections().filter(s=>!onPhone(s.id)).map(navButton).join('')}<a href="/">Открыть казино</a><button data-logout>Выйти</button></div>
   <dialog id="modal"></dialog><div id="shade" hidden></div><aside id="profile" class="profile" role="dialog" aria-label="Карточка игрока" hidden></aside>`;
 }
 async function logout(){
   await fetch(apiUrl('/api/auth/logout'),{credentials:API_CREDENTIALS,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>undefined);
+  supportTab.forget();role='admin';
   entered=false;account=undefined;profile=undefined;gateway=undefined;casinoView=undefined;tab='home';history.replaceState(null,'',place(tab));login();
 }
 function moreMenu(open:boolean){
@@ -176,8 +188,10 @@ function open(next:Tab){tab=next;page=1;moreMenu(false);void load();}
 /** The open part of the cabinet stands after # in the address: a reload and the Back button keep it, and no server sees it. */
 const place=(id:Tab)=>location.pathname+location.search+(id==='home'?'':'#'+id);
 const placed=():Tab=>{const id=location.hash.slice(1) as Tab;return SECTIONS.some(s=>s.tabs.some(([t])=>t===id))?id:'home';};
+/** The first part of the cabinet for whoever has no page of that name. */
+const allowedTab=(id:Tab):Tab=>has(id)?id:sections()[0].tabs[0][0];
 window.addEventListener('popstate',()=>{
-  const next=shown(placed())?placed():'home';if(!entered||next===tab)return;
+  const next=allowedTab(placed());if(!entered||next===tab)return;
   document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(el=>el.close());closeProfile();open(next);
 });
 
@@ -236,7 +250,7 @@ function header(){
   const section=sectionOf(tab);
   $('.topbar h1').textContent=section.title;document.title=section.title+' · Рояль';
   root.querySelectorAll<HTMLElement>('[data-section]').forEach(b=>{const on=b.dataset.section===section.id;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  $('[data-more-menu]').classList.toggle('active',!MAIN_ON_PHONE.includes(section.id));
+  $('[data-more-menu]').classList.toggle('active',!onPhone(section.id));
   const tabs=$('#tabs');tabs.hidden=section.tabs.length<2;
   tabs.innerHTML=tabs.hidden?'':section.tabs.filter(([id])=>shown(id)).map(([id,title,short])=>`<button data-tab="${id}" ${id===tab?'class="active" aria-current="true"':''}>${short?`<span class="long">${title}</span><span class="short">${short}</span>`:title}</button>`).join('');
   const range=$('#range'),custom=listTab()&&(list.from!==undefined||list.to!==undefined);
@@ -252,9 +266,11 @@ async function load(){
   const run=++sequence,content=$('#content'),fresh=drawn!==tab,now=()=>run===sequence;
   drawn=tab;header();content.classList.toggle('updating',!fresh);
   if(fresh){$('#head-slot').innerHTML='';content.innerHTML=loadingView;window.scrollTo(0,0);}
-  const chain=tab==='home'||tab==='gateway'||tab==='limits',status=refreshGateway();
+  const chain=tab==='home'||tab==='gateway'||tab==='limits',status=role==='operator'?Promise.resolve():refreshGateway();
+  if(tab!=='support')void supportTab.watch();
   try{
     if(tab==='promo')await promoTab.load(content);
+    else if(tab==='support')await supportTab.load(content);
     else if(tab==='games')await gamesTab.load(content);
     else if(tab==='casino')await casinoTab.load(content);
     else if(tab==='access')await accessTab.load(content);
@@ -294,7 +310,7 @@ async function refreshGateway(){
   try{const result=await api('chain');if(run!==gatewaySequence)return;gateway=result;gatewayFault='';}
   catch(error){if(run!==gatewaySequence)return;gateway=undefined;gatewayFault=(error as Error).message;}
   const waiting=gateway?decisionCount(gateway):0,problems=gateway?networkProblems(gateway):[];
-  root.querySelectorAll<HTMLElement>('.nav-count').forEach(el=>{el.hidden=!waiting;el.textContent=waiting>99?'99+':String(waiting);el.setAttribute('aria-label','Ждут решения: '+waiting);});
+  root.querySelectorAll<HTMLElement>('.nav-count:not(.support-count)').forEach(el=>{el.hidden=!waiting;el.textContent=waiting>99?'99+':String(waiting);el.setAttribute('aria-label','Ждут решения: '+waiting);});
   root.querySelectorAll<HTMLElement>('.nav-dot').forEach(el=>{el.hidden=!problems.length;el.className='nav-dot '+(problems.some(p=>p.level==='critical')?'critical':'warning');});
 }
 
@@ -786,7 +802,7 @@ function limitModal(data:Record<string,any>){
 }
 async function start(first:Tab=placed()){
   try{
-    const session=await api('session');account=session.account;sources=session.sources;keysUsed=session.keys===true;if(!shown(first))first='home';
+    const session=await api('session');account=session.account;sources=session.sources;role=session.role==='operator'?'operator':'admin';keysUsed=session.keys===true;first=allowedTab(first);
     try{
       const saved=JSON.parse(localStorage.getItem(actionKey())??'null');
       // An action of a removed payment method has no answer any more and would hold back every new one.

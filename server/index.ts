@@ -36,6 +36,9 @@ import { assertPlayMoney, cashGames, startCashWorker } from './cash';
 import { startAutoWriteOff } from './cash/autoWriteOff';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
+import { SupportFacts } from './support/facts';
+import { supportLetters } from './support/letter';
+import { installSupport } from './support/routes';
 import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
@@ -51,6 +54,7 @@ let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
 let stopPromo: (() => void) | undefined;
 let stopCash: (() => Promise<void>) | undefined;
+let stopSupport: (() => Promise<void>) | undefined;
 let stopAutoWriteOff: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
@@ -96,6 +100,9 @@ const server = defineServer({
     if (accounts.cryptoWallet.config.url) stopAutoWriteOff = startAutoWriteOff(accounts.cryptoWallet, cashGames, accounts.financeAdmin);
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames, confirmation });
+    // The support adds its own cabinet section too, and an operator without the rights of the owner answers there.
+    stopSupport = installSupport(app, { confirmation, facts: new SupportFacts(accounts, cashierWithGames(accounts.cryptoWallet, cashGames), promos.promo),
+      letters: supportLetters(codes ? emailApiFromEnv() : undefined) }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames, confirmation });
     installDemoWallet(app);
     installClubFineRoutes(app);
@@ -120,6 +127,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await codes?.close(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await stopSupport?.(); await codes?.close(); await accounts.close(); });
 await server.listen(port, listenHost());
 console.log(`Royal server listening on port ${port}`);
