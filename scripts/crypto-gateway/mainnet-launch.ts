@@ -10,7 +10,7 @@ import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word }
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { LAUNCH_NETWORKS, REHEARSALS, type LaunchNetwork } from './launch-networks';
-import { isReleaseSafe, pairReader, settled, type PairReader } from './pair-reader';
+import { isReleaseSafe, pairReader, settled, withoutFinalState, type PairReader } from './pair-reader';
 import { selector, type Limits } from './safe-abi';
 import {
   create2Address, createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, SAFE_VERSION, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE,
@@ -324,6 +324,8 @@ async function otherSweeper(read: PairReader, s: LaunchSettings, plan: LaunchPla
 async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings) {
   const { token } = s.network;
   await checkChainId(rpc, s.network);
+  const blind = await withoutFinalState(rpc, SINGLETON_FACTORY), nodes = 'CHAIN_GATEWAY_RPC_' + s.network.id.toUpperCase().replace(/-/g, '_');
+  if (blind.length) throw new Error(`${blind.length > 1 ? 'Оба узла не отвечают' : blind[0] === 'primary' ? 'Первый узел не отвечает' : 'Второй узел не отвечает'} про окончательный блок сети, а настройки берутся из него. Ничего не сделано. Если повтор через минуту не поможет, задай другой узел: ${blind.map(which => `${nodes}_${which.toUpperCase()}`).join(' и ')}.`);
   for (const [name, at, code] of [...[release.singleton, release.proxyFactory, release.fallbackHandler].map(c => [c.name, c.address, c.code] as const),
     ['Safe singleton factory', SINGLETON_FACTORY, SINGLETON_FACTORY_CODE] as const]) {
     if (await read.code(at) !== code) throw new Error(`По адресу ${label(at)} в сети ${s.network.title} нет ${name} выпуска Safe ${SAFE_VERSION}. Ничего не сделано.`);

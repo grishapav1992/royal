@@ -401,6 +401,11 @@ test('the chain is not what it should be: another number, providers that differ,
   await wrong((r, method) => method === 'eth_chainId' && r === 'secondary' ? '0x1' : undefined, /отвечает номером сети 8453 и 1/);
   await wrong((_r, method) => method === 'eth_chainId' ? new RpcError('down') : undefined, /Провайдеры сети не отвечают/);
   await wrong(code(at.safe, '0x01', 'primary'), /Провайдеры по-разному отвечают: код по адресу/);
+  // A node that keeps the latest blocks alone is told before a contract is paid for: the settings come from the finalized block.
+  const blind = (role?: string) => (r: string, _m: string, params: unknown[]) => params.at(-1) === 'finalized' && (!role || r === role) ? new RpcError('historical state is not available') : undefined;
+  await wrong(blind('secondary'), /Второй узел не отвечает про окончательный блок .* другой узел: CHAIN_GATEWAY_RPC_BASE_SECONDARY\.$/);
+  await wrong(blind('primary'), /Первый узел не отвечает .* CHAIN_GATEWAY_RPC_BASE_PRIMARY\.$/);
+  await wrong(blind(), /Оба узла не отвечают .* CHAIN_GATEWAY_RPC_BASE_PRIMARY и CHAIN_GATEWAY_RPC_BASE_SECONDARY\.$/);
   await wrong(code(at.module, '0x60'), /стоит не Модуль вывода из этого файла/);
   await wrong(code(at.factory, '0x60'), /стоит не Фабрика адресов из этого файла/);
   await wrong(code(at.safe, '0x60'), /стоит не Safe из этого файла/);

@@ -12,7 +12,10 @@ export interface LaunchNetwork extends SafeNetwork {
   id: string; test: boolean;
   /** The only coin of the network: every limit of the module is in its units. */
   token: { symbol: string; contract: string; decimals: number };
-  /** Two public providers of different services, for a run without the owner's own. */
+  /**
+   * Two public providers of different services, for a run without the owner's own. Each must know the state of the network at the finalized block, where the
+   * launch reads the contracts: on 27.12.2026 the nodes of publicnode for Arbitrum and of bnbchain.org for BNB Chain answered for the latest blocks alone.
+   */
   providers: readonly [string, string];
   /** A rehearsal only: what the settings of the payment service say of the test network instead of the production one. */
   gateway?: TestGateway;
@@ -44,9 +47,9 @@ const NETWORKS = [
   mainnet('base', 'Base', 'base', 1n, ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']),
   mainnet('ethereum', 'Ethereum', 'eth', 5n, ['https://ethereum-rpc.publicnode.com', 'https://mainnet.gateway.tenderly.co']),
   mainnet('optimism', 'Optimism', 'oeth', 1n, ['https://optimism-rpc.publicnode.com', 'https://optimism.gateway.tenderly.co']),
-  mainnet('bnb', 'BNB Chain', 'bnb', 5n, ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com']),
+  mainnet('bnb', 'BNB Chain', 'bnb', 5n, ['https://bsc-rpc.publicnode.com', 'https://56.rpc.thirdweb.com']),
   mainnet('polygon', 'Polygon', 'pol', 2_000n, ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.drpc.org']),
-  mainnet('arbitrum', 'Arbitrum', 'arb1', 1n, ['https://arb1.arbitrum.io/rpc', 'https://arbitrum-one-rpc.publicnode.com'], 20_000_000n),
+  mainnet('arbitrum', 'Arbitrum', 'arb1', 1n, ['https://arb1.arbitrum.io/rpc', 'https://42161.rpc.thirdweb.com'], 20_000_000n),
   mainnet('avalanche', 'Avalanche', 'avax', 200n, ['https://api.avax.network/ext/bc/C/rpc', 'https://avalanche-c-chain-rpc.publicnode.com']),
 ];
 export const LAUNCH_NETWORKS: Readonly<Record<string, LaunchNetwork>> = Object.fromEntries(NETWORKS.map(n => [n.id, n]));
@@ -83,7 +86,7 @@ const TEST_NETWORKS = {
     { maxBlockRange: 1000, blacklist: 'none', lowGas: { sweep: '0.002', payout: '0.002' } }),
   polygon: rehearsal('polygon', 'polygon-amoy', 'Polygon Amoy', 80002, null, ['https://polygon-amoy-bor-rpc.publicnode.com', 'https://polygon-amoy.gateway.tenderly.co'],
     { maxBlockRange: 5000, blacklist: 'blocked', blockSeconds: 1, lowGas: { sweep: '0.03', payout: '0.03' } }),
-  arbitrum: rehearsal('arbitrum', 'arbitrum-sepolia', 'Arbitrum Sepolia', 421614, null, ['https://sepolia-rollup.arbitrum.io/rpc', 'https://arbitrum-sepolia-rpc.publicnode.com'],
+  arbitrum: rehearsal('arbitrum', 'arbitrum-sepolia', 'Arbitrum Sepolia', 421614, null, ['https://sepolia-rollup.arbitrum.io/rpc', 'https://arbitrum-sepolia.gateway.tenderly.co'],
     { maxBlockRange: 5000, blacklist: 'blocked', lowGas: ETH_LOW }),
   avalanche: rehearsal('avalanche', 'avalanche-fuji', 'Avalanche Fuji', 43113, null, ['https://avalanche-fuji-c-chain-rpc.publicnode.com', 'https://avalanche-fuji.gateway.tenderly.co'],
     { maxBlockRange: 5000, blacklist: 'blocked', lowGas: { sweep: '0.02', payout: '0.02' } }),
