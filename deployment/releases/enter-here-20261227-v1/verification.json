@@ -1,0 +1,114 @@
+{
+  "release": "enter-here-20261227-v1",
+  "sourceCommit": "976a6e844aeb98e5acb4535adffe008edaa99fbc",
+  "mergeCommits": {
+    "155": "e1b5819b",
+    "158": "8de52d03"
+  },
+  "scope": "backend, then the mirror",
+  "image": "sha256:435023382be8cc561a5703b1d5014704e02d7d30b4c0f496441d6b6599a87e94",
+  "rollbackImage": "sha256:effebcac214ae98086d9a9084c0f3d6ae9ea858cd371a84af10d09de2c11464f",
+  "rollbackTag": "royal-game:before-enter-here-20261227-v1",
+  "backupDirectory": "/opt/royal-backups/enter-here-20261227-v1",
+  "sha256": {
+    "releaseManifest": "6d03333b18a6830faf7d1fec35c69d5da570857807b44361a4ccdae76ece192a",
+    "installManifest": "496747ef1f4a491e3898f8cd6b380e758bcd47fb0c09189ef0c2cfbb2f7b5b1c",
+    "distServer": {
+      "index.js": "7a1365eb95600f33206aee3569cabc0281546bb506cc4c11cdca640ad5e25fcd"
+    },
+    "financialBackup": "dd1ccae953fbb3217f6f7f1c2afd8878c810e865e441e202a5251b8f479691d6"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "467864106c9915b48483d2fa67ed75eca378534049459c2fd2203133fe7da715",
+    "src/shared/lobbyConnection.ts": "5243504465d915330bcc79ae4dddb0450251f073a2c3d458c0896bbe56453f2b"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "the only changed program file is dist-server/index.js"
+  },
+  "database": {
+    "addedTables": [],
+    "changedTables": []
+  },
+  "mirror": {
+    "commit": "24e54d7eab9e2a1c7194820f3b2d29e5f4d2a471",
+    "run": 52139316013,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "takeoverServerAndClient": "16 of 16 on the production projection",
+    "rtpProofs": "verified by hash"
+  },
+  "production": {
+    "containerStartedAt": "2026-12-27T15:53:37Z",
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "meWithoutSession": 200,
+    "loginFromForeignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200
+    },
+    "retention": "completed",
+    "freeBytes": 16731435008
+  },
+  "notVerified": [
+    "the button under a real account in production: signing in needs a mailbox",
+    "an iPhone: the club itself runs out of graphics memory there, a separate change"
+  ],
+  "noticed": [
+    "POST /matchmake/joinOrCreate/lobby answers 200 with Access-Control-Allow-Origin of a foreign site; LobbyRoom.onAuth still checks the origin and the session when the seat is used; this release did not touch it"
+  ]
+}
