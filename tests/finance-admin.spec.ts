@@ -1223,12 +1223,12 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText(new RegExp('100,50 \\$ в сети [a-z-]+ на '+wallet));
   expect(errors).toEqual([]);
 });
-test('owner finds every part of the cabinet in six sections, at the widths of a computer, a tablet and a phone, with the period and the search on top',async({page},testInfo)=>{
+test('owner finds every part of the cabinet in seven sections, at the widths of a computer, a tablet and a phone, with the period and the search on top',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   const asked:any[]=[];page.on('request',request=>{if(request.url().endsWith('/api/admin/report'))asked.push(request.postDataJSON());});
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
-  await expect(page.locator('nav [data-section]')).toHaveText([/^Главная/,'Игроки','Деньги','Игры','Промокоды','Настройки']);
+  await expect(page.locator('nav [data-section]')).toHaveText([/^Главная/,'Игроки','Деньги','Поддержка','Игры','Промокоды','Настройки']);
   // The first page starts with today, a list with everything; a period narrows what is asked from the server.
   await expect(page.locator('#range .active')).toHaveText('Сегодня');await expect(page.locator('.metrics')).toBeVisible();
   await openTab(page,'operations');await expect(page.locator('#range .active')).toHaveText('Всё время');await expect(page.locator('tbody tr').first()).toBeVisible();
@@ -1251,7 +1251,7 @@ test('owner finds every part of the cabinet in six sections, at the widths of a 
       if(width===1100||width===800||tab==='audit'||tab==='gateway')await page.screenshot({path:testInfo.outputPath(`${tab}-${width}.png`)});
     }
   }
-  await page.locator('[data-more-menu]').click();await expect(page.locator('#more button')).toHaveText(['Игры','Промокоды','Настройки','Выйти']);
+  await page.locator('[data-more-menu]').click();await expect(page.locator('#more button')).toHaveText(['Поддержка','Игры','Промокоды','Настройки','Выйти']);
   await page.screenshot({path:testInfo.outputPath('more-390.png')});
   await expect(page.locator('body')).not.toContainText('\u2014');
   expect(errors).toEqual([]);

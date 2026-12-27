@@ -15,6 +15,8 @@ const fields = {
   withdrawalPending: withdrawal,
   withdrawalSuccess: withdrawal,
   withdrawalClosed: withdrawal,
+  /** Not known to the mail service yet: see docs/support-desk.md. */
+  supportReply: { ticketNumber: 32, supportUrl: 'url' },
 } as const;
 
 type Templates = typeof fields;

@@ -1,0 +1,170 @@
+import express, { type Application, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
+import sharp from 'sharp';
+import { accounts, allowedOrigin, AuthError, cookieToken, type AccountStore } from '../accounts';
+import { AdminConfirmation } from '../admin/confirmation';
+import { logFailure } from '../admin/failure';
+import { adminIds, supportStaffIds } from '../admin/validation';
+import { CryptoError } from '../crypto/config';
+import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
+import { SUPPORT_FILE_BYTES, SUPPORT_FILE_TYPES, SUPPORT_PATH, type DeskPlayer, type DeskTicket, type SupportState } from '../../src/shared/support';
+import { SupportAssistant } from './assistant';
+import type { SupportFacts } from './facts';
+import type { SupportLetters } from './letter';
+import { SupportStore } from './store';
+
+const DESK = '/api/admin/support', SWEEP_MS = 3_600_000;
+const known = (error: unknown): error is AuthError | CryptoError => error instanceof AuthError || error instanceof CryptoError;
+const fields = (req: Request, ...names: string[]) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !names.includes(key))) throw new AuthError(400, 'Некорректный запрос.');
+  return body as Record<string, unknown>;
+};
+const answered = (event: string, run: (req: Request, res: express.Response) => Promise<unknown>): RequestHandler => async (req, res) => {
+  try { const value = await run(req, res); if (!res.headersSent) res.json(value); }
+  catch (error) {
+    if (!known(error)) logFailure(event, error, String(req.route?.path ?? ''));
+    res.status(known(error) ? error.status : 503).json({ error: known(error) ? error.message : 'Поддержка сейчас не отвечает. Повтори через минуту.',
+      ...(error instanceof AuthError && error.code ? { code: error.code } : {}) });
+  }
+};
+/** A body that is too long or is not JSON. */
+const badBody = ((error, _req, res, next) => {
+  if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)
+    res.status(error.status).json({ error: error.status === 413 ? 'Файл слишком большой: до 5 МБ.' : 'Некорректный запрос.' });
+  else next(error);
+}) as ErrorRequestHandler;
+
+/** A fixed number of requests of one account in a minute, before any work of the database. */
+function perMinute(limit: number, now: () => number = Date.now): RequestHandler {
+  const windows = new Map<string, { count: number; until: number }>(); let cleaned = 0;
+  return (_req, res, next) => {
+    const at = now(), id: string = res.locals.accountId;
+    if (at > cleaned) { for (const [key, entry] of windows) if (entry.until <= at) windows.delete(key); cleaned = at + 60_000; }
+    let entry = windows.get(id);
+    if (!entry || entry.until <= at) windows.set(id, entry = { count: 0, until: at + 60_000 });
+    if (++entry.count > limit) { res.setHeader('Retry-After', Math.ceil((entry.until - at) / 1000)); res.status(429).json({ error: 'Слишком много запросов. Подожди минуту.' }); return; }
+    next();
+  };
+}
+
+/** A new picture made of the pixels of the sent one: whatever else the file held (place, camera, foreign code) stays out. */
+export async function cleanPicture(body: unknown): Promise<Buffer> {
+  const bytes = Buffer.isBuffer(body) ? body : Buffer.alloc(0), head = bytes.subarray(0, 12).toString('latin1');
+  if (!head.startsWith('\x89PNG\r\n\x1a\n') && !head.startsWith('\xff\xd8\xff') && !(head.startsWith('RIFF') && head.endsWith('WEBP')))
+    throw new AuthError(400, 'Подойдут картинки PNG, JPEG или WebP.');
+  try { return await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 86 }).toBuffer(); }
+  catch { throw new AuthError(400, 'Картинку не удалось открыть. Сохрани скриншот ещё раз и приложи его снова.'); }
+}
+const sendPicture = (res: express.Response, body: Buffer) => {
+  res.setHeader('Content-Type', 'image/webp'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Security-Policy', "default-src 'none'"); res.end(body);
+};
+
+export type SupportOptions = { store?: AccountStore; support?: SupportStore; assistant?: SupportAssistant; facts: SupportFacts; confirmation?: AdminConfirmation;
+  letters?: SupportLetters; env?: NodeJS.ProcessEnv; worker?: boolean };
+
+/** The chat of the players and the desk of the operator. The desk is mounted before the finance cabinet, which answers 404 for unknown paths. */
+export function installSupport(app: Application, options: SupportOptions) {
+  const store = options.store ?? accounts, support = options.support ?? new SupportStore(store), assistant = options.assistant ?? new SupportAssistant();
+  const { facts, letters, env = process.env, confirmation = new AdminConfirmation(store) } = options;
+
+  // ---- The assistant ----
+  /** Accounts whose question is being answered; true: one more line came meanwhile. */
+  const thinking = new Map<string, boolean>(), running = new Set<Promise<void>>();
+  const answer = async (accountId: string) => {
+    const [talk, data] = await Promise.all([support.history(accountId), facts.forAssistant(accountId)]), question = talk.filter(line => line.player).at(-1);
+    if (!question) return;
+    if (!assistant.available) return support.answer(accountId, { text: '', note: 'unavailable', offer: true });
+    const allowed = await support.consume(accountId);
+    const reply = allowed === 'ok' ? await assistant.ask(data.text, talk) : undefined;
+    if (!reply) return support.answer(accountId, { text: '', note: allowed === 'account' ? 'limit' : 'unavailable', offer: true });
+    return support.answer(accountId, { text: reply.reply, offer: reply.next === 'offer', operation: reply.operation === null ? undefined : data.operations[reply.operation] },
+      reply.next === 'operator' ? { reason: reply.reason, topic: reply.topic || question.text, why: reply.why } : undefined);
+  };
+  /** The page does not wait for the answer in one long request: it asks for the state again. */
+  const think = (accountId: string) => {
+    if (thinking.has(accountId)) { thinking.set(accountId, true); return; }
+    thinking.set(accountId, false);
+    const work = (async () => {
+      try { do { thinking.set(accountId, false); await answer(accountId); } while (thinking.get(accountId)); }
+      catch (error) {
+        logFailure('support-answer', error);
+        await support.answer(accountId, { text: '', note: 'unavailable', offer: true }).catch(() => {});
+      } finally { thinking.delete(accountId); }
+    })();
+    running.add(work); void work.finally(() => running.delete(work));
+  };
+
+  // ---- Player ----
+  app.use(SUPPORT_PATH, async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
+    if (!allowedOrigin(req.get('origin')) || req.method !== 'GET' && !req.get('origin') && req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    const account = (await store.session(cookieToken(req.headers.cookie)).catch(() => undefined))?.account;
+    if (!account || req.get(WALLET_ACCOUNT_HEADER) !== account.id) { res.status(401).json({ error: 'Войди в аккаунт, чтобы написать в поддержку.' }); return; }
+    res.locals.accountId = account.id; next();
+  }, perMinute(120));
+  const player = (run: (accountId: string, req: Request, res: express.Response) => Promise<unknown>) => answered('support', (req, res) => run(res.locals.accountId, req, res));
+  const state = async (accountId: string): Promise<SupportState> => { const busy = thinking.has(accountId), view = await support.view(accountId); return { ...view, thinking: busy && !view.ticket, letters: !!letters }; };
+  app.get(SUPPORT_PATH, player(state));
+  app.get(SUPPORT_PATH + '/unread', player(accountId => support.unread(accountId)));
+  app.get(SUPPORT_PATH + '/files/:id', player(async (accountId, req, res) => sendPicture(res, await support.file(req.params.id, accountId))));
+  app.post(SUPPORT_PATH + '/files', async (_req, res, next) => {
+    try { await support.mayUpload(res.locals.accountId); next(); }
+    catch (error) { res.status(known(error) ? error.status : 503).json({ error: known(error) ? error.message : 'Поддержка сейчас не отвечает. Повтори через минуту.' }); }
+  }, express.raw({ type: [...SUPPORT_FILE_TYPES], limit: SUPPORT_FILE_BYTES, inflate: false }), player(async (accountId, req) => support.saveFile(accountId, await cleanPicture(req.body))));
+  const json = express.json({ limit: '16kb', inflate: false });
+  app.post(SUPPORT_PATH + '/messages', json, player(async (accountId, req) => {
+    const posted = await support.post(accountId, fields(req, 'id', 'text', 'files'));
+    if (posted.open) think(accountId);
+    return state(accountId);
+  }));
+  app.post(SUPPORT_PATH + '/operator', json, player(async (accountId, req) => { fields(req); await support.callOperator(accountId); return state(accountId); }));
+  app.post(SUPPORT_PATH + '/seen', json, player(async (accountId, req) => { await support.markSeen(accountId, fields(req, 'seq').seq); return support.unread(accountId); }));
+  app.post(SUPPORT_PATH + '/new', json, player(async (accountId, req) => { fields(req); await support.startOver(accountId); return state(accountId); }));
+  app.use(SUPPORT_PATH, badBody);
+  app.use(SUPPORT_PATH, (_req, res) => { res.status(405).json({ error: 'Операция не поддерживается.' }); });
+
+  // ---- The desk ----
+  const owners = adminIds(env), staff = supportStaffIds(env);
+  app.use(DESK, async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie'); res.setHeader('X-Content-Type-Options', 'nosniff');
+    try {
+      if (!allowedOrigin(req.get('origin'))) throw new AuthError(403, 'Источник запроса не разрешён.');
+      const session = await store.session(cookieToken(req.headers.cookie));
+      if (!session) throw new AuthError(401, 'Войди в аккаунт оператора.');
+      if (!staff.has(session.account.id)) throw new AuthError(403, 'Доступ к заявкам закрыт.');
+      if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id)) throw new AuthError(403, 'Обнови кабинет и повтори действие.');
+      await confirmation.entered(session.hash, req.query.watch === '1');
+      res.locals.actorId = session.account.id; next();
+    } catch (error) {
+      res.status(known(error) ? error.status : 503).json({ error: known(error) ? error.message : 'Кабинет временно недоступен.', ...(error instanceof AuthError && error.code ? { code: error.code } : {}) });
+    }
+  }, json);
+  const desk = (run: (actorId: string, req: Request, res: express.Response) => Promise<unknown>) => answered('admin-support', (req, res) => run(res.locals.actorId, req, res));
+  const number = (req: Request) => Number(req.params.number);
+  const ticket = async (actorId: string, id: number): Promise<DeskTicket> => {
+    const found = await support.ticket(id), [person, money] = await Promise.all([store.financeAdmin.player(found.playerId), facts.card(found.playerId)]);
+    const card: DeskPlayer = { id: person.id, name: person.name, joinedAt: Number(person.joinedAt), blocked: !!person.blocked, ...money,
+      // An employee answers inside the ticket; the mailbox of the player is for the owner only.
+      ...(owners.has(actorId) ? { email: person.email } : {}) };
+    return { ...found, person: card, letters: !!letters };
+  };
+  app.get(DESK + '/count', desk(async () => ({ unanswered: await support.unanswered() })));
+  app.get(DESK + '/tickets', desk((_actor, req) => support.list(req.query.status ?? 'all', Number(req.query.page ?? 1))));
+  app.get(DESK + '/tickets/:number', desk((actor, req) => ticket(actor, number(req))));
+  app.get(DESK + '/files/:id', desk(async (_actor, req, res) => sendPicture(res, await support.file(req.params.id))));
+  app.post(DESK + '/tickets/:number/reply', desk(async (actor, req) => {
+    const id = number(req), { accountId, letter } = await support.reply(actor, id, fields(req, 'id', 'text', 'basis'));
+    // The answer is saved whatever happens to the letter.
+    if (letter && letters) void store.financeAdmin.player(accountId).then(person => letters.replied(person.email, id)).catch(() => false)
+      .then(sent => sent ? undefined : support.letterFailed(id)).catch(error => logFailure('support-letter', error));
+    return ticket(actor, id);
+  }));
+  app.post(DESK + '/tickets/:number/status', desk(async (actor, req) => { const id = number(req); await support.setStatus(actor, id, fields(req, 'status').status); return ticket(actor, id); }));
+  app.use(DESK, badBody);
+  app.use(DESK, (_req, res) => { res.status(404).json({ error: 'Действие не найдено.' }); });
+
+  const sweep = () => support.sweep().catch(error => logFailure('support-sweep', error));
+  const timer = options.worker === false ? undefined : setInterval(sweep, SWEEP_MS); timer?.unref();
+  return { support, /** Waits a little for the answers already paid for. */
+    stop: async () => { clearInterval(timer); await Promise.race([Promise.allSettled([...running]), new Promise(resolve => setTimeout(resolve, 5000).unref())]); } };
+}

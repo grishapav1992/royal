@@ -25,6 +25,7 @@ import { isSessionGame } from './shared/casinoSessions';
 import { ClubMap } from './ui/ClubMap';
 import { DemoWalletUI } from './ui/DemoWalletUI';
 import { ClubFineUI } from './ui/ClubFineUI';
+import { SupportChat } from './ui/SupportChat';
 import { CryptoWalletUI } from './ui/CryptoWalletUI';
 import { MiraChat } from './ui/MiraChat';
 import { isGithubGame } from './shared/githubGames';
@@ -497,6 +498,7 @@ if (!offline) {
   social = new SocialUI(room, toast);
 }
 new ProgressionUI(room);
+if (!offline) new SupportChat();
 let casinoCatalog: RoyalPlatformCatalog | undefined;
 const casinoChat = document.createElement('button');
 casinoChat.type = 'button';

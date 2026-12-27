@@ -2,11 +2,14 @@ import { gameAccountId } from '../../src/shared/nileWallet';
 import type { FinanceAdjustment, FinanceFilters } from '../../src/shared/financeAdmin';
 import { CryptoError } from '../crypto/config';
 
-export function adminIds(env: NodeJS.ProcessEnv = process.env) {
-  const ids = (env.FINANCE_ADMIN_ACCOUNT_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  if (ids.some(id => !gameAccountId(id))) throw new Error('Invalid FINANCE_ADMIN_ACCOUNT_IDS');
+function accountIds(name: 'FINANCE_ADMIN_ACCOUNT_IDS' | 'SUPPORT_OPERATOR_ACCOUNT_IDS', env: NodeJS.ProcessEnv) {
+  const ids = (env[name] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  if (ids.some(id => !gameAccountId(id))) throw new Error('Invalid ' + name);
   return new Set(ids);
 }
+export const adminIds = (env: NodeJS.ProcessEnv = process.env) => accountIds('FINANCE_ADMIN_ACCOUNT_IDS', env);
+/** Who answers the tickets of the support: every administrator and the employees named as operators, who see nothing else of the cabinet. */
+export const supportStaffIds = (env: NodeJS.ProcessEnv = process.env) => new Set([...adminIds(env), ...accountIds('SUPPORT_OPERATOR_ACCOUNT_IDS', env)]);
 export function requireFinanceAdmin(actor: unknown, ids = adminIds()): asserts actor is string {
   if (typeof actor !== 'string' || !ids.has(actor)) throw new CryptoError(403, 'Доступ к финансовому кабинету закрыт.');
 }

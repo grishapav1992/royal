@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { accounts,allowedOrigin,cookieToken,AuthError,type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
 import { playCommand } from '../nilePlayRoutes';
-import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
+import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest,supportStaffIds } from './validation';
 import type { FinanceAdjustment,FinanceFilters,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
 import { onlyPlayed,paidPlayers,withCashPlay } from '../cash/play';
@@ -21,7 +21,7 @@ const source=(value:unknown):FinanceSource=>{
   if(!['payments','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
 export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){
-  const ids=adminIds(env);
+  const ids=adminIds(env),staff=supportStaffIds(env);
   const error=(err:unknown,res:express.Response)=>{
     if(!(err instanceof CryptoError||err instanceof AuthError))logFailure('admin-request',err,String(res.req.route?.path??'admin'));
     return res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
@@ -40,7 +40,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     try{
       const session=await store.session(cookieToken(req.headers.cookie));
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}
-      requireFinanceAdmin(session.account.id,ids);
+      // An operator of the support enters the same way and learns the role; the money and the settings stay for the owner.
+      requireFinanceAdmin(session.account.id,/^\/(?:access|confirm|session)(?:\/|$)/.test(req.path)?staff:ids);
       if(req.method!=='GET'&&(!req.get('origin')||req.get('x-royal-admin-account')!==session.account.id))throw new CryptoError(403,'Обнови финансовый кабинет и повтори действие.');
       // The way in is open to an owner who has not entered yet; everything else is not.
       if(!/^\/(?:access|confirm)(?:\/|$)/.test(req.path))await confirmation.entered(session.hash,req.query.watch==='1');
@@ -68,7 +69,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge,res.locals.account.id)));
   app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body,res.locals.account.id)));
   if(confirmation.access)installAdminAccess(app,confirmation.access,handle);
-  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
+  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,role:ids.has(res.locals.account.id)?'admin':'operator',sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
     if(!req.body||Object.keys(req.body).some(k=>!['source','filters','playerQuery','everyone'].includes(k))||![undefined,true].includes(req.body.everyone))throw new CryptoError(400,'Некорректный отчёт.');

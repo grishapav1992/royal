@@ -128,6 +128,8 @@ export const sections = [
         <li>В сторонних играх Casino API Pro получает внутренний номер игрока, ставки и результаты.</li>
         <li>Последние сообщения общего чата доступны другим игрокам. Не оставляй в них личные сведения.</li>
         <li>Для диалогов с Мирой клуб хранит последние реплики и запомненные сведения. Сервисы ответов (codex.sale, Venice, A6API) могут получать этот контекст и описание образа.</li>
+        <li>На вопросы в поддержке отвечает автоматический помощник. Для ответа сервис A6API или codex.sale получает последние сообщения и скриншоты разговора, баланс и последние операции кассы без твоей почты и адресов кошельков. Закрывай лишнее на скриншоте до отправки.</li>
+        <li>Если вопрос передан оператору, сотрудник клуба видит переписку, скриншоты, псевдоним, баланс и последние операции. Разговор без заявки хранится 30 дней, скриншоты заявки удаляются через 30 дней после её решения.</li>
         <li>Ателье сохраняет описание и готовый образ. Для генерации codex.sale получает описание и приложенный образец. Клуб удаляет образец после генерации.</li>
       </ul>
       <p>При подключении через Cloudflare этому сервису виден IP-адрес. Поставщики услуг могут обрабатывать данные в других странах.</p>
@@ -145,6 +147,8 @@ export const sections = [
         <li>For third-party games, Casino API Pro receives the internal player ID, stakes and results.</li>
         <li>Other players can see recent public chat messages. Keep personal information out of chat.</li>
         <li>Royal stores recent conversations with Mira and the details she remembers. Response providers (codex.sale, Venice, A6API) may receive that context and your character description.</li>
+        <li>An automatic assistant answers support questions. To reply, A6API or codex.sale receives the recent messages and screenshots of the conversation, your balance and latest cashier operations, without your email or wallet addresses. Hide anything unnecessary in a screenshot before you send it.</li>
+        <li>If the question goes to an operator, a member of the club’s staff sees the conversation, screenshots, nickname, balance and latest operations. A conversation without a ticket is kept for 30 days, and screenshots of a ticket are deleted 30 days after it is solved.</li>
         <li>The studio stores your description and finished image. For generation, codex.sale receives the description and optional reference image. Royal deletes the reference after generation.</li>
       </ul>
       <p>Cloudflare sees your IP address when connections go through it. Providers may process data in other countries.</p>
@@ -185,6 +189,7 @@ export const sections = [
   {
     id: 'complaints', title: text('Обращения и жалобы', 'Enquiries and complaints'),
     content: operator + text(`
+      <p>Вопрос можно задать в окне «Поддержка»: кнопка находится в шапке сайта после входа. Сначала ответит автоматический помощник. По кнопке «Позвать оператора» вопрос получит номер заявки, и ответит человек.</p>
       <p>Если результат раунда или сумма в кассе расходятся с ожидаемыми, сохрани сведения об операции. Не повторяй ставку или платёж, чтобы проверить, что произошло.</p>
       <h2>Что приложить к обращению</h2>
       <ul>
@@ -193,6 +198,7 @@ export const sections = [
         <li>Опиши, что произошло, какого результата ты ожидал и что просишь проверить.</li>
       </ul>
       <p>Сохрани переписку и подтверждение обращения. Скрой личные сведения на снимках экрана. Не публикуй платёжные данные и документы в общем чате.</p>`, `
+      <p>You can ask in the Support window: its button is in the site header after you sign in. An automatic assistant replies first. The “Call an operator” button gives your question a ticket number, and a person replies.</p>
       <p>If a round result or cashier amount differs from what you expected, keep the transaction details. Do not repeat a bet or payment to check what happened.</p>
       <h2>What to include</h2>
       <ul>
