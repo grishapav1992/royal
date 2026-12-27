@@ -4,8 +4,9 @@ import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import type WebSocket from 'ws';
-import { GuardedWebSocketTransport, namesSeat } from '../server/socketGuard';
+import { defineRoom, defineServer, matchMaker, Room } from '@colyseus/core';
+import WebSocket from 'ws';
+import { dropUnconfirmed, GuardedWebSocketTransport, namesSeat } from '../server/socketGuard';
 
 const SEAT = '/process/room?sessionId=seat';
 
@@ -65,4 +66,35 @@ test('a client that stops reading is dropped with everything kept for it, and th
   await closed;
   assert.deepEqual([...transport.wss.clients], [goodClient]);
   assert.equal(goodClient.readyState, goodClient.OPEN);
+});
+
+test('a client that never confirms its join and goes on asking is dropped; one that confirms gets its answers', async t => {
+  class Answers extends Room {
+    override onCreate() {
+      this.onMessage('ask', client => { client.send('answer', 'x'.repeat(10_000)); });
+      this.clock.setInterval(() => dropUnconfirmed([...this.clients], 128 * 1024), 100);
+    }
+  }
+  const http = createServer(), transport = new GuardedWebSocketTransport({ server: http, pingInterval: 0 });
+  const game = defineServer({ transport, rooms: { answers: defineRoom(Answers) }, greet: false, gracefullyShutdown: false });
+  await game.listen(0, '127.0.0.1');
+  t.after(() => game.gracefullyShutdown(false));
+  const JOIN = Buffer.from([10]), ASK = Buffer.concat([Buffer.from([13, 0xa3]), Buffer.from('ask')]);
+  /** The page answers the first message of the room, the confirmation of its seat, with the same code. */
+  const join = async (confirms: boolean) => {
+    const seat = await matchMaker.joinOrCreate('answers', {});
+    const socket = new WebSocket(`ws://127.0.0.1:${(http.address() as AddressInfo).port}/${seat.processId}/${seat.roomId}?sessionId=${seat.sessionId}`), heard = { bytes: 0 };
+    socket.on('error', () => {});
+    const [first] = await once(socket, 'message') as [Buffer];
+    assert.equal(first[0], JOIN[0]);
+    socket.on('message', (data: Buffer) => { heard.bytes += data.length; });
+    if (confirms) socket.send(JOIN);
+    return { socket, heard };
+  };
+  const good = await join(true), silent = await join(false), closed = once(silent.socket, 'close');
+  for (let i = 0; i < 20; i++) { good.socket.send(ASK); silent.socket.send(ASK); }
+  await closed;
+  assert.ok(good.heard.bytes >= 200_000, String(good.heard.bytes));
+  assert.deepEqual([silent.heard.bytes, good.socket.readyState], [0, WebSocket.OPEN]);
+  good.socket.close();
 });

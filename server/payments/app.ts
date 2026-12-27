@@ -1,5 +1,6 @@
 import express from 'express';
 import { PULSE_SILENCE_MS, type ServicePulse } from './pulse';
+import type { PaymentOutbox } from './outbox';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import type { ChainPayoutView } from '../../src/shared/chainPayouts';
 import { CryptoError } from '../crypto/config';
@@ -33,7 +34,8 @@ const PAYOUTS_OFF = 'Вывод криптовалютой пока не под�
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, chain?: ChainDepositStore,
   sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'addressKnown' | 'confirmAddress' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
-  notices?: Pick<OwnerNotices, 'decorate' | 'silentFor'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>, pulse?: Pick<ServicePulse, 'silent'>) {
+  notices?: Pick<OwnerNotices, 'decorate' | 'silentFor'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>, pulse?: Pick<ServicePulse, 'silent'>,
+  outbox?: Pick<PaymentOutbox, 'stuck'>) {
   validateServiceSecret(requestSecret);
   const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
   if (chain) store.credited = credit => creditNotice(chain, credit);
@@ -49,9 +51,12 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
   app.get('/healthz/loops', async (_req, res) => {
     try {
       await store.ready; await store.db.prepare('SELECT 1').get();
-      const silent = [...pulse?.silent() ?? [], ...(notices?.silentFor() ?? 0) > PULSE_SILENCE_MS ? ['telegram'] : []];
-      res.status(silent.length ? 503 : 200).json({ ok: !silent.length, silent });
-    } catch { res.status(503).json({ ok: false, silent: ['database'] }); }
+      const silent = [...pulse?.silent() ?? []];
+      if (await outbox?.stuck(PULSE_SILENCE_MS)) silent.push('delivery');
+      // mute: the cashier works, only its messages to the owner do not arrive.
+      const mute = (notices?.silentFor() ?? 0) > PULSE_SILENCE_MS;
+      res.status(silent.length || mute ? 503 : 200).json({ ok: !silent.length && !mute, silent, mute });
+    } catch { res.status(503).json({ ok: false, silent: ['database'], mute: false }); }
   });
   const fail = (error: unknown, res: express.Response) => res.status(error instanceof CryptoError ? error.status : 503)
     .json({ error: error instanceof CryptoError ? error.message : 'Платежный сервис не подтвердил операцию.' });

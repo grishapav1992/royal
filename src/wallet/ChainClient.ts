@@ -191,11 +191,11 @@ export class ChainPayoutClient extends EventTarget {
   /** The request sent without an answer, and when it was last sent. */
   pending?: ChainPayoutRequest; sentAt = 0;
   /**
-   * The request `id` goes to a wallet the casino does not know with this player: it needs the code from a letter. challenge: what the letter
+   * The request goes to a wallet the casino does not know with this player: it needs the code from a letter. challenge: what the letter
    * was asked with, empty until one was sent; resendAt: when another letter may be asked for. A code belongs to the wallet, so another request
    * to the same one is asked with the same challenge.
    */
-  letter?: { id: string; wallet: string; challenge: string; resendAt: number };
+  letter?: { request: ChainPayoutRequest; challenge: string; resendAt: number };
   /** The payout being cancelled now; voiding: the request without an answer is being voided. */
   cancelling = ''; voiding = false;
   private revision = 0; private loads = 0;
@@ -271,11 +271,11 @@ export class ChainPayoutClient extends EventTarget {
     if (this.pending && JSON.stringify(this.pending) !== JSON.stringify(request)) {
       this.error = t('Сначала отправь ещё раз заявку, на которую не пришёл ответ.'); this.emit(); return undefined;
     }
-    const revision = this.revision;
+    const revision = this.revision, resent = !!this.pending;
     this.remember(request, Date.now()); this.busy = true; this.error = ''; this.emit();
     let payout: ChainPayoutView | undefined;
     try {
-      const challenge = this.letter?.id === request.id ? this.letter.challenge : '';
+      const challenge = this.letter?.request.id === request.id ? this.letter.challenge : '';
       const value = await this.request('chain/payouts', { ...request, ...(challenge && code ? { challenge, code } : {}) });
       if (revision !== this.revision) return undefined;
       if (!validPayout(value) || value.id !== request.id) throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
@@ -283,10 +283,14 @@ export class ChainPayoutClient extends EventTarget {
     } catch (error) {
       if (revision !== this.revision) return undefined;
       if (error instanceof ChainRefusal && error.code === 'confirm_address') {
-        this.remember(undefined);
-        await this.askLetter(request);
+        try { payout = await this.askCode(request, resent); }
+        catch (failure) { this.error = failure instanceof Error ? failure.message : t('Касса не ответила. Проверь статус чуть позже.'); }
         if (revision !== this.revision) return undefined;
-      } else if (error instanceof ChainRefusal) { this.remember(undefined); this.error = error.message; }
+      } else if (error instanceof ChainRefusal) {
+        this.remember(undefined); this.error = error.message;
+        // The code was right, or was not looked at: whatever is asked next starts without one.
+        if (error.code !== 'signup_code_invalid') this.letter = undefined;
+      }
       else this.error = (error instanceof Error ? error.message + ' ' : '') + t('Заявка сохранена: отправь её ещё раз, второго вывода не будет.');
     }
     this.busy = false;
@@ -297,26 +301,44 @@ export class ChainPayoutClient extends EventTarget {
   }
   /** Asks for the letter of this request, also for another one once resendAt has come. */
   async sendLetter(request: ChainPayoutRequest) {
-    if (this.busy || !this.account || this.letter?.id !== request.id || Date.now() < this.letter.resendAt) return;
+    if (this.busy || !this.account || this.letter?.request.id !== request.id || Date.now() < this.letter.resendAt) return;
     const revision = this.revision;
     this.busy = true; this.error = ''; this.emit();
     await this.askLetter(request);
     if (revision !== this.revision) return;
     this.busy = false; this.emit();
   }
+  /**
+   * The cashier wants a code for this request. One sent before may still be on its way with a code of its own, so its id is voided first and
+   * the code is asked for under a new one; a payout it made after all is the answer.
+   */
+  private async askCode(request: ChainPayoutRequest, resent: boolean): Promise<ChainPayoutView | undefined> {
+    const revision = this.revision;
+    if (resent) {
+      const value = await this.request('chain/payouts/' + request.id + '/void', {}) as ChainPayoutVoid;
+      if (value?.voided === false && validPayout(value.payout) && value.payout.id === request.id) { this.remember(undefined); this.letter = undefined; return value.payout; }
+      if (value?.voided !== true) throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
+      request = { ...request, id: crypto.randomUUID() };
+    }
+    if (revision !== this.revision) return undefined;
+    this.remember(undefined);
+    await this.askLetter(request);
+    return undefined;
+  }
   private async askLetter(request: ChainPayoutRequest) {
-    const revision = this.revision, wallet = request.network + '|' + request.address, known = this.letter?.wallet === wallet ? this.letter.challenge : '';
-    this.letter = { id: request.id, wallet, challenge: known, resendAt: 0 };
+    const revision = this.revision, last = this.letter;
+    const known = last && last.request.network === request.network && last.request.address === request.address ? last.challenge : '';
+    this.letter = { request, challenge: known, resendAt: 0 };
     try {
       const value = await this.request('chain/payouts/letter', { id: request.id, network: request.network, address: request.address, ...(known ? { challenge: known } : {}) });
       if (revision !== this.revision) return;
       // The wallet became known meanwhile: the request goes without a code.
       if (value?.known === true) { this.letter = undefined; return; }
       if (typeof value?.challenge !== 'string' || !Number.isSafeInteger(value.retryIn)) throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
-      this.letter = { id: request.id, wallet, challenge: value.challenge, resendAt: Date.now() + value.retryIn * 1000 };
+      this.letter = { request, challenge: value.challenge, resendAt: Date.now() + value.retryIn * 1000 };
     } catch (error) {
       if (revision !== this.revision) return;
-      this.letter = { id: request.id, wallet, challenge: known, resendAt: error instanceof ChainRefusal ? error.retryAt : 0 };
+      this.letter = { request, challenge: known, resendAt: error instanceof ChainRefusal ? error.retryAt : 0 };
       this.error = error instanceof Error ? error.message : t('Касса не ответила. Проверь статус чуть позже.');
     }
   }

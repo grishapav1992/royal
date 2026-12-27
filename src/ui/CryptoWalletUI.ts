@@ -247,15 +247,15 @@ export class CryptoWalletUI {
       try {
         const payout = await chainPayouts.submit(request, this.code);
         if (payout) this.accepted(payout.id);
-        // The wallet is new: the same request waits on its card for the code from the letter, also one found without an answer.
-        else if (chainPayouts.letter?.id === request.id) { this.request = request; this.step = 'confirm'; }
+        // The wallet is new: the request waits on its card for the code from the letter, one sent before under a new number.
+        else if (chainPayouts.letter && !chainPayouts.pending) { this.request = chainPayouts.letter.request; this.step = 'confirm'; }
       } finally { this.firstSend = ''; }
     });
     // A wrong code is typed anew.
     this.code = '';
   }
   /** The request on the card goes to a wallet the casino does not know yet: its card asks for the code from the letter. */
-  private needsCode() { return !chainPayouts.pending && !!this.request && chainPayouts.letter?.id === this.request.id; }
+  private needsCode() { return !chainPayouts.pending && !!this.request && chainPayouts.letter?.request.id === this.request.id; }
   /** Why a fixed request would not pass now: its network or coin closed, or the limits or the balance changed since it was fixed. */
   private requestProblem(request: ChainPayoutRequest) {
     const network = chainPayouts.network(request.network);

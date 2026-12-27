@@ -669,16 +669,22 @@ for (const width of [1440, 390]) test(`a new wallet at ${width}px: the withdrawa
   await code.pressSequentially('6'); await code.press('Enter');
   await expect(message).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
   await expect(code).toHaveValue(''); await expect(confirm).toBeDisabled();
-  // An answer lost on its way: the request goes again with its own id, and the cashier asks for the code once more.
+  // The cashier refuses for a reason of its own: the code is used up, so the card asks for none until the request goes again.
+  await code.fill(side.code); side.post = 'refuse'; side.refusal = 'Превышен суточный лимит вывода в этой сети.'; await confirm.click();
+  await expect(message).toHaveText(side.refusal); await expect(code).toHaveCount(0); await expect(confirm).toBeEnabled();
+  await confirm.click(); await expect(code).toBeVisible();
+  expect(new Set(side.posts.map(post => post.id)).size).toBe(1); expect(side.voids).toHaveLength(0);
+  // An answer lost on its way: the first request may still arrive, so it is voided and the code is asked for under a new number.
   await code.fill(side.code); side.post = 'lose'; await confirm.click();
   await expect(page.locator('#cashier-payout-pending')).toBeVisible(); await expect(code).toHaveCount(0);
   await confirm.click(); await expect(code).toBeVisible();
   await code.fill(side.code); await confirm.click();
   await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
-  expect(new Set(side.posts.map(post => post.id)).size).toBe(1); expect(side.payouts).toHaveLength(1);
+  expect(side.voids.map(row => row.id)).toEqual([side.posts[0].id]); expect(side.payouts.map(row => row.id)).toEqual([side.posts.at(-1).id]);
+  expect(new Set(side.posts.map(post => post.id)).size).toBe(2);
   expect(Object.keys(side.posts[0]).sort()).toEqual(['address', 'amountUnits', 'id', 'network', 'token']);
-  expect(side.posts.at(-1)).toEqual({ ...side.posts[0], challenge: 'c'.repeat(64), code: side.code });
-  expect(side.letters.map(letter => Object.keys(letter).sort().join(','))).toEqual(['address,id,network', 'address,id,network', 'address,challenge,id,network']);
+  expect(side.posts.at(-1)).toEqual({ ...side.posts[0], id: side.payouts[0].id, challenge: 'c'.repeat(64), code: side.code });
+  expect(side.letters.map(letter => Object.keys(letter).sort().join(','))).toEqual([...Array(3).fill('address,id,network'), 'address,challenge,id,network']);
   // The wallet is known now.
   const sent = side.letters.length;
   await fill('10'); await confirm.click();

@@ -24,7 +24,8 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES,
+  WALLET_WATCH_MS, WALLET_WATCH_QUERIES, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
@@ -2324,9 +2325,39 @@ test('the background search of a network whose waiting payouts are proven up to 
   before = searching();
   f.advance(5_000); await f.step();
   assert.ok(searching() - before > 0, 'the last part of the history');
+  // The look at the casino wallet has the same blocks to read, ten ranges a step.
+  for (let i = 0; i < 5; i++) { f.advance(5_000); await f.step(); }
   before = searching();
   f.advance(MINUTE); await f.step();
   assert.equal(searching() - before, 0, 'caught up again');
+});
+
+test('the look at the casino wallet after a long stop goes on with every step, keeps what it read when a node refuses, and holds up no payout', async () => {
+  const f = await fixture(), player = await f.player(), range = BigInt(f.network.maxBlockRange);
+  const saved = async () => BigInt((await f.db.prepare('SELECT block FROM chain_wallet_watch').get())!.block as number);
+  await f.step();
+  const start = await saved(), transfers = f.primary.transfers.bind(f.primary);
+  let looks = 0, refuse = 4;
+  f.primary.transfers = async filter => {
+    if (!filter.recipients.length && ++looks === refuse) throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport');
+    return transfers(filter);
+  };
+  f.chain.head = start + range * 25n; f.chain.final = f.chain.head;
+  f.advance(WALLET_WATCH_MS); await f.step();
+  assert.deepEqual([looks, await saved()], [4, start + range * 3n], 'three ranges are read for good');
+  // The refused look comes again in its time; the payouts go on as if nothing was.
+  const view = await f.request(player, 10_000_000n);
+  f.advance(5_000); await f.step();
+  assert.equal(looks, 4);
+  assert.notEqual((await f.row(view.id)).state, 'queued');
+  looks = 0; refuse = 0;
+  f.advance(WALLET_WATCH_MS); await f.step();
+  assert.equal(looks, WALLET_WATCH_QUERIES);
+  assert.equal(await saved(), start + range * 13n);
+  for (const at of [23n, 25n]) { f.advance(5_000); await f.step(); assert.equal(await saved(), start + range * at); }
+  looks = 0;
+  f.advance(5_000); await f.step();
+  assert.equal(looks, 0, 'caught up');
 });
 
 test('a check hit whose search meets a provider of another chain or one behind tells the owner which provider, what went wrong and which check', async () => {
@@ -2794,8 +2825,8 @@ test('the form offers a wallet only while every deposit came from it, and the ow
   await from(await f.player(), stranger, 500_000_000n);
   assert.equal(await offered(player), checksumAddress(home));
 
-  const known = async (who: string, address: string, id = randomUUID()) => (await f.payouts.addressKnown(who, { id, network: 'base-sepolia', address })).known;
-  assert.deepEqual([await known(player, home), await known(player, stranger), await known(await f.player(), home)], [true, false, false]);
+  // The offer spares typing, not the code from a letter: whoever holds a stolen session could pay from their own wallet first.
+  assert.deepEqual(await f.payouts.addressKnown(player, { id: randomUUID(), network: 'base-sepolia', address: home }), { known: false });
   // The deposit address is public: whatever a stranger sends to it, more or less, on any network, never offers the stranger's wallet.
   for (const [units, network, end] of [[1_000_000n, 'base-sepolia'], [900_000_000n, 'base-sepolia'], [1_000_000n, 'base'], [50_000_000n, 'base-sepolia', 'returned'],
     [50_000_000n, 'base-sepolia', 'closed']] as const) {

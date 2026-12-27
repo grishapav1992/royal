@@ -37,9 +37,10 @@ const casino = createChainCasino(chain, store, payouts);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
 const pulse = new ServicePulse();
-const server = createPaymentApp(store, requestSecret, chain, sweeper, payouts, notices, casino, pulse).listen(port, listenHost());
+const server = createPaymentApp(store, requestSecret, chain, sweeper, payouts, notices, casino, pulse, outbox).listen(port, listenHost());
 const games = chain.config.games ? (id: string) => chainGatewayAvailable(chain.config, id) : undefined;
-const stopWorkers = startPaymentWorkers(store, { flush: pulse.watch('events', () => outbox.flush()) }, games);
+const moved = games && pulse.watch('games', () => store.moveToGames(games));
+const stopWorkers = startPaymentWorkers({ moveToGames: () => moved!() }, { flush: pulse.watch('events', () => outbox.flush()) }, games);
 // With the gateway off none of its loops run, so none is watched.
 const stopChain = !chain.config.enabled ? async () => {} : startChainGatewayWorker({ config: chain.config, scan: pulse.watch('deposits', () => chain.scan()),
   checkStep: pulse.watch('checks', () => chain.checkStep()), flush: pulse.watch('journal', () => chain.flush()) }, 5000, 60_000,

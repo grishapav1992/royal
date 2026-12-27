@@ -12,8 +12,8 @@ const LETTERS_OFF = 'Письма временно недоступны. Поп�
 const purpose = ({ network, address }: Wallet) => `payout:${createHash('sha256').update(network + '|' + address).digest('hex')}` as const;
 
 /**
- * A withdrawal to a wallet the casino has not seen with this player needs a code from a letter, so a stolen session alone takes no money out.
- * The payment service knows the wallets (ChainPayouts.addressKnown): the one all deposits came from and those confirmed before.
+ * The first withdrawal of a player to a wallet needs a code from a letter, so a stolen session alone takes no money out. The payment service
+ * keeps the wallets confirmed so (ChainPayouts.addressKnown), and money goes to them without another code.
  * Without the mail service a local or test server asks for nothing and a production server refuses such a withdrawal.
  */
 export class PayoutConfirmation {

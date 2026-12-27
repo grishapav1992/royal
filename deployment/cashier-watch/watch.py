@@ -2,8 +2,8 @@
 """Watchman of the cashier. It runs on another server than the cashier and writes to the owner when the cashier stops working.
 
 The cashier writes to the owner by itself about everything it sees. When it is down, or the whole server is, nobody would write: this
-program asks GET /healthz/cashier every two minutes and tells when several answers in a row are missing, once in six hours while it lasts,
-and when all is well again. It only reads that one address and only ever calls sendMessage of the bot: the bot is shared with the rest of
+program asks GET /healthz/cashier every two minutes and tells when several answers in a row are missing or too many of the last ones, once in
+six hours while it lasts, and when all is well again. It only reads that one address and only ever calls sendMessage of the bot: the bot is shared with the rest of
 the casino. The token stands in the request address, so no error or line printed here ever holds an address.
 """
 import argparse, json, os, re, stat, sys, tempfile, time, urllib.error, urllib.request
@@ -12,6 +12,10 @@ SETTINGS = '/etc/royal-cashier-watch/settings.json'
 STATE = '/var/lib/royal-cashier-watch/state.json'
 # A restart of the cashier during a release takes about a minute and must not wake anybody.
 FAILURES = 3
+# A cashier that works only now and then: this many missing answers among the last LOOKS.
+LOOKS, OFTEN = 15, 5
+# All is well again after this many good answers in a row.
+WELL = 3
 REMIND = 6 * 3600
 MAX_ANSWER = 64 * 1024
 TOKEN = re.compile(r'[1-9]\d{4,19}:[A-Za-z0-9_-]{30,128}')
@@ -65,17 +69,22 @@ def load_settings(path):
     return {'url': value['url'], 'chatId': value['chatId'], 'token': token}
 
 
+BLANK = {'looks': '', 'since': 0, 'ended': 0, 'told': 0, 'kind': ''}
+
+
 def load_state(path):
-    """failures in a row, since: the first of them, told: when the owner was written to about them (0: not yet)."""
+    """looks: the last answers, 1 is a missing one; since: when the trouble began; ended: the first good answer after it (0: none yet);
+    told: when the owner was written to about it (0: not yet), kind: what was told, see look()."""
     try:
         with open(path, encoding='utf-8') as source:
             value = json.load(source)
-        state = {key: value[key] for key in ('failures', 'since', 'told')}
-        if all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in state.values()):
+        state = {key: value[key] for key in BLANK}
+        if (re.fullmatch('[01]{0,%d}' % LOOKS, state['looks']) and state['kind'] in ('', 'mute', 'cashier', 'server')
+                and all(type(state[key]) is int and state[key] >= 0 for key in ('since', 'ended', 'told'))):
             return state
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return {'failures': 0, 'since': 0, 'told': 0}
+    return dict(BLANK)
 
 
 def save_state(path, state):
@@ -100,34 +109,62 @@ def lasted(seconds):
 
 
 def look(settings, ask=request):
-    """'ok', 'cashier': the game server answers and says the cashier does not work, or 'server': no such answer came."""
+    """'ok'; 'mute': the cashier works, but its messages to the owner do not arrive; 'cashier': the game server answers and says the cashier
+    does not work; 'server': no such answer came."""
     status, value = ask(settings['url'])
-    if value is not None and value.get('service') == 'royal-cashier':
-        return 'ok' if status == 200 and value.get('ok') is True else 'cashier'
-    return 'server'
+    if value is None or value.get('service') != 'royal-cashier':
+        return 'server'
+    if status == 200 and value.get('ok') is True:
+        return 'ok'
+    return 'mute' if value.get('state') == 'mute' else 'cashier'
 
 
 def down(what, state, now):
+    head = '🔴 Важно, сторож кассы' + (', повторно' if state['told'] else '') + '\n'
+    if what == 'mute':
+        return (head + 'Касса работает, но её сообщения сюда не доходят.\n'
+                + f'Так с {moscow(state["since"])}, уже {lasted(now - state["since"])}. О новых заявках и тревогах она сейчас не напишет: '
+                + 'смотри их в кабинете. Нужно проверить связь сервера с Телеграмом.')
     title = 'Сайт отвечает, но касса не работает.' if what == 'cashier' else 'Сервер казино не отвечает: сайт и касса недоступны.'
-    return ('🔴 Важно, сторож кассы' + (', повторно' if state['told'] else '') + f'\n{title}\n'
-            + f'Не работает с {moscow(state["since"])}, уже {lasted(now - state["since"])}. Пополнения и выводы стоят, сама касса об этом не напишет. '
-            + 'Деньги в кошельке казино остаются на месте. Нужно проверить сервер.')
+    if not state['looks'].endswith('1' * FAILURES):
+        missed = state['looks'].count('1')
+        title += f'\nЭто то проходит, то начинается снова: {missed} из последних {len(state["looks"])} проверок не удались.'
+    return (head + title + f'\nНе работает с {moscow(state["since"])}, уже {lasted(now - state["since"])}. Пополнения и выводы стоят, сама касса об этом '
+            + 'не напишет. Деньги в кошельке казино остаются на месте. Нужно проверить сервер.')
+
+
+def well(state):
+    what = 'Сообщения кассы снова доходят.' if state['kind'] == 'mute' else 'Касса снова работает.'
+    return f'🟢 Сторож кассы\n{what} Перерыв был с {moscow(state["since"])}, {lasted(state["ended"] - state["since"])}.'
 
 
 def step(settings, state, now, ask=request, send=None):
     """One look: the state to keep and whether every message that had to go was accepted."""
     send = send or (lambda text: tell(settings, text, ask))
     what = look(settings, ask)
+    over = state['looks'].endswith('0' * WELL)
     if what == 'ok':
-        if state['told'] and not send(f'🟢 Сторож кассы\nКасса снова работает. Не работала с {moscow(state["since"])}, {lasted(now - state["since"])}.'):
-            return state, False
-        return {'failures': 0, 'since': 0, 'told': 0}, True
-    state = {'failures': state['failures'] + 1, 'since': state['since'] or now, 'told': state['told']}
-    if state['failures'] < FAILURES or state['told'] and now - state['told'] < REMIND:
+        state = {**state, 'looks': (state['looks'] + '0')[-LOOKS:], 'ended': state['ended'] or now}
+        if state['told']:
+            if not state['looks'].endswith('0' * WELL):
+                return state, True
+            # The end the owner could not be told yet is told with a later look, unless a new trouble begins before.
+            return (dict(BLANK), True) if send(well(state)) else (state, False)
+        return state if '1' in state['looks'] else dict(BLANK), True
+    if over:
+        # The last trouble was over, also when Telegram did not take the message about it: this is a new one.
+        state = dict(BLANK, looks='' if state['told'] else state['looks'])
+    state = {**state, 'looks': (state['looks'] + '1')[-LOOKS:], 'since': state['since'] or now, 'ended': 0}
+    row = state['looks'].endswith('1' * FAILURES)
+    # The cashier stopped after the owner heard only of its messages: that is news, whenever the last one went.
+    worse = state['kind'] == 'mute' and what != 'mute' and row
+    if state['told'] and not worse and now - state['told'] < REMIND or not state['told'] and not row and state['looks'].count('1') < OFTEN:
         return state, True
+    if worse:
+        state = {**state, 'told': 0}
     if not send(down(what, state, now)):
         return state, False
-    return {**state, 'told': now}, True
+    return {**state, 'told': now, 'kind': what}, True
 
 
 def tell(settings, text, ask=request):
@@ -153,8 +190,8 @@ def main():
         return
     state, told = step(settings, load_state(options.state), int(time.time()))
     save_state(options.state, state)
-    if state['failures']:
-        print(f'cashier does not answer: {state["failures"]} in a row')
+    if state['looks'].endswith('1'):
+        print('cashier does not work: ' + state['looks'])
     if not told:
         raise SystemExit('Telegram did not accept the message; the next look tries again')
 

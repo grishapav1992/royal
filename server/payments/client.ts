@@ -16,11 +16,13 @@ export function paymentClientConfig(env: NodeJS.ProcessEnv = process.env): Payme
   } else if (config.requestSecret || config.eventSecret) throw new Error('Configure PAYMENTS_SERVICE_URL with the service secrets');
   return config;
 }
+/** ok: the cashier works; mute: it does, but its messages to the owner do not arrive; down: it does not. */
+export type CashierWork = 'ok' | 'mute' | 'down';
 /** The answer about the payment service is asked anew after this time, however often somebody outside asks. */
 const WORKS_MS = 5000;
 export class PaymentClient {
   readonly ready = Promise.resolve();
-  private asked?: { at: number; answer: Promise<boolean> };
+  private asked?: { at: number; answer: Promise<CashierWork> };
   constructor(readonly config: PaymentClientConfig, private credits: PaymentCredits, private fetcher: typeof fetch = fetch) {}
   private async call(action: string, userId: string, value?: unknown) {
     if (!this.config.url) throw new CryptoError(503, 'Криптовалютные платежи еще не подключены.');
@@ -40,20 +42,21 @@ export class PaymentClient {
     return row;
   }
   /** The payment service answers and all its loops work (GET /healthz/loops). A service that is not connected does not. */
-  works(): Promise<boolean> {
+  works(): Promise<CashierWork> {
     const now = Date.now();
     if (!this.asked || now - this.asked.at >= WORKS_MS) this.asked = { at: now, answer: this.loops() };
     return this.asked.answer;
   }
-  private async loops() {
-    if (!this.config.url) return false;
+  private async loops(): Promise<CashierWork> {
+    if (!this.config.url) return 'down';
     try {
       const response = await this.fetcher(new URL('/healthz/loops', this.config.url), { redirect: 'error', signal: AbortSignal.timeout(8000) });
-      const row = await response.json() as { ok?: unknown; silent?: unknown };
-      if (response.ok && row?.ok === true) return true;
+      const row = await response.json() as { ok?: unknown; silent?: unknown; mute?: unknown };
+      if (response.ok && row?.ok === true) return 'ok';
       console.error(JSON.stringify({ event: 'cashier-not-working', silent: Array.isArray(row?.silent) ? row.silent.slice(0, 12).map(part => String(part).slice(0, 20)) : [] }));
+      if (row?.mute === true && Array.isArray(row.silent) && !row.silent.length) return 'mute';
     } catch { console.error(JSON.stringify({ event: 'cashier-not-answering' })); }
-    return false;
+    return 'down';
   }
   async snapshot(userId: string) {
     if (!this.config.url) return { state: 'disabled' as const };

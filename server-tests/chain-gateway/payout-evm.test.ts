@@ -285,7 +285,7 @@ test('a database restored from a backup taken before the payout was signed: the 
   assert.deepEqual(await g.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
-test('a restored database with a saved nonce: the transfer is found before signing, never sent again; the network stops at the next signing until the owner resumes it', async () => {
+test('a restored database with a saved nonce: the transfer is found before signing, never sent again; the network is found stopped at once until the owner resumes it', async () => {
   const f = await setup({ playerDailyWithdrawals: 2 });
   await f.fund(f.node.usdc, 1_000_000_000n);
   const player = await f.player(300_000_000n);
@@ -306,19 +306,19 @@ test('a restored database with a saved nonce: the transfer is found before signi
   assert.deepEqual([row.state, JSON.parse(row.review)], ['approval', ['transfer']]);
   assert.equal(g.codes('payout-found').length, 1);
   assert.equal(f.ours().length, 2);
-  // The next payout to be signed meets the nonce the newer database used: the network stops before signing anything.
+  // The nonce the newer database used is ahead of the saved one: the look at the key stops the network before anything is asked of it.
   // Another player, credited under a deposit key the restored database has not seen (g counts its deposits from one again).
   const other = randomUUID();
   await restored.prepare('INSERT INTO accounts VALUES (?)').run(other);
   await g.wallet.creditChainDeposit(other, randomUUID(), 'base-sepolia:0x' + 'e'.repeat(64) + ':0', String(100_000_000n), { currency: 'usdc' }, async () => {});
-  const next = await g.request(other, 5_000_000n);
-  await g.drive(3);
   const stop = (await restored.prepare('SELECT stopped_reason,stop_seq FROM chain_payout_networks').get())!;
   assert.ok(stop.stopped_reason);
   assert.equal(g.codes('payout-key').length, 1);
-  assert.equal((await g.txs(next.id)).length, 0);
+  await assert.rejects(g.request(other, 5_000_000n), /сейчас недоступен/);
+  await g.drive(3);
   assert.equal(f.ours().length, 2);
   await g.payouts.resume(randomUUID(), { commandId: randomUUID(), network: 'base-sepolia', stopSeq: Number(stop.stop_seq), reason: 'База восстановлена из копии' });
+  const next = await g.request(other, 5_000_000n);
   await g.drive(8);
   row = await g.row(view.id);
   assert.deepEqual([row.state, JSON.parse(row.review)], ['approval', ['transfer']]);

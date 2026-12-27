@@ -49,8 +49,8 @@ export type ChainNetworkStatus = { id: string; name: string;
    * not counted. Absent in an older report.
    */
   risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; crediting: number; frozen: number;
-    /** Transfers below the smallest deposit nobody is asked about yet. Absent in an older report. */
-    small?: number; units: string; addresses: number; stranded?: { units: string; addresses: number } };
+    /** Transfers below the smallest deposit nobody is asked about: until they reach it together, or until the checks of a new day. Absent in an older report. */
+    small?: number; tomorrow?: number; units: string; addresses: number; stranded?: { units: string; addresses: number } };
   /**
    * Deposits credited at the safe block (owner decision of 17.12.2026), present while the network credits there (creditAt) or has such
    * deposits: provisional ones not final yet (units: their credited money, stuck: those without a clear finality answer after 10 checks,

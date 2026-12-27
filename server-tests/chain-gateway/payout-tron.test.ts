@@ -320,8 +320,8 @@ test('a stolen payout key is found on TRON while nobody asks for a payout: the v
   assert.equal(await f.paid(OTHER), 7n, 'the thief is paid within the limits of the vault');
   await f.drive(4);
   assert.deepEqual(await f.stop(), { stopped_reason: 'foreign transaction at nonce 1', pause_state: 'paused' }, f.lines.join('\n'));
-  const told = f.codes('casino-outflow') as ChainAlertInput[];
-  assert.deepEqual(told.map(a => [a.params?.units, a.params?.token, a.params?.address]), [[String(7n * USD), 'USDT', tronAddress(OTHER)]]);
+  const told = (await f.db.prepare("SELECT params FROM chain_alerts WHERE code='casino-outflow'").all()).map(row => JSON.parse(String(row.params)));
+  assert.deepEqual(told.map(a => [a.units, a.token, a.address]), [[String(7n * USD), 'USDT', tronAddress(OTHER)]]);
 });
 
 test('a number taken past the service while a payment waits: its attempt fails in a block, the payout goes to the owner and payouts stop', async () => {
@@ -391,21 +391,20 @@ test('the vault is checked before anything is signed: its payer, its limits agai
 
 test('the wallet offered for a withdrawal is one of the same kind of network', async () => {
   const f = await setup(), player = await f.player();
-  const deposit = async (network: string, sender: string, who = player) => f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,
-    raw_amount,units,state,sender,created_at) VALUES (?,?,?,?,'USDT',?,?,0,1,?,'1000000',1000000,'credited',?,?)`).run(randomUUID(), network, who, DESTINATION, f.usdt,
+  const deposit = async (network: string, sender: string) => f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,
+    raw_amount,units,state,sender,created_at) VALUES (?,?,?,?,'USDT',?,?,0,1,?,'1000000',1000000,'credited',?,?)`).run(randomUUID(), network, player, DESTINATION, f.usdt,
     '0x' + randomUUID().replaceAll('-', '').repeat(2), '0x' + '1'.repeat(64), sender, f.now);
   await deposit('tron-nile', DESTINATION);
   await deposit('base-sepolia', OTHER);
   assert.equal((await f.payouts.player(player)).networks[0].depositSender, tronAddress(DESTINATION));
   const only = async (network: string) => (await f.db.prepare(ONLY_SENDER_SQL).get(player, network, network))?.sender;
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia'), await only('tron')], [DESTINATION, OTHER, undefined]);
-  // Without a code: only while the player never paid on a network of the other kind. Whoever holds a stolen session could pay there first.
+  // Confirmed with a code on TRON: known there, for this player and this wallet only, and not on the networks of the other kind.
   const known = async (who: string, address: string) => (await f.payouts.addressKnown(who, { id: randomUUID(), network: 'tron-nile', address: tronAddress(address) })).known;
-  const single = await f.player();
-  await deposit('tron-nile', DESTINATION, single);
-  assert.deepEqual([await known(player, DESTINATION), await known(single, DESTINATION), await known(single, OTHER)], [false, true, false]);
+  assert.equal(await known(player, DESTINATION), false);
   await f.payouts.confirmAddress(player, { network: 'tron-nile', address: tronAddress(DESTINATION) });
-  assert.deepEqual([await known(player, DESTINATION), await known(player, OTHER)], [true, false]);
+  assert.deepEqual([await known(player, DESTINATION), await known(player, OTHER), await known(await f.player(), DESTINATION)], [true, false, false]);
+  assert.deepEqual(await f.db.prepare('SELECT tron,address FROM chain_payout_addresses').all(), [{ tron: true, address: DESTINATION }]);
   await deposit('tron-nile', OTHER);
   assert.deepEqual([await only('tron-nile'), await only('base-sepolia')], [undefined, OTHER]);
 });

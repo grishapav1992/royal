@@ -121,8 +121,8 @@ const server = defineServer({
     });
     // For the watchman on the other host (deployment/cashier-watch): only whether the cashier works, nothing about it.
     app.get('/healthz/cashier', async (_req, res) => {
-      const ok = await accounts.cryptoWallet.works();
-      res.setHeader('Cache-Control', 'no-store'); res.status(ok ? 200 : 503).json({ ok, service: 'royal-cashier' });
+      const state = await accounts.cryptoWallet.works();
+      res.setHeader('Cache-Control', 'no-store'); res.status(state === 'ok' ? 200 : 503).json({ ok: state === 'ok', state, service: 'royal-cashier' });
     });
     installGameModuleAssets(app);
     // The frontend host serves the client bundle in the split topology.

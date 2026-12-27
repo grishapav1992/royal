@@ -155,7 +155,7 @@ function finalityText(f:NonNullable<ChainNetworkStatus['finality']>){
 /** The deposit risk check of a network in one line: its settings and how many deposits it holds. */
 function depositRiskText(r:NonNullable<ChainNetworkStatus['risk']>){
   const mode=r.mode==='misttrack'?`MistTrack, порог ${count(r.holdScore??0)}`:r.mode==='testnet-skip'?'выключена (тестовая сеть)':'настройки не позволяют проверку, пополнения ждут решения';
-  const held=[r.checking?`проверяются ${count(r.checking)}`:'',r.small?`мелкие, копятся до проверки ${count(r.small)}`:'',r.review?`ждут решения ${count(r.review)} на ${money(r.units)} USD`:'',
+  const held=[r.checking?`проверяются ${count(r.checking)}`:'',r.small?`мелкие, копятся до проверки ${count(r.small)}`:'',r.tomorrow?`мелкие, ждут завтрашних проверок ${count(r.tomorrow)}`:'',r.review?`ждут решения ${count(r.review)} на ${money(r.units)} USD`:'',
     r.crediting?`зачисляются по твоему решению ${count(r.crediting)}`:'',r.frozen?`заморожено ${count(r.frozen)}`:'',
     r.addresses?`адресов без сбора ${count(r.addresses)}`:''].filter(Boolean).join(', ');
   return h(mode+(held?'; '+held:''));

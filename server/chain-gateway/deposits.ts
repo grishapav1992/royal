@@ -569,7 +569,8 @@ export class ChainDepositStore {
       // Deposits held by the risk check: counts per network, also of the addresses the sweeper leaves alone because of them (a deposit a sweep
       // already moved, at or below the sweep mark of its address and token, no longer stops sweeps there). Waiting for the owner means no
       // decision yet; a credit the owner decided and the service still finishes is counted apart.
-      checks: await db.prepare(`SELECT k.network,count(*) FILTER (WHERE k.state='checking' AND k.waits IS NULL) AS checking,count(*) FILTER (WHERE k.waits IS NOT NULL AND k.state='checking') AS small,
+      checks: await db.prepare(`SELECT k.network,count(*) FILTER (WHERE k.state='checking' AND k.waits IS NULL) AS checking,count(*) FILTER (WHERE k.waits='small' AND k.state='checking') AS small,
+          count(*) FILTER (WHERE k.waits='share' AND k.state='checking') AS tomorrow,
           count(*) FILTER (WHERE k.state='review' AND k.decision IS NULL) AS review,count(*) FILTER (WHERE k.state='review' AND k.decision='credit') AS crediting,
           count(*) FILTER (WHERE k.state='frozen') AS frozen,coalesce(sum(k.units) FILTER (WHERE k.state='review' AND k.decision IS NULL),0)::text AS units,
           count(DISTINCT k.contract||k.address) FILTER (WHERE (k.state<>'checking' OR k.waits IS NULL) AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log))) AS addresses
@@ -663,7 +664,8 @@ export class ChainDepositStore {
         // A network that never ran its daily pass has no next time yet: it runs on the next step.
         safety: { running: !!state && state.pass_to !== null, startedAt: time(state?.pass_started_at),
           nextAt: state && Number(state.safety_next_at) > 0 ? Number(state.safety_next_at) : null },
-        risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), small: Number(held?.small ?? 0), review: Number(held?.review ?? 0),
+        risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), small: Number(held?.small ?? 0),
+          tomorrow: Number(held?.tomorrow ?? 0), review: Number(held?.review ?? 0),
           crediting: Number(held?.crediting ?? 0), frozen: Number(held?.frozen ?? 0), units: String(held?.units ?? '0'), addresses: Number(held?.addresses ?? 0),
           stranded: { units: String(stranded.get(network.id)?.units ?? '0'), addresses: Number(stranded.get(network.id)?.addresses ?? 0) } },
         ...(network.creditAt === 'safe' || f ? { finality: { creditAt: network.creditAt ?? 'finalized', provisional: Number(f?.provisional ?? 0),
@@ -1140,9 +1142,10 @@ export class ChainDepositStore {
     const share = riskShares(budget);
     const mine = Number((await db.prepare('SELECT requests FROM chain_risk_players WHERE day=? AND account_id=?').get(day, accountId))?.requests ?? 0);
     if (mine >= (small ? share.playerSmall : share.player)) return 'share';
-    if (small && Number((await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day))?.requests ?? 0) >= share.small) return 'share';
-    const row = await db.prepare(`INSERT INTO chain_risk_usage(day,requests,updated_at) VALUES (?,1,?) ON CONFLICT (day) DO UPDATE
-      SET requests=chain_risk_usage.requests+1,updated_at=excluded.updated_at WHERE chain_risk_usage.requests<? RETURNING requests`).get(day, now, budget);
+    if (small && Number((await db.prepare('SELECT small FROM chain_risk_usage WHERE day=?').get(day))?.small ?? 0) >= share.small) return 'share';
+    const row = await db.prepare(`INSERT INTO chain_risk_usage(day,requests,small,updated_at) VALUES (?,1,?,?) ON CONFLICT (day) DO UPDATE
+      SET requests=chain_risk_usage.requests+1,small=chain_risk_usage.small+excluded.small,updated_at=excluded.updated_at
+      WHERE chain_risk_usage.requests<? RETURNING requests`).get(day, small ? 1 : 0, now, budget);
     const used = row ? Number(row.requests) : Number((await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day))?.requests ?? budget);
     const level = used >= budget ? 100 : used >= Math.ceil(budget * RISK_BUDGET_WARN_PERCENT / 100) ? 90 : 0;
     if (level === 100) this.riskSpentDay = day;

@@ -14,9 +14,9 @@ export class ServicePulse {
   constructor(private now = Date.now) {}
 
   /** The step of a loop, counted from now on: silence is measured from the start of the service. */
-  watch(part: string, step: () => Promise<void>): () => Promise<void> {
+  watch<T>(part: string, step: () => Promise<T>): () => Promise<T> {
     this.last.set(part, this.now());
-    return async () => { await step(); this.last.set(part, this.now()); };
+    return async () => { const value = await step(); this.last.set(part, this.now()); return value; };
   }
   loop<T extends Loop>(part: string, loop: T | undefined): Loop | undefined {
     return loop && { step: this.watch(part, () => loop.step()), stop: () => loop.stop() };
