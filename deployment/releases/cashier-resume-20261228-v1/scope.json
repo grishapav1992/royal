@@ -1,0 +1,15 @@
+{
+  "changed": {
+    "server/chain-gateway/deposits.ts": "7cab6624bd5e42cd5b374d4664cbd7c21d4934dbf0edc3794156485792ed3f50"
+  },
+  "bases": {
+    "server/chain-gateway/deposits.ts": "ca57b3b457512643152e4ce652a36561826940317afe92b9adebe2ce109d3165"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}
