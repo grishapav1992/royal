@@ -8,8 +8,8 @@ function accountIds(name: 'FINANCE_ADMIN_ACCOUNT_IDS' | 'SUPPORT_OPERATOR_ACCOUN
   return new Set(ids);
 }
 export const adminIds = (env: NodeJS.ProcessEnv = process.env) => accountIds('FINANCE_ADMIN_ACCOUNT_IDS', env);
-/** Who answers the tickets of the support: every administrator and the employees named as operators, who see nothing else of the cabinet. */
-export const supportStaffIds = (env: NodeJS.ProcessEnv = process.env) => new Set([...adminIds(env), ...accountIds('SUPPORT_OPERATOR_ACCOUNT_IDS', env)]);
+/** Employees who only answer the tickets of the support and see nothing else of the cabinet. The owner names others in the cabinet (server/support/settings.ts). */
+export const supportOperatorIds = (env: NodeJS.ProcessEnv = process.env) => accountIds('SUPPORT_OPERATOR_ACCOUNT_IDS', env);
 export function requireFinanceAdmin(actor: unknown, ids = adminIds()): asserts actor is string {
   if (typeof actor !== 'string' || !ids.has(actor)) throw new CryptoError(403, 'Доступ к финансовому кабинету закрыт.');
 }

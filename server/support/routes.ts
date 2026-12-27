@@ -3,17 +3,20 @@ import sharp from 'sharp';
 import { accounts, allowedOrigin, AuthError, cookieToken, type AccountStore } from '../accounts';
 import { AdminConfirmation } from '../admin/confirmation';
 import { logFailure } from '../admin/failure';
-import { adminIds, supportStaffIds } from '../admin/validation';
+import { adminIds, supportOperatorIds } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
 import { signupAddress } from '../signupLimit';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
-import { SUPPORT_FILE_BYTES, SUPPORT_FILES_MAX, SUPPORT_FILE_TYPES, SUPPORT_PATH, type DeskPlayer, type DeskTicket, type SupportState } from '../../src/shared/support';
+import { SUPPORT_FILE_BYTES, SUPPORT_FILES_MAX, SUPPORT_FILE_TYPES, SUPPORT_PATH, type DeskPlayer, type DeskSettings, type DeskTicket, type DeskTrial, type DeskTrialAnswer, type SupportState } from '../../src/shared/support';
 import { SupportAssistant } from './assistant';
 import type { SupportFacts } from './facts';
 import type { SupportLetters } from './letter';
-import { SupportStore } from './store';
+import { supportHints, SupportSettings } from './settings';
+import { supportText, SupportStore } from './store';
 
 const DESK = '/api/admin/support', SWEEP_MS = 3_600_000;
+/** What the assistant knows about the player in a trial of the owner. */
+const NOBODY = JSON.stringify({ note: 'Вопрос задаёт администратор клуба, чтобы проверить ответ. Сведений об игроке нет: ни баланса, ни операций, ни промокодов. Отвечай как игроку, по справке.' });
 const known = (error: unknown): error is AuthError | CryptoError => error instanceof AuthError || error instanceof CryptoError;
 const fields = (req: Request, ...names: string[]) => {
   const body = req.body;
@@ -77,7 +80,7 @@ const sendPicture = (res: express.Response, body: Buffer) => {
   res.setHeader('Content-Type', 'image/webp'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Security-Policy', "default-src 'none'"); res.end(body);
 };
 
-export type SupportOptions = { store?: AccountStore; support?: SupportStore; assistant?: SupportAssistant; facts: SupportFacts; confirmation?: AdminConfirmation;
+export type SupportOptions = { store?: AccountStore; support?: SupportStore; settings?: SupportSettings; assistant?: SupportAssistant; facts: SupportFacts; confirmation?: AdminConfirmation;
   letters?: SupportLetters; env?: NodeJS.ProcessEnv; worker?: boolean };
 
 /** The chat of the players and the desk of the operator. The desk is mounted before the finance cabinet, which answers 404 for unknown paths. */
@@ -85,15 +88,34 @@ export function installSupport(app: Application, options: SupportOptions) {
   const store = options.store ?? accounts, support = options.support ?? new SupportStore(store), assistant = options.assistant ?? new SupportAssistant();
   const { facts, letters, env = process.env, confirmation = new AdminConfirmation(store) } = options;
 
+  const owners = adminIds(env), settings = options.settings ?? new SupportSettings(store, support.limits, supportOperatorIds(env));
+
   // ---- The assistant ----
+  const handing = new Map<string, Promise<void>>();
+  /** The message itself and the news asked for beside it share one answer. */
+  const handOver = (accountId: string) => {
+    const work = handing.get(accountId) ?? makeTicket(accountId).finally(() => handing.delete(accountId));
+    handing.set(accountId, work); return work;
+  };
+  /** The assistant is switched off: the question becomes a ticket. When the tickets of the day are used up, the button under the line says so. */
+  const makeTicket = async (accountId: string) => {
+    if (!await support.owed(accountId)) return;
+    try { await support.callOperator(accountId, true); }
+    catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      await support.answer(accountId, (await support.history(accountId)).upTo, { text: '', note: 'unavailable', offer: true });
+    }
+  };
   const thinking = new Set<string>(), running = new Set<Promise<void>>(); let stopped = false;
   const answer = async (accountId: string, address: string) => {
     const [{ talk, upTo }, data] = await Promise.all([support.history(accountId), facts.forAssistant(accountId)]), question = talk.filter(line => line.player).at(-1);
     if (!question) return;
+    const { assistant: on, hints, limits } = await settings.read();
+    if (!on) return handOver(accountId);
     if (!assistant.available) return support.answer(accountId, upTo, { text: '', note: 'unavailable', offer: true });
     // An account that has brought no money costs nothing to make, so such accounts are also counted by their address.
-    const newcomer = data.paid ? undefined : address, allowed = await support.consume(accountId, newcomer);
-    const reply = allowed === 'ok' ? await assistant.ask(data.text, talk) : undefined;
+    const newcomer = data.paid ? undefined : address, allowed = await support.consume(accountId, newcomer, limits);
+    const reply = allowed === 'ok' ? await assistant.ask(data.text, talk, hints) : undefined;
     if (!reply && allowed === 'ok') await support.release(accountId, newcomer);
     if (!reply) return support.answer(accountId, upTo, { text: '', note: allowed === 'account' ? 'limit' : 'unavailable', offer: true });
     return support.answer(accountId, upTo, { text: reply.reply, offer: reply.next === 'offer', operation: reply.operation === null ? undefined : data.operations[reply.operation] },
@@ -125,9 +147,11 @@ export function installSupport(app: Application, options: SupportOptions) {
   const player = (run: (accountId: string, req: Request, res: express.Response) => Promise<unknown>) => answered('support', (req, res) => run(res.locals.accountId, req, res));
   /** An answer owed since before a restart is taken up again as soon as the page asks. */
   const state = async (accountId: string, req: Request): Promise<SupportState> => {
-    const owed = await support.owed(accountId), view = await support.view(accountId);
+    const { assistant: on } = await settings.read(); let owed = await support.owed(accountId);
+    if (owed && !on) { await handOver(accountId); owed = false; }
+    const view = await support.view(accountId);
     if (owed) think(accountId, signupAddress(req.ip));
-    return { ...view, thinking: owed && !view.ticket, letters: !!letters };
+    return { ...view, thinking: owed && !view.ticket, letters: !!letters, assistant: on };
   };
   app.get(SUPPORT_PATH, player(state));
   app.get(SUPPORT_PATH + '/unread', player(accountId => support.unread(accountId)));
@@ -158,17 +182,17 @@ export function installSupport(app: Application, options: SupportOptions) {
   app.use(SUPPORT_PATH, (_req, res) => { res.status(405).json({ error: 'Операция не поддерживается.' }); });
 
   // ---- The desk ----
-  const owners = adminIds(env), staff = supportStaffIds(env);
+  const operator = async (accountId: string) => owners.has(accountId) || settings.isOperator(accountId);
   app.use(DESK, async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie'); res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
       if (!allowedOrigin(req.get('origin'))) throw new AuthError(403, 'Источник запроса не разрешён.');
       const session = await store.session(cookieToken(req.headers.cookie));
       if (!session) throw new AuthError(401, 'Войди в аккаунт оператора.');
-      if (!staff.has(session.account.id)) throw new AuthError(403, 'Доступ к заявкам закрыт.');
+      if (!await operator(session.account.id)) throw new AuthError(403, 'Доступ к заявкам закрыт.');
       if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id)) throw new AuthError(403, 'Обнови кабинет и повтори действие.');
       await confirmation.entered(session.hash, req.query.watch === '1');
-      res.locals.actorId = session.account.id; next();
+      res.locals.actorId = res.locals.accountId = session.account.id; res.locals.session = session.hash; next();
     } catch (error) {
       res.status(known(error) ? error.status : 503).json({ error: known(error) ? error.message : 'Кабинет временно недоступен.', ...(error instanceof AuthError && error.code ? { code: error.code } : {}) });
     }
@@ -195,11 +219,37 @@ export function installSupport(app: Application, options: SupportOptions) {
   }));
   app.post(DESK + '/tickets/:number/status', desk(async (actor, req) => { const id = number(req), { status, basis } = fields(req, 'status', 'basis'); await support.setStatus(actor, id, status, basis); return ticket(actor, id); }));
   app.post(DESK + '/tickets/:number/mute', desk(async (actor, req) => { const id = number(req); await support.mute(actor, id, fields(req, 'muted').muted); return ticket(actor, id); }));
+
+  // ---- «Настройки», for the owner only ----
+  app.use(DESK + '/settings', (_req, res, next) => { if (owners.has(res.locals.actorId)) next(); else res.status(403).json({ error: 'Настройки поддержки меняет только администратор.' }); });
+  const shown = async (): Promise<DeskSettings> => {
+    const [{ assistant: on, hints, limits }, usedToday, operators] = await Promise.all([settings.read(), support.usedToday(), settings.operators()]);
+    return { assistant: on, connected: assistant.available, hints, ...limits, usedToday, operators };
+  };
+  app.get(DESK + '/settings', desk(shown));
+  app.post(DESK + '/settings/assistant', desk(async (actor, req) => { await settings.setAssistant(actor, fields(req, 'on').on); return shown(); }));
+  app.post(DESK + '/settings/hints', desk(async (actor, req) => { const { hints, basis } = fields(req, 'hints', 'basis'); await settings.setHints(actor, hints, basis); return shown(); }));
+  app.post(DESK + '/settings/limits', desk(async (actor, req) => { const { accountDaily, globalDaily } = fields(req, 'accountDaily', 'globalDaily'); await settings.setLimits(actor, accountDaily, globalDaily); return shown(); }));
+  // A new operator reads the letters of the players, so it takes the same code as money does.
+  app.post(DESK + '/settings/operators', desk(async (actor, req, res) => { const { email } = fields(req, 'email'); await confirmation.require(res.locals.session); await settings.addOperator(actor, email, owners); return shown(); }));
+  app.post(DESK + '/settings/operators/remove', desk(async (actor, req) => { await settings.removeOperator(actor, fields(req, 'id').id); return shown(); }));
+  /** Paid like a question of a player, but outside the questions of the day; so it has limits of its own. */
+  app.post(DESK + '/settings/try', perMinute(10), perMinute(100, 86_400_000, 'Сегодня уже много проверок. Остальные можно сделать завтра.'), desk(async (_actor, req): Promise<DeskTrial> => {
+    const body = fields(req, 'question', 'hints'), question = supportText(body.question, true), draft = supportHints(body.hints), { hints } = await settings.read();
+    if (!assistant.available) throw new AuthError(503, 'Нейросеть не подключена, проверить ответ нельзя.');
+    const ask = async (words: string): Promise<DeskTrialAnswer> => {
+      const reply = await assistant.ask(NOBODY, [{ player: true, text: question, files: 0, pictures: [] }], words);
+      return reply ? { text: reply.reply, next: reply.next } : null;
+    };
+    const [saved, edited] = await Promise.all([ask(hints), draft === hints ? undefined : ask(draft)]);
+    if (!saved && !edited) throw new AuthError(503, 'Помощник не ответил: оба сервиса молчат. Повтори через минуту.');
+    return { saved, ...(edited === undefined ? {} : { edited }) };
+  }));
   app.use(DESK, badBody);
   app.use(DESK, (_req, res) => { res.status(404).json({ error: 'Действие не найдено.' }); });
 
   const sweep = () => support.sweep().catch(error => logFailure('support-sweep', error));
   const timer = options.worker === false ? undefined : setInterval(sweep, SWEEP_MS); timer?.unref();
-  return { support, /** Waits a little for the answers already paid for. */
+  return { support, settings, /** Who answers the tickets: the owners and the employees. */ operator, /** Waits a little for the answers already paid for. */
     stop: async () => { stopped = true; clearInterval(timer); await Promise.race([Promise.allSettled([...running]), new Promise(resolve => setTimeout(resolve, 5000).unref())]); } };
 }

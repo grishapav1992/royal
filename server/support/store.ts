@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { accounts, AuthError, type AccountStore } from '../accounts';
 import type { DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
-import { SUPPORT_FILES_MAX, SUPPORT_STATUSES, SUPPORT_TEXT_MAX, type DeskFilter, type DeskList, type DeskMessage, type DeskRow, type SupportFile, type SupportMessage,
+import { newcomerQuestions, newcomerQuestionsTogether, SUPPORT_FILES_MAX, SUPPORT_STATUSES, SUPPORT_TEXT_MAX, type DeskFilter, type DeskList, type DeskMessage, type DeskRow, type SupportFile, type SupportMessage,
   type SupportNote, type SupportOperation, type SupportReason, type SupportStatus, type SupportTicket } from '../../src/shared/support';
 
 // The questions of the players, the tickets made of them and the pictures. A question starts with the assistant and has no ticket;
@@ -27,7 +27,7 @@ const NEW_ACCOUNT_MS = 7 * DAY, NEW_FILES_KEPT = 9, NEW_FILES_BYTES = ALL_FILES_
  * A newcomer is a player without a real deposit or withdrawal. Accounts cost nothing, so newcomers get a third of the questions, share twice
  * the questions of one player per network address, and leave the last 30% of the club's questions to the others.
  */
-const newcomerLimits = ({ accountDaily, globalDaily }: SupportLimits) => ({ account: Math.ceil(accountDaily / 3), address: accountDaily * 2, all: Math.floor(globalDaily * 0.7) });
+const newcomerLimits = ({ accountDaily, globalDaily }: SupportLimits) => ({ account: newcomerQuestions(accountDaily), address: accountDaily * 2, all: newcomerQuestionsTogether(globalDaily) });
 
 export type SupportLimits = { accountDaily: number; globalDaily: number };
 export function supportLimits(env: NodeJS.ProcessEnv = process.env): SupportLimits {
@@ -216,16 +216,16 @@ export class SupportStore {
       });
     });
   }
-  /** Makes a ticket of the talk; an existing one is returned as it is. */
-  async callOperator(accountId: string): Promise<SupportTicket> {
+  /** Makes a ticket of the talk; an existing one is returned as it is. off: the assistant is switched off, so the newest question made it, not the player. */
+  async callOperator(accountId: string, off = false): Promise<SupportTicket> {
     return this.own(accountId, async () => {
       const ticket = await this.shownTicket(accountId);
       if (ticket) return { number: ticket.number, status: ticket.status };
       await this.mayWrite(accountId);
-      const rows = await this.talk(accountId), first = rows.filter(row => row.author === 'player').at(-1);
+      const rows = await this.talk(accountId), first = rows.filter(row => row.author === 'player').at(off ? 0 : -1);
       if (!first) throw new AuthError(400, 'Сначала напиши вопрос, и мы передадим его оператору.');
       const failed = rows[0].author === 'note';
-      return this.create(accountId, { reason: failed ? 'failed' : 'person', topic: String(first.text), why: '' });
+      return this.create(accountId, { reason: off ? 'off' : failed ? 'failed' : 'person', topic: String(first.text), why: '' });
     });
   }
   private async create(accountId: string, { reason, topic, why }: Handover): Promise<SupportTicket> {
@@ -282,17 +282,21 @@ export class SupportStore {
     return calls;
   }
   /** Reserves one question to the paid service. newcomer: the address of a player who has not brought money yet. */
-  async consume(accountId: string, newcomer?: string): Promise<'ok' | 'account' | 'global'> {
+  async consume(accountId: string, newcomer?: string, limits = this.limits): Promise<'ok' | 'account' | 'global'> {
     await this.ready;
-    const today = utcDay(this.now()), fresh = newcomer === undefined ? undefined : newcomerLimits(this.limits);
+    const today = utcDay(this.now()), fresh = newcomer === undefined ? undefined : newcomerLimits(limits);
     return this.db.transaction(async () => {
       const row = await this.db.prepare('SELECT coalesce(sum(calls),0)::int AS total,coalesce(sum(calls) FILTER (WHERE account_id=?),0)::int AS mine FROM support_usage WHERE day=?').get(accountId, today);
-      if (Number(row!.mine) >= (fresh?.account ?? this.limits.accountDaily) || fresh && this.fromAddress(newcomer!, 0) >= fresh.address) return 'account';
-      if (Number(row!.total) >= (fresh?.all ?? this.limits.globalDaily)) return 'global';
+      if (Number(row!.mine) >= (fresh?.account ?? limits.accountDaily) || fresh && this.fromAddress(newcomer!, 0) >= fresh.address) return 'account';
+      if (Number(row!.total) >= (fresh?.all ?? limits.globalDaily)) return 'global';
       await this.db.prepare('INSERT INTO support_usage(day,account_id,calls) VALUES(?,?,1) ON CONFLICT(day,account_id) DO UPDATE SET calls=support_usage.calls+1').run(today, accountId);
       if (fresh) this.fromAddress(newcomer!, 1);
       return 'ok';
     }, { lockKey: 'support-usage' });
+  }
+  async usedToday() {
+    await this.ready;
+    return Number((await this.db.prepare('SELECT coalesce(sum(calls),0)::int AS n FROM support_usage WHERE day=?').get(utcDay(this.now())))!.n);
   }
   /** Gives the question back when no service answered it. */
   async release(accountId: string, newcomer?: string) {
