@@ -7,6 +7,8 @@ import { demoBalanceUnits, MAX_DEMO_UNITS, recordDemoUnits, saveDemoUnits } from
 import { ProgressionStore } from '../server/progression/store';
 import { LiveFreeSpinService } from '../server/progression/freeSpins';
 import { PromoStore, PROMO_DEPOSIT_GRACE_MS } from '../server/promo/store';
+import { FinanceAdminStore } from '../server/admin/store';
+import { invitePlayers } from '../server/promo/invitations';
 import { promoEmail, sendPromoMail } from '../server/promo/notifier';
 import { MailRejectedError } from '../server/mail/unione';
 import { MemoryMailer } from '../server/mail/transport';
@@ -83,6 +85,71 @@ test('issue creates one personal instance per player, replays by command id and 
     assert.equal(mine.length, 1); assert.equal(mine[0].code, 'PROMO'); assert.equal(mine[0].status, 'new');
     assert.notEqual(mine[0].id, (await f.promo.list(f.other))[0].id);
     const events = await f.promo.events(mine[0].id); assert.deepEqual(events.map(e => e.event), ['created']);
+  } finally { await f.close(); }
+});
+
+test('level preview and issue share eligibility, scope and atomic replay', async () => {
+  const f = await fixture(), cash = new PostgresDatabase(':memory:');
+  try {
+    await new FinanceAdminStore(f.db).ready;
+    await cash.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
+    const promo = new PromoStore(f.db, { cashSchema: cash.schema, now: f.now });
+    const campaignId = (await f.campaign()).id, levels = { min: 1, max: 100 };
+    const show = (min = 1, max = 100, page = 1) => promo.preview({ campaignId, levels: { min, max }, page });
+    const command = { id: randomUUID(), campaignId, players: [f.player, f.other], levels };
+    const scope = f.progression.environment + ':' + f.progression.locationId;
+    await f.db.prepare(`INSERT INTO progression_players VALUES(?,?,?,'0','0',100),(?,?,?,'0','0',45)`)
+      .run(f.other, scope, f.progression.policy.version, f.player, 'other:place', f.progression.policy.version);
+    for (const [min, max] of [[0, 1], [1, 101], [4, 3], [1.5, 2]]) await assert.rejects(show(min, max), /уровни/);
+    await assert.rejects(show(1, 100, 0), /предпросмотра/);
+    await assert.rejects(promo.issue(f.admin, { ...command, players: ['player@example.test'] }), /предпросмотра/);
+    assert.deepEqual((await show(100)).availableIds, [f.other]);
+    assert.equal((await show(2, 99)).total, 0);
+    assert.equal((await show(1, 1)).rows.find(r => r.id === f.player)?.level, 1);
+    assert.equal((await f.db.prepare('SELECT count(*) AS n FROM promo_issues').get())!.n, 0);
+    await assert.rejects(promo.issue(f.admin, { ...command, levels: { min: 1, max: 99 } }), /изменился/);
+    await cash.prepare('INSERT INTO accounts VALUES(?)').run(f.other);
+    assert.equal((await show(100)).rows[0].status, 'cash');
+    await assert.rejects(promo.issue(f.admin, command), /изменился/);
+    await cash.prepare('DELETE FROM accounts WHERE id=?').run(f.other);
+    await f.db.prepare('INSERT INTO finance_player_controls VALUES(?,true,?,?,?)').run(f.other, 'test', f.now(), f.admin);
+    assert.equal((await show(100)).rows[0].status, 'blocked');
+    await assert.rejects(promo.issue(f.admin, command), /изменился/);
+    assert.equal((await promo.codes({})).count, 0);
+    await f.db.prepare('UPDATE finance_player_controls SET blocked=false').run();
+    await invitePlayers(f.db, f.admin, { id: randomUUID(), campaignId, players: ['new@example.test'], adultsOnly: true }, f.now());
+    await f.db.prepare('INSERT INTO accounts VALUES(?,?,?)').run(randomUUID(), 'New@example.test', 'Новый');
+    assert.equal((await show()).rows.find(r => r.name === 'Новый')?.status, 'invited');
+    const results = await Promise.allSettled([promo.issue(f.admin, command), promo.issue(f.admin, { ...command, id: randomUUID() })]);
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    const issued = results.find(r => r.status === 'fulfilled')!;
+    assert.equal(issued.value.created, 2);
+    const retry = { ...command, id: issued.value.id };
+    assert.equal((await promo.issue(f.admin, retry)).replayed, true);
+    await assert.rejects(promo.issue(f.admin, { ...retry, levels: { min: 2, max: 100 } }), /другим списком/);
+    assert.equal((await promo.codes({})).count, 2);
+    assert.deepEqual((await promo.events((await f.codeOf(f.player)).id))[0].details.levels, levels);
+    await promo.redeem(f.player, 'PROMO');
+    const after = await show();
+    assert.deepEqual([after.total, after.available, after.issued], [4, 1, 3]);
+    await promo.setCampaignState(campaignId, 'paused');
+    await assert.rejects(show(), /недоступен/);
+    await assert.rejects(promo.issue(f.admin, { ...command, id: randomUUID() }), /приостановлен/);
+  } finally { await cash.close(); await f.close(); }
+});
+
+test('preview pages do not truncate the audience; 500 is the limit for a single confirmed group', async () => {
+  const f = await fixture(); try {
+    await new FinanceAdminStore(f.db).ready;
+    const campaignId = (await f.campaign()).id, levels = { min: 1, max: 1 };
+    const rows = await f.db.prepare(`INSERT INTO accounts SELECT gen_random_uuid()::text, n||'@example.test', n::text FROM generate_series(1,500) n RETURNING id`).all();
+    const page = (page: number) => f.promo.preview({ campaignId, levels, page });
+    const first = await page(1), last = await page(21);
+    assert.deepEqual([first.total, first.available, first.availableIds, first.rows.length, last.rows.length], [503, 503, undefined, 25, 3]);
+    const command = { id: randomUUID(), campaignId, levels, players: rows.map(r => r.id) };
+    await assert.rejects(f.promo.issue(f.admin, { ...command, players: [...command.players, f.player] }), /500/);
+    assert.equal((await f.promo.issue(f.admin, command)).created, 500);
+    assert.equal((await page(1)).availableIds?.length, 3);
   } finally { await f.close(); }
 });
 

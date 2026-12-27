@@ -9,6 +9,7 @@ import { WORLD } from '../shared/clubGeometry';
 import { NpcMotion } from '../network/NpcMotion';
 import { BACKUP_ART, HOUSE_GUARD_ORIGIN_Y, HOUSE_GUARD_SCALE, HOUSE_GUARD_TEXTURE, backupGuardFrame, houseGuardFrame } from './securityGuardArt';
 import { backupGuardLook } from '../shared/securityRoom';
+import { restCanvas } from './phoneTextures';
 
 type Person = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; label?: Phaser.GameObjects.Text };
 const WIDTH = 112, HEIGHT = 144, SCALE = .77;
@@ -237,6 +238,7 @@ function createGuard(scene: Phaser.Scene, look: GuardLook) {
     }
   });
   texture.refresh();
+  restCanvas(texture);
 }
 
 type Painted = (facing: Facing, frame: number) => { index: number; flip: boolean };

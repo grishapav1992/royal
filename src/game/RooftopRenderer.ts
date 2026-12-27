@@ -117,57 +117,20 @@ function antenna(c: Paint) {
 
 /** Unmarked flat fire escape with a landing at every switchback and at the roof edge. */
 export class StreetRoofStairs {
-  private close: Phaser.GameObjects.Graphics;
   private plan: Phaser.GameObjects.Graphics;
   private key='';
   private hitZone:Phaser.GameObjects.Zone;
   private hitRoute:{x:number;y:number}[]=[];
   private overview=false;
   private paint:(g:Phaser.GameObjects.Graphics,plan:boolean,view:StreetView)=>void;
+  /** The flights repeat, so each kind is painted once: as live lines the stairs took most of a frame behind the casino. */
+  private pieces:Phaser.GameObjects.Image[]=[];
   constructor(scene: Phaser.Scene, enter: (point:{x:number;y:number}) => void) {
     this.paint=(g,plan,view)=>{
       g.clear();
       const route=ROOF_STAIR_ROUTE.map(p=>view.point(p,!plan));
       if(!plan){
-        const ink=0x302d35,steel=0x695554,light=0x9b8274;
-        const rail=(a:{x:number;y:number},b:{x:number;y:number})=>{
-          for(const offset of [-50,-30]){g.lineStyle(6,ink).lineBetween(a.x,a.y+offset,b.x,b.y+offset);g.lineStyle(2,light).lineBetween(a.x,a.y+offset-1,b.x,b.y+offset-1);}
-          const count=Math.ceil(Math.abs(b.x-a.x)/29);
-          for(let n=0;n<=count;n++){const t=n/count,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;g.lineStyle(3,ink).lineBetween(x,y-50,x,y+4);g.lineStyle(1,light).lineBetween(x-1,y-48,x-1,y+3);}
-        };
-        const base=route[0],landing=route[1];
-        for(const dx of [-22,22]){g.lineStyle(7,ink).lineBetween(base.x+dx,base.y,landing.x+dx,landing.y-48);g.lineStyle(3,steel).lineBetween(base.x+dx,base.y,landing.x+dx,landing.y-48);}
-        for(let y=base.y-8;y>landing.y;y-=14){g.lineStyle(5,ink).lineBetween(base.x-21,y,base.x+21,y);g.lineStyle(2,light).lineBetween(base.x-21,y-1,base.x+21,y-1);}
-        for(let start=1;start<route.length-1;start++){
-          const a=route[start],b=route[start+1],count=Math.ceil(Math.abs(b.x-a.x)/16),points=[{x:a.x,y:a.y}];
-          for(let n=1;n<=count;n++){const x=a.x+(b.x-a.x)*n/count,y=a.y+(b.y-a.y)*n/count;points.push({x,y:a.y+(b.y-a.y)*(n-1)/count},{x,y});}
-          points.push({x:b.x,y:b.y+18},{x:a.x,y:a.y+18});
-          g.fillStyle(steel).fillPoints(points,true);g.lineStyle(3,ink).strokePoints(points,true);
-          g.lineStyle(2,light).lineBetween(a.x,a.y+14,b.x,b.y+14);
-          for(let n=1;n<count;n+=3){const t=n/count,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;g.fillStyle(0x95654e).fillEllipse(x,y+11,8,3);}
-          rail(a,b);
-        }
-        for(let index=1;index<route.length;index++){
-          const p=route[index];
-          if(index===STAIR_WINDOW.landingIndex){
-            // The long flat balcony reaches a distant window to the right of the stairs.
-            const platform=stairWindowPlatform(view);
-            g.fillStyle(steel).fillRect(platform.left,p.y,platform.right-platform.left,16).lineStyle(3,ink).strokeRect(platform.left,p.y,platform.right-platform.left,16);
-            for(let x=platform.left+10;x<platform.right-48;x+=112){
-              g.fillStyle(0x465056).fillTriangle(x,p.y+16,x,p.y+54,x+48,p.y+16);g.lineStyle(3,ink).strokeTriangle(x,p.y+16,x,p.y+54,x+48,p.y+16);
-              g.fillStyle(0xadb2ac).fillCircle(x+6,p.y+25,1.7);
-            }
-            for(let x=platform.left+14;x<platform.right-10;x+=22)g.lineStyle(1,light).lineBetween(x,p.y+3,x,p.y+12);
-            for(const [left,right]of platform.rails)rail({x:left,y:p.y},{x:right,y:p.y});
-            g.fillStyle(0xf1f5f4).fillEllipse(platform.right-17,p.y-52,28,6).fillEllipse(platform.left+56,p.y-52,34,5);
-          }
-          g.fillStyle(0x465056).fillTriangle(p.x-30,p.y+13,p.x-30,p.y+49,p.x+27,p.y+13);
-          g.lineStyle(3,ink).strokeTriangle(p.x-30,p.y+13,p.x-30,p.y+49,p.x+27,p.y+13);
-          for(const y of [25,38])g.fillStyle(0xadb2ac).fillCircle(p.x-24,p.y+y,1.7);
-          g.fillStyle(steel).fillRect(p.x-34,p.y,68,16);g.lineStyle(3,ink).strokeRect(p.x-34,p.y,68,16);
-          rail({x:p.x-32,y:p.y},{x:p.x+32,y:p.y});
-          g.fillStyle(0xf1f5f4).fillEllipse(p.x-7,p.y-52,49,6).fillEllipse(p.x+9,p.y-54,22,6);
-        }
+        this.stamps(scene,route,view);
         return;
       }
       // Thin supports leave the street lane visible through the open structure.
@@ -203,7 +166,6 @@ export class StreetRoofStairs {
         if(!plan){g.fillStyle(0xe5edf0).fillEllipse(p.x-8,p.y-14,26,4);g.fillStyle(0x9b7759).fillRect(p.x+19,p.y+5,3,4);}
       }
     };
-    this.close=scene.add.graphics();
     this.plan=scene.add.graphics().setDepth(.15);
     // Rungs, flights and landings accept input in their painted positions.
     this.hitZone=scene.add.zone(0,0,STREET.width,STREET.height).setOrigin(0).setInteractive({
@@ -214,8 +176,72 @@ export class StreetRoofStairs {
     this.overview=overview;
     this.hitZone.setDepth(overview?700:view.wall.base+6).setVisible(overview||view.side==='rear');if(this.hitZone.input)this.hitZone.input.enabled=overview||view.side==='rear';
     const key=view.orientation+':'+overview;
-    if(key!==this.key){this.key=key;this.hitRoute=ROOF_STAIR_ROUTE.map(p=>view.point(p,!overview));this.paint(overview?this.plan:this.close,overview,view);}
-    this.close.setDepth(view.wall.base+5).setVisible(!overview&&view.side==='rear');this.plan.setVisible(overview);
+    if(key!==this.key){this.key=key;this.hitRoute=ROOF_STAIR_ROUTE.map(p=>view.point(p,!overview));this.paint(this.plan,overview,view);}
+    const visible=!overview&&view.side==='rear';
+    for(const piece of this.pieces)piece.setDepth(view.wall.base+5).setVisible(visible);
+    this.plan.setVisible(overview);
+  }
+  private stamps(scene:Phaser.Scene,route:readonly {x:number;y:number}[],view:StreetView){
+    const ink=0x302d35,steel=0x695554,light=0x9b8274,SHARP=2;
+    for(const piece of this.pieces)piece.destroy();
+    this.pieces=[];
+    const stamp=(name:string,x:number,y:number,box:{left:number;top:number;right:number;bottom:number},draw:(g:Phaser.GameObjects.Graphics)=>void)=>{
+      const key='street-stairs-'+name;
+      if(!scene.textures.exists(key)){
+        const g=scene.make.graphics({},false).setScale(SHARP);
+        // `generateTexture` ignores the position of the drawing.
+        g.translateCanvas(-box.left,-box.top);
+        draw(g);g.generateTexture(key,Math.ceil((box.right-box.left)*SHARP),Math.ceil((box.bottom-box.top)*SHARP));g.destroy();
+      }
+      this.pieces.push(scene.add.image(x+box.left,y+box.top,key).setOrigin(0).setScale(1/SHARP));
+    };
+    const rail=(g:Phaser.GameObjects.Graphics,ax:number,ay:number,bx:number,by:number)=>{
+      for(const offset of [-50,-30]){g.lineStyle(6,ink).lineBetween(ax,ay+offset,bx,by+offset);g.lineStyle(2,light).lineBetween(ax,ay+offset-1,bx,by+offset-1);}
+      const count=Math.ceil(Math.abs(bx-ax)/29);
+      for(let n=0;n<=count;n++){const t=n/count,x=ax+(bx-ax)*t,y=ay+(by-ay)*t;g.lineStyle(3,ink).lineBetween(x,y-50,x,y+4);g.lineStyle(1,light).lineBetween(x-1,y-48,x-1,y+3);}
+    };
+    const base=route[0],rise=route[1].y-base.y,shift=route[1].x-base.x;
+    stamp(`ladder-${shift}-${rise}`,base.x,base.y,{left:Math.min(0,shift)-28,top:rise-56,right:Math.max(0,shift)+28,bottom:6},g=>{
+      for(const dx of [-22,22]){g.lineStyle(7,ink).lineBetween(dx,0,shift+dx,rise-48);g.lineStyle(3,steel).lineBetween(dx,0,shift+dx,rise-48);}
+      for(let y=-8;y>rise;y-=14){g.lineStyle(5,ink).lineBetween(-21,y,21,y);g.lineStyle(2,light).lineBetween(-21,y-1,21,y-1);}
+    });
+    for(let start=1;start<route.length-1;start++){
+      const a=route[start],b=route[start+1],width=b.x-a.x,height=b.y-a.y;
+      stamp(`flight-${width}-${height}`,a.x,a.y,{left:Math.min(0,width)-6,top:Math.min(0,height)-56,right:Math.max(0,width)+6,bottom:Math.max(0,height)+24},g=>{
+        const count=Math.ceil(Math.abs(width)/16),points=[{x:0,y:0}];
+        for(let n=1;n<=count;n++){const x=width*n/count;points.push({x,y:height*(n-1)/count},{x,y:height*n/count});}
+        points.push({x:width,y:height+18},{x:0,y:18});
+        g.fillStyle(steel).fillPoints(points,true);g.lineStyle(3,ink).strokePoints(points,true);
+        g.lineStyle(2,light).lineBetween(0,14,width,height+14);
+        for(let n=1;n<count;n+=3)g.fillStyle(0x95654e).fillEllipse(width*n/count,height*n/count+11,8,3);
+        rail(g,0,0,width,height);
+      });
+    }
+    for(let index=1;index<route.length;index++){
+      const p=route[index];
+      if(index===STAIR_WINDOW.landingIndex){
+        // The long flat balcony reaches a distant window to the right of the stairs.
+        const platform=stairWindowPlatform(view),left=platform.left-p.x,right=platform.right-p.x;
+        stamp(`balcony-${left}-${right}`,p.x,p.y,{left:left-6,top:-60,right:right+6,bottom:60},g=>{
+          g.fillStyle(steel).fillRect(left,0,right-left,16).lineStyle(3,ink).strokeRect(left,0,right-left,16);
+          for(let x=left+10;x<right-48;x+=112){
+            g.fillStyle(0x465056).fillTriangle(x,16,x,54,x+48,16);g.lineStyle(3,ink).strokeTriangle(x,16,x,54,x+48,16);
+            g.fillStyle(0xadb2ac).fillCircle(x+6,25,1.7);
+          }
+          for(let x=left+14;x<right-10;x+=22)g.lineStyle(1,light).lineBetween(x,3,x,12);
+          for(const [from,to]of platform.rails)rail(g,from-p.x,0,to-p.x,0);
+          g.fillStyle(0xf1f5f4).fillEllipse(right-17,-52,28,6).fillEllipse(left+56,-52,34,5);
+        });
+      }
+      stamp('landing',p.x,p.y,{left:-42,top:-62,right:42,bottom:54},g=>{
+        g.fillStyle(0x465056).fillTriangle(-30,13,-30,49,27,13);
+        g.lineStyle(3,ink).strokeTriangle(-30,13,-30,49,27,13);
+        for(const y of [25,38])g.fillStyle(0xadb2ac).fillCircle(-24,y,1.7);
+        g.fillStyle(steel).fillRect(-34,0,68,16);g.lineStyle(3,ink).strokeRect(-34,0,68,16);
+        rail(g,-32,0,32,0);
+        g.fillStyle(0xf1f5f4).fillEllipse(-7,-52,49,6).fillEllipse(9,-54,22,6);
+      });
+    }
   }
 }
 

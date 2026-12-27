@@ -4,7 +4,7 @@ import { ATELIER } from '../shared/atelier';
 export const ATELIER_EMPTY_TEXTURE = 'atelier-empty-v1';
 export const ATELIER_EMPTY_SPRITE = '/assets/atelier/wall-atelier-empty-v1.webp';
 export const TAILOR_TEXTURE = 'atelier-tailor-poses-v1';
-export const TAILOR_SPRITE = '/assets/atelier/tailor-poses-v1.png';
+export const TAILOR_SPRITE = '/assets/atelier/tailor-poses-v1.webp';
 
 const phases = [
   { action: 'idle', duration: 4600, from: 0, to: 0 },

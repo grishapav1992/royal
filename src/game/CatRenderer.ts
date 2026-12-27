@@ -84,6 +84,11 @@ export class CatRenderer {
     this.hugArms=scene.add.graphics().setName('cat-hug-arms').setVisible(false);
     scene.events.once('shutdown',stopCatPurr);
   }
+  /** The camera has no view before its first frame, so the cat counts as seen then. */
+  private seen() {
+    const { x, y, right, bottom } = this.scene.cameras.main.worldView, margin = 90;
+    return right <= x || this.x > x - margin && this.x < right + margin && this.y > y - margin && this.y < bottom + margin;
+  }
   update(view: CatView, hall: HallId, time: number, dt: number, reducedMotion: boolean, carrier?: {x:number;y:number;skin?:number;appearance?:string}, audible = false) {
     const visible = view.hall === hall;
     this.sprite.setVisible(visible); this.shadow.setVisible(visible && view.mood !== 'carried');
@@ -135,7 +140,7 @@ export class CatRenderer {
       frame=view.facing+'-'+(view.moving&&!reducedMotion?walkFrame:0);
     }
     const idlePose = !reducedMotion && textureKey === CAT_TEXTURE ? frame === '16' ? 'sleeping' : frame === '17' ? 'seated' : undefined : undefined;
-    const idleFrame = this.idleMotion.frame(idlePose, dt);
+    const idleFrame = this.idleMotion.frame(idlePose, dt, this.seen());
     if (idleFrame) { textureKey = idleFrame.key; frame = idleFrame.frame; }
     if (this.sprite.texture.key !== textureKey || this.sprite.frame.name !== frame) this.sprite.setTexture(textureKey,frame);
     if (textureKey===CAT_WALK_TEXTURE) {

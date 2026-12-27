@@ -1228,7 +1228,7 @@ test('owner finds every part of the cabinet in seven sections, at the widths of 
   const asked:any[]=[];page.on('request',request=>{if(request.url().endsWith('/api/admin/report'))asked.push(request.postDataJSON());});
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
-  await expect(page.locator('nav [data-section]')).toHaveText([/^Главная/,'Игроки','Деньги','Поддержка','Игры','Промокоды','Настройки']);
+  await expect(page.locator('nav [data-section] > span')).toHaveText(['Главная','Игроки','Деньги','Поддержка','Игры','Промокоды','Настройки']);
   // The first page starts with today, a list with everything; a period narrows what is asked from the server.
   await expect(page.locator('#range .active')).toHaveText('Сегодня');await expect(page.locator('.metrics')).toBeVisible();
   await openTab(page,'operations');await expect(page.locator('#range .active')).toHaveText('Всё время');await expect(page.locator('tbody tr').first()).toBeVisible();
@@ -1251,7 +1251,7 @@ test('owner finds every part of the cabinet in seven sections, at the widths of 
       if(width===1100||width===800||tab==='audit'||tab==='gateway')await page.screenshot({path:testInfo.outputPath(`${tab}-${width}.png`)});
     }
   }
-  await page.locator('[data-more-menu]').click();await expect(page.locator('#more button')).toHaveText(['Поддержка','Игры','Промокоды','Настройки','Выйти']);
+  await page.locator('[data-more-menu]').click();await expect(page.locator('#more button')).toHaveText(['Поддержка','Игры','Промокоды','Настройки','Выйти'],{useInnerText:true});
   await page.screenshot({path:testInfo.outputPath('more-390.png')});
   await expect(page.locator('body')).not.toContainText('\u2014');
   expect(errors).toEqual([]);
@@ -1279,6 +1279,87 @@ test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);
 });
+test('owner previews a level range and confirms only the selected players, including on the next page', async ({page}) => {
+  await page.goto('/admin.html');
+  await page.getByLabel('Почта', {exact:true}).fill('owner@admin-fixture.test');
+  await page.getByRole('button', {name:'Получить код'}).click();
+  await openTab(page, 'players');
+  await expect(page.locator('.players tr').filter({hasText:'Maria_Volkova'}).locator('[data-label=Уровень]')).toHaveText('12');
+  await page.locator('.players [data-player]').filter({hasText:'Maria_Volkova'}).click();
+  await expect(page.locator('#profile')).toContainText('Уровень 12');
+  await page.keyboard.press('Escape');
+  await page.locator('nav [data-section=promo]').click();
+  await page.locator('[data-issue]').click();
+  const dialog = page.locator('#modal'), button = (name:string) => dialog.getByRole('button', {name,exact:true});
+  const commands:any[] = [];
+  page.on('request', r => { if (r.url().endsWith('/promo/issue')) commands.push(r.postDataJSON()); });
+  await expect(dialog.locator('textarea')).toBeVisible();
+  await button('По уровню').click();
+  const from = dialog.getByLabel('Уровень от'), to = dialog.getByLabel('Уровень до');
+  await from.fill('90'); await to.fill('40'); await button('Показать получателей').click();
+  await expect(dialog).toContainText('не может быть выше');
+  await to.fill('100'); await button('Показать получателей').click();
+  await expect(dialog).toContainText('Игроков нет');
+  await from.fill('13'); await to.fill('39'); await button('Показать получателей').click();
+  await expect(dialog).toContainText('Найдено: 27');
+  await expect(dialog.locator('tr').filter({hasText:'Уже выдан'}).getByRole('checkbox')).toBeDisabled();
+  await expect(dialog.locator('tr').filter({hasText:'Операции приостановлены'}).getByRole('checkbox')).toBeDisabled();
+  await button('Выбрать всех').click();
+  await expect(button('Выдать 25 игрокам')).toBeVisible();
+  await button('Снять выделение').click();
+  const first = dialog.getByRole('checkbox', {name:/^Guest_3\b/});
+  await first.check(); const id = await first.inputValue();
+  await button('Далее').click();
+  await expect(dialog).toContainText('Страница 2 из 2');
+  const last = dialog.getByRole('checkbox').last(); await last.check(); const id2 = await last.inputValue();
+  await page.setViewportSize({width:375,height:812});
+  await button('Назад').click(); await expect(first).toBeChecked();
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button('Выдать 2 игрокам').click();
+  await expect(dialog).toContainText('Всего фриспинов100');
+  await expect(dialog).toContainText('10,00 USDT');
+  await button('Назад к списку').click();
+  await expect(first).toBeChecked(); await to.fill('38');
+  await expect(dialog.locator('.level-list')).toHaveCount(0);
+  await to.fill('39'); await button('Показать получателей').click();
+  await expect(first).not.toBeChecked();
+  await first.check(); await button('Далее').click(); await expect(dialog).toContainText('Страница 2 из 2'); await last.check();
+  await button('Выдать 2 игрокам').click();
+  expect(commands).toHaveLength(0);
+  await button('Подтвердить выдачу').click();
+  await expect(dialog.locator('#issue-result')).toContainText('Создано2');
+  expect(commands).toHaveLength(1);
+  expect(commands[0].levels).toEqual({min:13,max:39});
+  expect(commands[0].players).toEqual([id,id2]);
+
+  await dialog.locator('.close').click();
+  await page.locator('[data-issue]').click();
+  await button('По уровню').click();
+  await from.fill('17'); await to.fill('17'); await button('Показать получателей').click();
+  await button('Выбрать всех').click(); await button('Выдать 1 игроку').click();
+  await page.route('**/api/admin/promo/issue', route => route.fulfill({status:409,json:{error:'Список получателей изменился.'}}), {times:1});
+  await button('Подтвердить выдачу').click();
+  await expect(dialog).toContainText('Список получателей изменился.');
+  await expect(dialog.locator('[data-review]')).toHaveCount(0);
+  await button('Показать получателей').click();
+  await button('Выбрать всех').click(); await button('Выдать 1 игроку').click();
+  await page.route('**/api/admin/promo/issue', async route => {
+    expect((await route.fetch({url:apiUrl+'/api/admin/promo/issue'})).ok()).toBe(true);
+    await route.abort('failed');
+  }, {times:1});
+  await button('Подтвердить выдачу').click();
+  await expect(dialog).toContainText('Ответ сервера не получен');
+  await button('Подтвердить выдачу').click();
+  await expect(dialog.locator('#issue-result')).toContainText('повтор той же выдачи');
+  expect(commands.at(-1)).toEqual(commands.at(-2));
+  await dialog.locator('.close').click();
+  await page.locator('[data-issue]').click();
+  await dialog.locator('textarea').fill('guest9@example.test');
+  await button('Выдать промокоды').click();
+  await expect(dialog.locator('#issue-result')).toContainText('Создано1');
+  expect(commands.at(-1).levels).toBeUndefined();
+});
+
 test('owner takes the casino money on TRON: without a wallet the page says where to open it, with one it signs here and sends the signature, at 1440 and 390',async({page},testInfo)=>{
   const T='TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',VAULT='TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9',owner='0xd2756312e1a621e9300f55f9ff7d42f9bd5fe2da',signature='0x'+'5a'.repeat(65);
   const typedData={primaryType:'Withdrawal',message:{recipient:T,dollars:'100',cents:'50',number:'4',deadline:'1'}},signUntil=Date.UTC(2099,11,26,8,50);

@@ -337,7 +337,7 @@ function ensureWorld() {
       const i=CABINETS.indexOf(c);
       const img = document.createElement('img'); img.src = game.textures.getBase64(`cabinet-${i}`); img.alt = ''; document.querySelector(`#art-${artIndex}`)?.append(img);
     });
-    const portrait = document.createElement('img'); portrait.src = game.textures.getBase64('citizen-0', 'down-6'); portrait.alt = ''; $('#player-portrait').append(portrait);
+    const portrait = document.createElement('img'); portrait.src = scene.portrait(); portrait.alt = ''; $('#player-portrait').append(portrait);
     if (offline) scene.onActivity=()=>toast(translateText('Войди в онлайн-зал, чтобы играть вместе и слушать рояль.'));
     new CatUI(scene);
     if (offline) {
