@@ -6,7 +6,7 @@ import { word } from '../../server/chain-gateway/transaction';
 import { l1DataFee, settled, type PairReader } from './pair-reader';
 import { safeExecWith, selector } from './safe-abi';
 import { GUARD_SLOTS, safeTransactionHash, SAFE_VIEWS, storageCall, transactionHashCall } from './safe-contracts';
-import { currentPrice, formatEth, pause, READ_RETRY, RpcError, sendWithin, writePrivateJson, type ProviderPair, type SendLimits } from './testnet';
+import { currentPrice, formatEth, keySigner, pause, READ_RETRY, RpcError, sendWithin, UsageError, writePrivateJson, type ProviderPair, type SendLimits } from './testnet';
 
 // A transaction of the owner's Safe that the phone only signs, on the site of Safe, and a script of the owner sends: the launch
 // (mainnet-launch.ts, enabling the module) and the operations after it (safe-operation.ts). A phone wallet that sent it itself might connect
@@ -14,10 +14,10 @@ import { currentPrice, formatEth, pause, READ_RETRY, RpcError, sendWithin, write
 // right anywhere: the Safe takes the call for the signature of its owners alone.
 
 /**
- * safeService: the name of the network in the address of the Safe Transaction Service. coin: what the fees are paid in. opStack: the network adds
+ * safeService: the name of the network in the address of the Safe Transaction Service, null where Safe has none (test networks alone). coin: what the fees are paid in. opStack: the network adds
  * the L1 data fee of the OP Stack to every transaction.
  */
-export interface SafeNetwork { title: string; chainId: number; prefix: string; safeService: string; coin: string; opStack: boolean; send: SendLimits }
+export interface SafeNetwork { title: string; chainId: number; prefix: string; safeService: string | null; coin: string; opStack: boolean; send: SendLimits }
 /**
  * One plain call of the Safe (value 0). title and purpose name it in the log («Включение модуля», «включения модуля»); file, name and
  * description are for the file of the Transaction Builder.
@@ -75,18 +75,40 @@ export const execSize = (data: string, signatures = 1) => (safeExecWith('0x' + '
 
 export { batchChecksum, ownerSignatures } from '../../server/chain-gateway/safe-owner';
 /** Where the site of Safe keeps a transaction that is signed and not sent (server/chain-gateway/safe-owner.ts); a run makes two requests. */
-export const safeServiceUrls = (network: SafeNetwork, hash: string) => serviceUrls(network.safeService, hash);
+export const safeServiceUrls = (network: SafeNetwork, hash: string) => serviceUrls(named(network), hash);
+const named = ({ safeService, title }: SafeNetwork) => {
+  if (!safeService) throw new UsageError(`У Safe нет сайта для сети ${title}, телефоном там не подписать. Добавь --owner-key <файл тестового ключа владельца>.`);
+  return safeService;
+};
 /** The signatures the services keep for a Safe transaction hash, unchecked: none when they do not know it. */
 export type SafeService = (hash: string) => Promise<string[]>;
 /** The services of Safe for this network. What they answer is checked by ownerSignatures, never trusted. */
 export function safeService(network: SafeNetwork, get: typeof fetch = fetch): SafeService {
-  const look = safeLookup(network.safeService, get);
+  const look = safeLookup(named(network), get);
   return async hash => {
     try { return (await look(hash)).signatures; } catch (error) {
       if (!(error instanceof SafeServiceSilent)) throw error;
       throw new Error(error.busy ? 'Служба Safe просит подождать: без ключа доступа она отвечает лишь на несколько запросов. Запусти эту же команду через минуту.'
         : 'Служба Safe не ответила. ' + AGAIN);
     }
+  };
+}
+
+/**
+ * Who signs for the owner of the Safe: undefined, so the phone on the site of Safe, or in a rehearsal the test key of `file`, which signs what the
+ * command asks for at once. Never on a production network: there the owner's key is on the phone alone. The key is read now and not at the first
+ * signature: that comes after the deployment, and other owners in the file would then mean other addresses and all of it again.
+ */
+export function standIn(s: { network: SafeNetwork & { test: boolean }; owners: string[]; threshold: number }, file: string | undefined, load: (file: string) => GasSigner = keySigner): SafeService | undefined {
+  if (!file) return undefined;
+  if (!s.network.test) throw new UsageError('Ключ владельца из файла подписывает только в тестовой сети. Ничего не отправлено.');
+  const signer = load(file);
+  if (!s.owners.includes(signer.address)) throw new UsageError('Файл --owner-key не от адреса из safe.owners файла настроек. Ничего не отправлено.');
+  if (s.threshold > 1) throw new UsageError('С --owner-key подписывает один ключ, а в файле настроек safe.threshold больше 1. Ничего не отправлено.');
+  return async hash => {
+    console.log('Вместо телефона подписывает тестовый ключ владельца.');
+    const { yParity, r, s: low } = signer.sign(Uint8Array.from(Buffer.from(hash.slice(2), 'hex')));
+    return ['0x' + word(r) + word(low) + (27 + yParity).toString(16)];
   };
 }
 

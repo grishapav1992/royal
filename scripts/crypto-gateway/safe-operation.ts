@@ -12,7 +12,7 @@ import {
 import { isReleaseSafe, pairReader, type PairReader } from './pair-reader';
 import { APPLY, CANCEL, PAUSE, scheduleCall, selector, setPayerCall } from './safe-abi';
 import {
-  AGAIN, checkChainId, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeService,
+  AGAIN, checkChainId, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, standIn, type SafeCall, type SafeService,
 } from './safe-transaction';
 import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageError, type ProviderPair } from './testnet';
 
@@ -20,7 +20,8 @@ import { formatEth, keySigner, pause, READ_RETRY, RpcError, typedAddress, UsageE
 // scheduled change, name another payout key or another key of the sweeps. Run by the owner on their own computer, never by the server:
 //   node --import tsx scripts/crypto-gateway/safe-operation.ts <settings.json> status                    looks and sends nothing
 //   node --import tsx scripts/crypto-gateway/safe-operation.ts <settings.json> pause --key <file>
-//   ... resume [casinoDay=3000 ...] | limits casinoDay=3000 ... | apply | cancel | payer <address> | sweeper <address>       --rehearsal: on Base Sepolia
+//   ... resume [casinoDay=3000 ...] | limits casinoDay=3000 ... | apply | cancel | payer <address> | sweeper <address>       --rehearsal: on the
+//   test network of the file, where --owner-key <file> is a test key that signs instead of the phone
 // The settings file is the one of the launch, unchanged: the addresses of the Safe and the module follow from it. Every operation is a Safe
 // transaction the phone only signs on the site of Safe; the same command run again finds the signature in the services of Safe, checks it and
 // sends it with the one-time key, which pays the gas and has no right anywhere. So nothing leaves the phone wallet, and it has no reason to
@@ -328,7 +329,7 @@ async function warnings(s: LaunchSettings, plan: LaunchPlan, read: PairReader, r
 }
 
 export function operationArguments(argv: string[]) {
-  const usage = new UsageError(`Запуск: safe-operation.ts <файл настроек> <операция> [--rehearsal] [--key <файл разового ключа>]
+  const usage = new UsageError(`Запуск: safe-operation.ts <файл настроек> <операция> [--rehearsal [--owner-key <файл тестового ключа владельца>]] [--key <файл разового ключа>]
   status                     показать модуль, ничего не делать
   pause                      остановить выводы сразу
   resume [casinoDay=3000 …]  снять паузу, можно вместе с новыми лимитами
@@ -337,20 +338,20 @@ export function operationArguments(argv: string[]) {
   cancel                     убрать запланированное
   payer <адрес>              сменить ключ выводов
   sweeper <адрес>            сменить ключ оплаты сбора`);
-  const rest = [...argv], at = rest.indexOf('--key'), key = at < 0 ? null : rest.splice(at, 2)[1];
+  const rest = [...argv], value = (flag: string) => { const at = rest.indexOf(flag); return at < 0 ? null : rest.splice(at, 2)[1]; }, key = value('--key'), ownerKey = value('--owner-key');
   const rehearsal = rest.includes('--rehearsal');
   if (rehearsal) rest.splice(rest.indexOf('--rehearsal'), 1);
   const [path, name, ...args] = rest, operation = OPERATIONS.find(n => n === name);
   const count = { status: args.length === 0, pause: args.length === 0, resume: true, limits: args.length > 0, apply: args.length === 0, cancel: args.length === 0, payer: args.length === 1, sweeper: args.length === 1 };
-  if (!path || !operation || !count[operation] || key === undefined || key?.startsWith('--') || rest.some(a => a.startsWith('--'))) throw usage;
-  return { path: resolve(path), operation, args, rehearsal, key: key === null ? undefined : resolve(key) };
+  if (!path || !operation || !count[operation] || [key, ownerKey].some(file => file !== null && (!file || file.startsWith('--'))) || (ownerKey && !rehearsal) || rest.some(a => a.startsWith('--'))) throw usage;
+  return { path: resolve(path), operation, args, rehearsal, key: key ? resolve(key) : undefined, ownerKey: ownerKey ? resolve(ownerKey) : undefined };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { path, operation, args, rehearsal, key } = operationArguments(process.argv.slice(2));
+    const { path, operation, args, rehearsal, key, ownerKey } = operationArguments(process.argv.slice(2));
     const settings = launchSettings(settingsText(path), rehearsal);
-    await operate(settings, operation, args, { rpc: launchProviders(settings.network), directory: dirname(path), ...(key ? { signer: () => keySigner(key) } : {}) });
+    await operate(settings, operation, args, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings, ownerKey), ...(key ? { signer: () => keySigner(key) } : {}) });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Операция не удалась.');
     process.exit(error instanceof UsageError ? 2 : 1);

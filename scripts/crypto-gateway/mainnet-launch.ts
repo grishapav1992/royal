@@ -9,24 +9,25 @@ import type { GasSigner } from '../../server/chain-gateway/signer';
 import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
-import { LAUNCH_NETWORKS, REHEARSAL, type LaunchNetwork } from './launch-networks';
+import { LAUNCH_NETWORKS, REHEARSALS, type LaunchNetwork } from './launch-networks';
 import { isReleaseSafe, pairReader, settled, type PairReader } from './pair-reader';
 import { selector, type Limits } from './safe-abi';
 import {
   create2Address, createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, SAFE_VERSION, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE,
 } from './safe-contracts';
 import {
-  AGAIN, checkChainId, dataFee, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeService,
+  AGAIN, checkChainId, dataFee, execSize, mostFee, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, standIn, type SafeCall, type SafeService,
 } from './safe-transaction';
 import {
-  CHAINS, formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, typedAddress, UsageError, writePrivateJson, type ProviderPair,
+  formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, typedAddress, UsageError, writePrivateJson, type ProviderPair,
 } from './testnet';
 
 // The contracts of the payment gateway on a production network (launch-networks.ts: USDC on Base, USDT on six more). One settings file is one
 // network. Run by the owner on their own computer, never by the server:
 //   node --import tsx scripts/crypto-gateway/mainnet-launch.ts <settings.json>                            looks and sends nothing
 //   node --import tsx scripts/crypto-gateway/mainnet-launch.ts <settings.json> --send <code> --key <file>  deploys what is missing
-//   ... --rehearsal   the file of Base on the Base Sepolia test network, with test USDC and without MistTrack
+//   ... --rehearsal   the same file on the test network of its network, with test coins and without MistTrack. On a network that Safe has no site for
+//                     a key file signs instead of the phone: --owner-key <file>, taken with --rehearsal alone
 // The settings file (docs/crypto-gateway-launch.example.json) holds the owner's numbers; this script has none of its own. It deploys three
 // contracts: the Safe 1.5.0 owned by the owner's phone, the payout module v3 with the limits of the file, and the deposit factory that
 // sends every deposit to that Safe. All three go through a CREATE2 factory, so each address follows from the file alone: a run cut off at any
@@ -58,9 +59,10 @@ export const TEST_ACCOUNTS: readonly string[] = ['0xcbb340317715e9e8579b27b35312
   '0xbffc1fe048382483317ac6ba8ace8d1bf1dc7431'];
 /**
  * Gas each deployment reserves at most, for the cost the look prints; the transaction itself is estimated when it is sent. On Base the
- * estimates of 21.12.2026 with the fifth the sender adds are 321, 2 458 and 1 250 thousand: the rest covers a dearer price as well.
+ * estimates of 21.12.2026 with the fifth the sender adds are 321, 2 458 and 1 250 thousand: the rest covers a dearer price as well. coin: the
+ * test coin of a rehearsal.
  */
-export const PLANNED_GAS = { safe: 450_000n, module: 3_300_000n, factory: 1_800_000n } as const;
+export const PLANNED_GAS = { coin: 500_000n, safe: 450_000n, module: 3_300_000n, factory: 1_800_000n } as const;
 /** The same for the Safe transaction that enables the module, sent by this script with the signature of the phone. */
 export const ENABLE_GAS = 150_000n;
 /** Fixes the Safe's address together with its owners and the Safe build. */
@@ -205,7 +207,7 @@ export function launchSettings(text: string, rehearsal = false): LaunchSettings 
 
 /**
  * The payment service's settings of the file and the network they are for; the four places this script fills must be absent. In a rehearsal the
- * network becomes the test one: only the launch on Base has a test network where the coin, the fees and the service of Safe are the same.
+ * network becomes the test one (REHEARSALS): its number, its coin, and what its nodes and its keys can do.
  */
 function gatewayDraft(raw: unknown, rehearsal: boolean): { gateway: Row; network: LaunchNetwork } {
   const gateway = structuredClone(raw) as Row, networks = gateway?.networks;
@@ -215,16 +217,16 @@ function gatewayDraft(raw: unknown, rehearsal: boolean): { gateway: Row; network
   const id = typeof chain.id === 'string' ? chain.id : '', main = Object.hasOwn(LAUNCH_NETWORKS, id) ? LAUNCH_NETWORKS[id] : undefined;
   if (!main) throw new UsageError(`Файл настроек, gateway.networks[0].id: сеть должна быть одной из ${Object.keys(LAUNCH_NETWORKS).join(', ')}.`);
   if (chain.chainId !== main.chainId) throw new UsageError(`Файл настроек, gateway.networks[0]: у сети ${id} номер ${main.chainId}, а в файле ${JSON.stringify(chain.chainId)}.`);
-  if (rehearsal && id !== 'base') throw new UsageError(`Репетиция есть только для файла сети base: у ${main.title} нет тестовой сети с сайтом Safe и такой же монетой.`);
   const filled = [['factory', chain.factory], ['sweep.treasury', sweep.treasury], ['payout.treasury', payout.treasury], ['payout.safe', payout.safe]]
     .filter(([, value]) => value !== undefined).map(([key]) => key);
   if (filled.length) throw new UsageError(`Файл настроек, gateway.networks[0]: убери ${filled.join(', ')}. Эти адреса впишет скрипт.`);
-  if (rehearsal) {
-    Object.assign(chain, { id: REHEARSAL.id, name: 'Base Sepolia (репетиция)', chainId: REHEARSAL.chainId, maxBlockRange: CHAINS['base-sepolia'].maxBlockRange,
-      tokens: [{ ...REHEARSAL.token, blacklist: 'circle' }], depositRisk: { ...chain.depositRisk as Row, mode: 'testnet-skip' } });
-    payout.risk = 'testnet-skip';
-  }
-  return { gateway, network: rehearsal ? REHEARSAL : main };
+  if (!rehearsal) return { gateway, network: main };
+  const network = REHEARSALS[id], { name, maxBlockRange, blacklist, blockSeconds, lowGas } = network.gateway!;
+  Object.assign(chain, { id: network.id, name, chainId: network.chainId, maxBlockRange, ...(blockSeconds ? { blockSeconds } : {}),
+    tokens: [{ ...network.token, blacklist }], depositRisk: { ...chain.depositRisk as Row, mode: 'testnet-skip' } });
+  payout.risk = 'testnet-skip';
+  if (lowGas) [sweep.lowGasBalance, payout.lowGasBalance] = [lowGas.sweep, lowGas.payout];
+  return { gateway, network };
 }
 export interface LaunchAddresses { safe: string; module: string; factory: string }
 /** The settings of the payment service with the deployed addresses in their four places. */
@@ -263,15 +265,16 @@ export const rawLimits = (l: SafeLimits, { token }: Coin): Limits => {
 export type StepName = keyof typeof PLANNED_GAS;
 interface Step { name: StepName; title: string; address: string; to: string; data: string }
 export function launchPlan(s: LaunchSettings) {
-  const { token } = s.network, setup = safeSetupCall(s.owners, s.threshold, release.fallbackHandler.address), safe = safeProxyAddress(release, setup, SAFE_SALT_NONCE);
+  const { token, coinBuild } = s.network, setup = safeSetupCall(s.owners, s.threshold, release.fallbackHandler.address), safe = safeProxyAddress(release, setup, SAFE_SALT_NONCE);
   const moduleCode = artifacts.contracts.RoyalSafePayoutModule.bytecode + [word(safe), word(token.contract), word(s.payer), word(BigInt(s.delay)),
     ...rawLimits(s.limits, s.network).map(v => word(v))].join('');
   const factoryCode = artifacts.contracts.RoyalDepositFactory.bytecode + word(safe) + word(s.gasPayer);
   const create2 = (code: string) => ({ address: create2Address(SINGLETON_FACTORY, ZERO_SALT, code), to: SINGLETON_FACTORY, data: '0x' + ZERO_SALT + code.slice(2) });
   const steps: Step[] = [
+    ...(coinBuild ? [{ name: 'coin' as const, title: 'Тестовая монета', address: token.contract, to: SINGLETON_FACTORY, data: coinBuild.data }] : []),
     { name: 'safe', title: 'Safe', address: safe, to: release.proxyFactory.address, data: createProxyCall(release.singleton.address, setup, SAFE_SALT_NONCE) },
     { name: 'module', title: 'Модуль вывода', ...create2(moduleCode) }, { name: 'factory', title: 'Фабрика адресов', ...create2(factoryCode) }];
-  const at: LaunchAddresses = { safe, module: steps[1].address, factory: steps[2].address };
+  const [module, factory] = steps.slice(-2), at: LaunchAddresses = { safe, module: module.address, factory: factory.address };
   // What the owner saw in the look: the network, the three addresses (which carry every number of the contracts) and the cashier's settings.
   const code = Buffer.from(keccak256(new TextEncoder().encode(JSON.stringify([s.network.chainId, s.deployer, at, s.gateway])))).toString('hex').slice(0, 8);
   return { steps, at, code, enable: enableCall(at.module) };
@@ -300,6 +303,7 @@ export async function standingPlan(read: PairReader, s: LaunchSettings, plan: La
 async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, step: Step): Promise<'missing' | 'ready' | 'other'> {
   const code = await read.code(step.address);
   if (code === '0x') return 'missing';
+  if (step.name === 'coin') return code === s.network.coinBuild!.code && await read.view(step.address, selector('decimals()')) === '0x' + word(BigInt(s.network.token.decimals)) ? 'ready' : 'other';
   if (step.name === 'safe') return code === release.proxy.code && await isReleaseSafe(read, release, step.address) ? 'ready' : 'other';
   if (step.name === 'module') return moduleMatches(code, plan.at.safe, s.network.token.contract, BigInt(s.delay), s.network.test) ? 'ready' : 'other';
   return await factorySweeper(read, plan) === s.gasPayer ? 'ready' : 'other';
@@ -324,8 +328,9 @@ async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings
     ['Safe singleton factory', SINGLETON_FACTORY, SINGLETON_FACTORY_CODE] as const]) {
     if (await read.code(at) !== code) throw new Error(`По адресу ${label(at)} в сети ${s.network.title} нет ${name} выпуска Safe ${SAFE_VERSION}. Ничего не сделано.`);
   }
-  // The test coin of the rehearsal has no decimals(); on a production network the address itself is fixed by the payment service (MAINNET_TOKENS).
-  if (await read.code(token.contract) === '0x' || (!s.network.test && await read.view(token.contract, selector('decimals()')) !== '0x' + word(BigInt(token.decimals)))) {
+  // The test coin of Base has no decimals(); on a production network the address itself is fixed by the payment service (MAINNET_TOKENS). The
+  // coin a rehearsal deploys itself is a step of its plan.
+  if (!s.network.coinBuild && await read.code(token.contract) === '0x' || (!s.network.test && await read.view(token.contract, selector('decimals()')) !== '0x' + word(BigInt(token.decimals)))) {
     throw new Error(`По адресу ${label(token.contract)} нет ${token.symbol}. Ничего не сделано.`);
   }
   await checkOwners(read, s);
@@ -387,6 +392,8 @@ export async function launch(s: LaunchSettings, o: LaunchOptions): Promise<Launc
   if (o.send && o.send.code !== planned.code) {
     throw new UsageError(`Код ${o.send.code} не от этого файла настроек. Запусти без --send, прочитай числа и возьми код оттуда. Ничего не отправлено.`);
   }
+  // Nothing is deployed where nobody could sign afterwards.
+  if (o.send && !o.service) safeService(s.network);
   await checkChain(rpc, read, s);
   const plan = await standingPlan(read, s, planned);
   const states = new Map<StepName, 'missing' | 'ready'>();
@@ -589,12 +596,13 @@ export function launchProviders(network: LaunchNetwork, env?: NodeJS.ProcessEnv)
 }
 
 export function launchArguments(argv: string[], script = 'mainnet-launch.ts') {
-  const usage = `Запуск: ${script} <файл настроек> [--rehearsal] [--send <код> --key <файл ключа>]`;
-  const known = ['--rehearsal', '--send', '--key'], [path] = argv, code = option(argv, '--send'), key = option(argv, '--key');
-  const flags = argv.filter(a => a.startsWith('--')), values = [path, ...(argv.includes('--send') ? [code] : []), ...(argv.includes('--key') ? [key] : [])];
+  // On TRON the phone opens a page of the command itself, so no key stands in for it there.
+  const stands = script === 'mainnet-launch.ts', usage = `Запуск: ${script} <файл настроек> [--rehearsal${stands ? ' [--owner-key <файл тестового ключа владельца>]' : ''}] [--send <код> --key <файл ключа>]`;
+  const known = ['--rehearsal', '--send', '--key', ...(stands ? ['--owner-key'] : [])], [path] = argv, code = option(argv, '--send'), key = option(argv, '--key'), ownerKey = option(argv, '--owner-key');
+  const flags = argv.filter(a => a.startsWith('--')), values = [path, ...([['--send', code], ['--key', key], ['--owner-key', ownerKey]] as const).filter(([flag]) => argv.includes(flag)).map(([, value]) => value)];
   if (!path || path.startsWith('--') || flags.some(f => !known.includes(f)) || new Set(flags).size !== flags.length || values.some(v => !v || v.startsWith('--'))
-    || argv.length !== flags.length + values.length || argv.includes('--send') !== argv.includes('--key')) throw new UsageError(usage);
-  return { path: resolve(path), rehearsal: argv.includes('--rehearsal'), send: code && key ? { code, key: resolve(key) } : undefined };
+    || argv.length !== flags.length + values.length || argv.includes('--send') !== argv.includes('--key') || (ownerKey && !argv.includes('--rehearsal'))) throw new UsageError(usage);
+  return { path: resolve(path), rehearsal: argv.includes('--rehearsal'), send: code && key ? { code, key: resolve(key) } : undefined, ...(ownerKey ? { ownerKey: resolve(ownerKey) } : {}) };
 }
 
 /** The text of the settings file, which lies outside every checkout. */
@@ -606,8 +614,8 @@ export function settingsText(path: string) {
 // The command runs last, once every constant of the module is defined.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { path, rehearsal, send } = launchArguments(process.argv.slice(2)), settings = launchSettings(settingsText(path), rehearsal);
-    await launch(settings, { rpc: launchProviders(settings.network), directory: dirname(path), ...(send ? { send: { code: send.code, signer: () => keySigner(send.key) } } : {}) });
+    const { path, rehearsal, send, ownerKey } = launchArguments(process.argv.slice(2)), settings = launchSettings(settingsText(path), rehearsal);
+    await launch(settings, { rpc: launchProviders(settings.network), directory: dirname(path), service: standIn(settings, ownerKey), ...(send ? { send: { code: send.code, signer: () => keySigner(send.key) } } : {}) });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Запуск не удался.');
     process.exit(error instanceof UsageError ? 2 : 1);
