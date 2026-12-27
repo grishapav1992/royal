@@ -82,7 +82,7 @@ const server = defineServer({
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);
     const mail = installMailSubscriptions(app);
-    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready, cashSchema: cashGames?.db.schema,
       inviteApi: codes ? emailApiFromEnv() : undefined, confirmation,
       leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });
     stopPromo = promos.stop;
