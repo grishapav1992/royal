@@ -126,7 +126,7 @@ export class FinanceAdminStore {
     for(const [clause,value]of [['player_id=?',filters.playerId],['created_at>=?',filters.from],['created_at<?',filters.to]] as const)
       if(value!==undefined){clauses.push(clause);args.push(value);}
     // These lines are written together with the action or after it, so «started» says nothing there.
-    clauses.push("NOT (source IN ('access','promo') AND state='pending')");
+    clauses.push("NOT (source IN ('access','promo','support') AND state='pending')");
     const where=' WHERE '+clauses.join(' AND ');
     return this.db.transaction(async()=>({
       count:Number((await this.db.prepare('SELECT count(*)::int AS n FROM finance_admin_audit'+where).get(...args))!.n),

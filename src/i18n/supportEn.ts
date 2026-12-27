@@ -19,6 +19,9 @@ export const supportEnglish: Record<string, string> = {
   'Помощник отвечает сразу': 'The assistant replies right away',
   'Заявка № {0}': 'Ticket No. {0}',
   'Напиши ответ': 'Write a reply',
+  'Добавить к заявке': 'Add to the ticket',
+  'Привет! Сейчас на вопросы отвечает оператор. Опиши, что случилось, и приложи скриншот, если он есть.':
+    'Hello! Right now an operator answers questions. Describe what happened and attach a screenshot if you have one.',
   'Напиши вопрос': 'Write a question',
   'Убрать скриншот': 'Remove the screenshot',
   'Скриншот': 'Screenshot',

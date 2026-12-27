@@ -86,7 +86,7 @@
     "build:modules": "node scripts/build-game-module.mjs --all",
     "test:takeover": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/lobby-takeover.test.ts server-tests/lobby-client-takeover.test.ts",
     "test:takeover:ui": "node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.takeover.config.ts",
-    "test:support": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/support-desk.test.ts server-tests/support-text.test.ts",
+    "test:support": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/support-desk.test.ts server-tests/support-settings.test.ts server-tests/support-text.test.ts",
     "test:support:ui": "playwright test --config=playwright.support.config.ts",
     "preview:support": "node --import tsx scripts/database-test.ts --import tsx scripts/support-stand.ts",
     "test:mail": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/mail-subscriptions.test.ts server-tests/promo-codes.test.ts server-tests/promo-codes-http.test.ts",

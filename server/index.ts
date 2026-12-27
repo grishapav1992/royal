@@ -101,9 +101,9 @@ const server = defineServer({
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames, confirmation });
     // The support adds its own cabinet section too, and an operator without the rights of the owner answers there.
-    stopSupport = installSupport(app, { confirmation, facts: new SupportFacts(accounts, cashierWithGames(accounts.cryptoWallet, cashGames), promos.promo),
-      letters: supportLetters(codes ? emailApiFromEnv() : undefined) }).stop;
-    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames, confirmation });
+    const support = installSupport(app, { confirmation, facts: new SupportFacts(accounts, cashierWithGames(accounts.cryptoWallet, cashGames), promos.promo),
+      letters: supportLetters(codes ? emailApiFromEnv() : undefined) }); stopSupport = support.stop;
+    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames, confirmation, operator: support.operator });
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
