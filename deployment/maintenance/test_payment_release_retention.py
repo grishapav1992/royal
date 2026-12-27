@@ -75,6 +75,12 @@ class PaymentReleaseRetention(unittest.TestCase):
             def apply(f):
                 path=f.root/'releases/cashier-one'/name;value=json.loads(path.read_text());change(value);write(path,value)
             return apply
+        def outside(name):
+            def apply(f):
+                self.put(f.live/name,'live')
+                edit('install-manifest.json',lambda v:v['changed'].update({name:text('live')}))(f)
+                edit('published.json',lambda v:v.update(changedSources=sorted([*v['changedSources'],name])))(f)
+            return apply
         def archive(f):
             path=f.root/'backups/cashier-one/source.tgz'
             with tarfile.open(path,'w:gz'): pass
@@ -98,8 +104,10 @@ class PaymentReleaseRetention(unittest.TestCase):
             'changed program':lambda f:self.put(f.root/'releases/cashier-one/payments.js','other'),
             'changed installer':lambda f:self.put(f.root/'releases/cashier-one/install.py','other'),
             'started on another host release':edit('install-manifest.json',lambda v:v['before']['services']['/royal-game-1'].update(image='sha256:'+'9'*64)),
-            'started from other sources':edit('install-manifest.json',lambda v:v['before']['source'].update({DEPOSITS:'9'*64})),
-            'a path outside the application':edit('install-manifest.json',lambda v:v['changed'].update({'../server/x.ts':'9'*64})),
+            'the host release expects other sources':lambda f:f.expected.update({DEPOSITS:'9'*64}),
+            'other sources recorded than saved':edit('install-manifest.json',lambda v:v['before']['source'].update({DEPOSITS:'9'*64})),
+            'a source of a game':outside('games/fight/ui.ts'),
+            'a path outside the application':outside('server/../compose.yaml'),
             'a missing backup':lambda f:(f.root/'backups/cashier-one/source.tgz').unlink(),
             'an empty backup':archive,
             'changed rollback sources':lambda f:self.put(f.root/'backups/cashier-one/source'/DEPOSITS,'other'),
@@ -117,6 +125,29 @@ class PaymentReleaseRetention(unittest.TestCase):
             self.assertIsNone(self.proof(f,DEPOSITS,game='sha256:'+'9'*64))
             self.put(f.live/'server/index.ts','by hand');self.assertIsNone(self.proof(f,'server/index.ts'),'a source the release did not name')
             self.put(f.live/'games/fight/ui.ts','game');self.assertIsNone(self.proof(f,'games/fight/ui.ts'))
+
+    def test_the_hourly_job_itself_goes_on_after_a_payment_release_and_stops_at_a_hand_edit(self):
+        class Accepted(Exception): pass
+        with tempfile.TemporaryDirectory() as base:
+            f=self.fixture(base);self.release(f,'cashier-one',{DEPOSITS:'new deposits'})
+            host,backup,commit=f.root/'releases/host-one',f.root/'backups/host-one','d'*40;before={n:h for n,h in f.expected.items()}
+            backup.mkdir();self.put(backup/'index.html','page');self.put(host/'deploy.py','deploy');self.put(host/'snapshot.py','snapshot')
+            (backup/'saved').mkdir();self.put(backup/'saved/server/index.ts','game')
+            with tarfile.open(backup/'source.tgz','w:gz') as archive: archive.add(backup/'saved/server/index.ts',arcname='server/index.ts')
+            write(host/'install-manifest.json',{'release':'host-one','sourceCommit':commit,'changed':{'server/index.ts':before['server/index.ts']},
+                'before':{'source':before,'program':{'dist/index.html':text('page')},'preparedImage':'sha256:'+'8'*64},
+                'helperSha256':text('deploy'),'snapshotSha256':text('snapshot')})
+            write(host/'build-result.json',{'image':GAME,'sourceBackupSha256':cleanup.sha(backup/'source.tgz')})
+            write(host/'published.json',{'published':True,'runningImage':GAME});write(host/'release-github.json',{'sourceCommit':commit,'remoteMain':commit})
+            def docker(kind,identity):
+                if kind=='container': return {'Image':f.image,'State':{'Status':'running','Health':{'Status':'healthy'}},'Config':{'Labels':{'org.opencontainers.image.revision':f.commit}}}
+                if identity==GAME: return {'Id':GAME,'RepoTags':['royal-game:latest'],'Config':{'Labels':{'org.opencontainers.image.revision':commit}}}
+                raise Accepted  # The rollback image is asked for only after every source was accepted.
+            with patch.object(cleanup,'RELEASES',f.root/'releases'),patch.object(cleanup,'BACKUPS',f.root/'backups'),patch.object(cleanup,'LIVE',f.live),\
+                 patch.object(cleanup,'docker_object',docker),patch.object(cleanup,'healthy',lambda:{'Image':GAME}):
+                with self.assertRaises(Accepted): cleanup.recovery('host-one')
+                self.put(f.live/DEPOSITS,'by hand')
+                with self.assertRaisesRegex(RuntimeError,'Live source differs.*deposits'): cleanup.recovery('host-one')
 
 
 if __name__=='__main__':unittest.main()

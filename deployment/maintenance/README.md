@@ -64,7 +64,9 @@ live, the commit's receipt shows it on `origin/main`, the installer is unchanged
 the exact replaced sources. The release must have started while the current host release was running,
 from the source bytes that host release expects. Several payment releases in a row are followed back
 by the payment image each one replaced. A gap, another host release or changed evidence fails closed.
-A later host release records these sources in its own baseline.
+A later host release records these sources in its own baseline. Rolling back a payment release after
+such a host release, or the host release after a payment release made on top of it, leaves sources that
+no running release describes: the job stops until the next host release records them.
 
 After every publication, once its locks are released, start
 `royal-dev-app-retention.service` and verify that the last result is `completed`,

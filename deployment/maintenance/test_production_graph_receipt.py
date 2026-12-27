@@ -154,6 +154,18 @@ class ProductionGraphReceiptTest(unittest.TestCase):
             self.assertEqual(first['runtimeFingerprint'], second['runtimeFingerprint'])
             self.assertNotIn('example/versions/retired/manifest.json', second['moduleInventory'])
 
+    def test_a_source_of_a_payment_release_is_recorded_with_its_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fixture = Fixture(Path(temp))
+            (fixture.live / 'server/index.ts').write_bytes(b'payment release')
+            published = fixture.root / 'releases' / 'cashier' / 'published.json'
+            fixture.plan['proofs'].append({'path': str(published), 'sha256': write(published, {'published': True})})
+            fixture.cleanup.payment_source_proof = Mock(return_value=[published])
+            receipt = graph.collect_verified(fixture.plan, fixture.cleanup)
+            self.assertEqual(receipt['sourceInventory']['server/index.ts'], sha(b'payment release'))
+            self.assertIn(str(published), [row['path'] for row in receipt['evidence']])
+            fixture.cleanup.payment_source_proof.assert_called_once_with('server/index.ts', sha(b'payment release'), fixture.inventory, fixture.plan['currentImage'])
+
     def test_unproven_live_source_and_changed_evidence_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             fixture = Fixture(Path(temp))
