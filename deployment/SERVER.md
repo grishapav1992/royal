@@ -6280,3 +6280,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 3c548f8f6ff9dfdc360e83f11e9f992f06eba064
+
+- Коммит: 3c548f8f6ff9dfdc360e83f11e9f992f06eba064
+- Основа: c7d558bb83fb0b82f568f5f587e0f87d013272d5
+- Причина: Вход в кабинет владельца по коду из письма (PR 147), после сервера admin-mail-only-20261227-v1
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
