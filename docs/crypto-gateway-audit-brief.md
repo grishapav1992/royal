@@ -44,6 +44,7 @@ The TRON part and the part for the other networks can be quoted separately.
 
 ## Where a second look is most welcome
 
+- The shares of a day (`capacity`): they are taken of the balance together with what was paid in the last 24 hours, so a share of one half is one half however the payouts are split. Money the owners add or withdraw within the day changes the base.
 - The rolling window of 24 hours: `window` and `record` in the module, `tally` and the ring of 200 entries in the vault. The vault keeps 64-bit tags of players and payment ids in place of whole hashes.
 - Signature checks of the vault (`check`, `digest`): order of signers, malleability, EIP-712 with the chain number in `salt`, amounts in dollars and cents, the recipient as a TRON address in text.
 - `order` with any target and data, including the vault itself and the factory; reentrancy through the coin.

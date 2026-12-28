@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { applySchemaMigration } from '../../server/database-migrations';
 import { ChainLimits, type ModuleLimits } from '../../server/chain-gateway/limits';
-import { LIMITS_MIGRATION } from '../../server/chain-gateway/limits-schema';
+import { LIMITS_MIGRATION, LIMITS_SHARE_MIGRATION } from '../../server/chain-gateway/limits-schema';
 import type { ChainGatewayConfig, ChainNetwork, ChainPayoutSettings } from '../../server/chain-gateway/config';
 import type { SafeLimits } from '../../server/chain-gateway/safe';
-import { CHAIN_LIMIT_GRACE_MS, CHAIN_LIMIT_UNREAD, chainLimitFault, chainLimitRange, chainUsd, type ChainLimitName, type ChainLimitValue } from '../../src/shared/chainLimits';
+import { CHAIN_LIMIT_GRACE_MS, CHAIN_LIMIT_UNREAD, chainLimitChangeText, chainLimitFault, chainLimitRange, chainShareDay, chainUsd, type ChainLimitName, type ChainLimitValue } from '../../src/shared/chainLimits';
 
 const USD = 1_000_000n, usd = (n: number) => String(BigInt(Math.round(n * 100)) * 10_000n);
-const SAFE: SafeLimits = { minimum: 1n * USD, maximum: 2000n * USD, playerDay: 2000n * USD, casinoDay: 2000n * USD, reserve: 1n, withdrawals: 1, singleBps: 1, playerBps: 1, casinoBps: 1 };
+const SAFE: SafeLimits = { minimum: 1n * USD, maximum: 2000n * USD, playerDay: 2000n * USD, casinoDay: 2000n * USD, reserve: 1n, withdrawals: 1, singleBps: 1, playerBps: 1, casinoBps: 5000 };
+const casinoShare = 30n * USD;
 const PAYOUT = { enabled: true, minUnits: 10n * USD, maxUnits: 500n * USD, playerDailyUnits: 500n * USD, casinoDailyUnits: 2000n * USD, safe: { module: '0x' + 'a'.repeat(40), delay: 86_400 } } as ChainPayoutSettings;
 const network = (id: string, name: string, payout?: Partial<ChainPayoutSettings> | null) =>
   ({ id, name, ...(payout === null ? {} : { payout: { ...PAYOUT, ...payout } }) }) as ChainNetwork;
@@ -20,6 +21,7 @@ async function fixture(t: TestContext, networks = [network('base', 'Base')]) {
   const db = new PostgresDatabase(':memory:');
   t.after(async () => { try { await db.dropSchema(); } finally { await db.close(); } });
   await applySchemaMigration(db, LIMITS_MIGRATION);
+  await applySchemaMigration(db, LIMITS_SHARE_MIGRATION);
   let clock = Date.UTC(2026, 11, 19, 12);
   const config = { enabled: true, minDepositUnits: 5n * USD, networks, playerDailyWithdrawals: 1 } as ChainGatewayConfig;
   const owner = randomUUID(), limits = new ChainLimits(db, config, () => clock);
@@ -42,12 +44,12 @@ const refuses = (run: Promise<unknown>, status: number, text: RegExp) => assert.
 
 test('a changed limit holds at once, also in a process already running; without a change the settings file does', async t => {
   const f = await fixture(t), other = new ChainLimits(f.db, f.config, () => f.now), [base] = f.config.networks;
-  assert.deepEqual(await f.limits.payout(base), { minUnits: 10n * USD, maxUnits: 500n * USD, playerDailyUnits: 500n * USD });
+  assert.deepEqual(await f.limits.payout(base), { minUnits: 10n * USD, maxUnits: 500n * USD, playerDailyUnits: 500n * USD, casinoShare });
   assert.equal(await f.limits.depositMin(), 5n * USD);
   await f.set('payout-min', usd(10), usd(5));
   await f.set('player-day', usd(500), usd(800));
   await f.set('deposit-min', usd(5), usd(2.5));
-  assert.deepEqual(await other.payout(base), { minUnits: 5n * USD, maxUnits: 800n * USD, playerDailyUnits: 800n * USD }, 'one withdrawal may take the whole day');
+  assert.deepEqual(await other.payout(base), { minUnits: 5n * USD, maxUnits: 800n * USD, playerDailyUnits: 800n * USD, casinoShare }, 'one withdrawal may take the whole day');
   assert.equal(await other.depositMin(), 2_500_000n);
   const value = await f.value('player-day');
   assert.deepEqual([value.units, value.startUnits, value.changedAt, value.networkName], [usd(800), usd(500), f.now, 'Base']);
@@ -68,7 +70,7 @@ test('the cabinet never raises a player above the total of all players or the Sa
   f.safe = { ...SAFE, maximum: 300n * USD };
   assert.equal((await f.value('player-day')).safe, usd(300));
   f.config.networks[0] = network('base', 'Base', { casinoDailyUnits: 400n * USD });
-  assert.deepEqual(await f.limits.payout(f.config.networks[0]), { minUnits: 10n * USD, maxUnits: 400n * USD, playerDailyUnits: 400n * USD });
+  assert.deepEqual(await f.limits.payout(f.config.networks[0]), { minUnits: 10n * USD, maxUnits: 400n * USD, playerDailyUnits: 400n * USD, casinoShare });
   assert.equal((await f.value('player-day')).units, usd(400));
   assert.equal((await f.limits.payout(base)).playerDailyUnits, 600n * USD);
 });
@@ -122,7 +124,7 @@ test('before the Safe is read only a tighter limit is taken, so the loss can be 
   await refuses(f.set('payout-min', usd(10), usd(9)), 400, /Лимиты Safe ещё не прочитаны/);
   await f.set('player-day', usd(500), usd(100));
   await f.set('payout-min', usd(10), usd(20));
-  assert.deepEqual(await f.limits.payout(f.config.networks[0]), { minUnits: 20n * USD, maxUnits: 100n * USD, playerDailyUnits: 100n * USD });
+  assert.deepEqual(await f.limits.payout(f.config.networks[0]), { minUnits: 20n * USD, maxUnits: 100n * USD, playerDailyUnits: 100n * USD, casinoShare });
   // A network that pays without a Safe is bounded by the settings alone.
   f.safe = undefined;
   assert.deepEqual((await f.value('player-day')).highest, { units: usd(2000), reason: 'casino' });
@@ -196,21 +198,53 @@ test('the history keeps every change and nothing can rewrite it; the report show
   for (let i = 0; i < 27; i++) await f.set('deposit-min', i % 2 ? usd(6) : usd(5), i % 2 ? usd(5) : usd(6), { reason: 'Проба ' + i });
   const status = await f.limits.status(n => n.id === 'base' ? SAFE : undefined);
   assert.deepEqual([status.changes.length, status.changeTotal, status.changes[0].reason, status.changes[0].networkName], [25, 27, 'Проба 26', '']);
-  assert.deepEqual(status.values.map(v => v.network + ':' + v.name), [':deposit-min', 'base:payout-min', 'base:player-day', 'legacy:payout-min', 'legacy:player-day']);
+  assert.deepEqual(status.values.map(v => v.network + ':' + v.name), [':deposit-min', 'base:payout-min', 'base:player-day', 'base:casino-share', 'legacy:payout-min', 'legacy:player-day']);
   assert.deepEqual(status.totals, [
     { network: 'base', networkName: 'Base', units: usd(2000), safeUnits: usd(2000), delaySeconds: 86_400 },
     { network: 'legacy', networkName: 'Legacy', units: usd(2000), safeUnits: null, delaySeconds: null }]);
   f.config.enabled = false;
   const off = await f.limits.status(f.module);
   assert.deepEqual([off.values, off.totals, off.changeTotal], [[], [], 27]);
-  for (const bad of [['base', 'deposit-min', 1, 2], ['', 'player-day', 1, 2], ['base', 'casino-day', 1, 2], ['base', 'player-day', 1, 1], ['base', 'player-day', 1, 0]]) {
+  for (const bad of [['base', 'deposit-min', 1, 2], ['', 'player-day', 1, 2], ['base', 'casino-day', 1, 2], ['base', 'player-day', 1, 1], ['base', 'player-day', 1, 0],
+    ['', 'casino-share', 1, 2], ['base', 'casino-share', 1, 100_000_001]]) {
     await assert.rejects(f.db.prepare('INSERT INTO chain_limit_changes(command_id,network,name,before_units,units,actor_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?)')
       .run(randomUUID(), ...bad, f.owner, '', f.now), bad.join(' '));
   }
 });
 
+test('the share of all players: 30 % until the owner changes it, from 1 % to the share of the module, and only where a Safe pays', async t => {
+  const f = await fixture(t, [network('base', 'Base'), network('legacy', 'Legacy', { safe: undefined })]), [base, legacy] = f.config.networks;
+  assert.deepEqual([(await f.limits.payout(base)).casinoShare, (await f.limits.payout(legacy)).casinoShare], [30n * USD, null]);
+  const start = await f.value('casino-share');
+  assert.deepEqual([start.units, start.startUnits, start.lowest, start.highest, start.changedAt],
+    [usd(30), usd(30), { units: usd(1), reason: 'share-floor' }, { units: usd(50), reason: 'safe' }, null]);
+  assert.equal(chainLimitRange(start, chainUsd), 'Можно от 1 до 50 %.');
+  await refuses(f.set('casino-share', usd(30), usd(50.01)), 400, /Больше 50 % не пропустит Safe/);
+  await refuses(f.set('casino-share', usd(30), usd(0.99)), 400, /Меньше 1 % нельзя/);
+  await refuses(f.set('casino-share', usd(30), usd(30)), 400, /Сейчас и так 30 %\./);
+  await refuses(f.set('casino-share', usd(30), '30000001'), 400, /Укажи процент/);
+  await refuses(f.set('casino-share', usd(30), usd(40), { network: 'legacy' }), 400, /Такого лимита нет/);
+  const { change } = await f.set('casino-share', usd(30), usd(12.5));
+  assert.equal(chainLimitChangeText(change, chainUsd), 'Все игроки за 24 часа (Base): 30 → 12,50 %');
+  assert.equal((await f.limits.payout(base)).casinoShare, 12_500_000n);
+  await refuses(f.set('casino-share', usd(30), usd(20)), 409, /сейчас 12,50 %\. Обнови/);
+  // The module was made stricter than the cabinet: the page tells its share. Unread, the share only goes down.
+  f.safe = { ...SAFE, casinoBps: 1000 };
+  assert.equal((await f.value('casino-share')).safe, usd(10));
+  f.safe = null;
+  await refuses(f.set('casino-share', usd(12.5), usd(13)), 400, /Лимиты Safe ещё не прочитаны/);
+  await f.set('casino-share', usd(12.5), usd(5));
+});
+
+test('the day of a share grows with a deposit and does not depend on how the payouts are split', () => {
+  assert.deepEqual([chainShareDay(30n * USD, 1000n * USD, 0n), chainShareDay(30n * USD, 2000n * USD, 0n)], [300n * USD, 600n * USD]);
+  let balance = 1000n * USD, paid = 0n;
+  for (const part of [100n, 150n, 50n]) { assert.ok(paid + part * USD <= chainShareDay(30n * USD, balance, paid)); balance -= part * USD; paid += part * USD; }
+  assert.equal(chainShareDay(30n * USD, balance, paid) - paid, 0n);
+});
+
 test('the range and the refusal texts of the cabinet', () => {
-  const limit = { units: usd(10), lowest: { units: usd(1), reason: 'floor' }, highest: { units: null, reason: 'safe' } } as Pick<ChainLimitValue, 'units' | 'lowest' | 'highest'>;
+  const limit = { name: 'player-day', units: usd(10), lowest: { units: usd(1), reason: 'floor' }, highest: { units: null, reason: 'safe' } } as Pick<ChainLimitValue, 'name' | 'units' | 'lowest' | 'highest'>;
   assert.equal(chainLimitRange(limit, chainUsd), CHAIN_LIMIT_UNREAD);
   assert.equal(chainLimitFault(limit, 11n * USD, chainUsd), CHAIN_LIMIT_UNREAD);
   assert.equal(chainLimitFault(limit, 1n * USD, chainUsd), null, 'the bound itself is allowed');

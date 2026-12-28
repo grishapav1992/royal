@@ -59,7 +59,11 @@ test('twenty players pay in and take out at once on three networks with losses a
   Object.assign(w.lost, { provider: 0.06, events: 0.2, service: 0.15 });
   let refused = 0;
   const orders = await Promise.all(players.map(async (p, i) => {
-    const offered = ((await p.sure('/api/crypto-wallet/chain/payouts')).body.networks as { id: string; offered?: false; leftUnits: string }[]).filter(n => n.offered !== false);
+    // The network the money came by may be silent for a moment and then nothing is offered instead of another one: the page asks again.
+    let offered: { id: string; offered?: false; leftUnits: string }[] = [];
+    for (let ask = 0; ask < 10 && !offered.length; ask++) {
+      offered = ((await p.sure('/api/crypto-wallet/chain/payouts')).body.networks as typeof offered).filter(n => n.offered !== false);
+    }
     assert.ok(offered.length);
     const chain = w.of(offered[i % offered.length].id), whole = before[i].balance / CENT * CENT, most = whole < 500n * USD ? whole : 500n * USD;
     const units = i % 4 === 0 ? most : i % 4 === 1 ? 7n * USD : USD + BigInt(random.below(Number((most - USD) / CENT))) * CENT;

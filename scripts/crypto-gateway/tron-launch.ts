@@ -173,7 +173,7 @@ export async function vaultState(read: TronReader, network: TronNetwork, at: Tro
 }
 /** Whether our builds stand at the two addresses, the factory pays the vault, and its forwarder is ours. */
 export async function ourContracts(read: TronReader, network: TronNetwork, delay: number, at: TronAddresses) {
-  return tronVaultMatches(await read.code(at.vault), network.token.contract, delay) && tronFactoryMatches(await read.code(at.factory), at.factory, at.vault)
+  return tronVaultMatches(await read.code(at.vault), network.token.contract, delay, network.test) && tronFactoryMatches(await read.code(at.factory), at.factory, at.vault)
     && tronForwarderMatches(await read.code(tronForwarderLogic(at.factory, at.vault)), at.factory, at.vault);
 }
 
@@ -297,7 +297,7 @@ async function estimate({ s, read, journal }: Run, name: ContractName) {
   const code = name === 'vault' ? vaultCode(s) : factoryCode(s, journal.vault?.address ?? RESERVE_VAULT);
   const dry = await dryCreate(read, s.deployer, code, 'пробное развёртывание, ' + TITLES[name]);
   // The code of the vault holds only its coin and its delay; the code of the factory also names its own address, which only the transaction gives.
-  if (!dry.ok || name === 'vault' && !dry.codes.every(c => tronVaultMatches(c, s.network.token.contract, s.delay))) {
+  if (!dry.ok || name === 'vault' && !dry.codes.every(c => tronVaultMatches(c, s.network.token.contract, s.delay, false))) {
     throw new Error(`Пробное развёртывание, ${TITLES[name]}: сеть отказала бы. Ничего не отправлено.`);
   }
   return { code, fee: await tronFee(read, dry.energy, code.length / 2 + FORM_BYTES, MAX_ENERGY_SUN) };

@@ -1,0 +1,29 @@
+{
+  "changed": {
+    "server/chain-gateway/config.ts": "c9b27b451bdbb99ab8985e6090bd3d33d80d64f2167aca3761a12f7c8abd1dd0",
+    "server/chain-gateway/deposits.ts": "b774d64526b2030070eafbf4ad7b930a5b58f63a3cf5d934cbe4395e7e1b3b6f",
+    "server/chain-gateway/limits-schema.ts": "c34ecc306d56b1e57708fd93bc0ab38e20ebd2b69b98d53958cc9f9d34d782e9",
+    "server/chain-gateway/limits.ts": "a5a50f7fcd344ca9e6f8cc62a4eebde24e0c0015bd2d0701a6f7e00effa360d1",
+    "server/chain-gateway/payouts.ts": "8bf1d334c421accaeed136fd3d4b82ee6e8d7fe14613da39ff4873aa79976359",
+    "server/chain-gateway/safe.ts": "d97ea995bd48a7608c7444a806d78c0a7c10d94b21cadbfefff559bc5bcf49bf",
+    "server/chain-gateway/tron-code.ts": "c037fff4584ca1149b87c9ba654d61247a2bf28c04110c785466080daed3f472",
+    "server/chain-gateway/vault.ts": "96ffb0bcbca489fc8e06a2f63edd972c31cc545b30e87212bdd994da36952e18"
+  },
+  "bases": {
+    "server/chain-gateway/config.ts": "9e9a727ee3dc786f5e60ab0d57fa56bea43f998fef9af80fe10a268f1cf85167",
+    "server/chain-gateway/deposits.ts": "18f7c99b3ca030d0331d187da2a4eefd2f697a302b797574ece3f52bc25b0215",
+    "server/chain-gateway/limits-schema.ts": "9cb621056987b129b17ab41fa075c9db83e6198d305043c8afbf9a619da1e329",
+    "server/chain-gateway/limits.ts": "19b2799a518f03ede0ded3384c917b652e99e00d0ff5440443074db6cebde013",
+    "server/chain-gateway/payouts.ts": "c67d3261eeb3e6978bb17f8467e83540b40ea83b7559a8583cacfcd1570131b1",
+    "server/chain-gateway/safe.ts": "bad0f3baf693b87e4c174e9ea1d0fcc93ed7bf2d6a141eba25677292a7343e94",
+    "server/chain-gateway/tron-code.ts": "38e79fd4e8fc9b305101b249da773dbf64706ed4b39f7be5e50356e609e0cbf8",
+    "server/chain-gateway/vault.ts": "86471784bdf9883279963d4b75bc09d257af0b0c909773005f2927a6f2ffab14"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}

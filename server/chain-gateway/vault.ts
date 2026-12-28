@@ -41,7 +41,7 @@ export async function vaultCheckCause(read: SafeCheckReader, target: SafeCheckTa
     const coin = addressAnswer(await read.call(vault, MODULE_SELECTORS.token)), delay = uint64Answer(await read.call(vault, MODULE_SELECTORS.delay));
     if (coin === null || delay === null) return 'code';
     if (coin !== token?.contract) return 'token';
-    if (delay > BigInt(Number.MAX_SAFE_INTEGER) || !tronVaultMatches(code, coin, Number(delay))) return 'code';
+    if (delay > BigInt(Number.MAX_SAFE_INTEGER) || !tronVaultMatches(code, coin, Number(delay), target.test)) return 'code';
     if (delay !== BigInt(target.delay)) return 'delay';
   }
   const payer = addressAnswer(await read.call(vault, MODULE_SELECTORS.payer));

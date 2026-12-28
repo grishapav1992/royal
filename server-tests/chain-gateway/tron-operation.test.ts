@@ -88,8 +88,8 @@ test('a change of the limits can be taken back, and one that says nothing new is
   assert.equal(await s.operate('limits', ['casinoDay=50']), 'nothing');
   assert.equal(await s.operate('cancel'), 'nothing');
   await assert.rejects(s.operate('limits', ['casinoDay=10']), /playerDay не может быть больше casinoDay/);
-  assert.equal(await s.operate('limits', ['reserve=200', 'casinoPercent=30']), 'done', text(s));
-  assert.match(text(s), /всегда остаётся в кошельке: было 100.USDT, станет 200.USDT\n  доля денег кошелька на всех за 24 часа: было 25%, станет 30%/);
+  assert.equal(await s.operate('limits', ['reserve=200', 'casinoPercent=60']), 'done', text(s));
+  assert.match(text(s), /всегда остаётся в кошельке: было 100.USDT, станет 200.USDT\n  доля денег кошелька на всех за 24 часа: было 50%, станет 60%/);
   assert.equal(await s.operate('cancel'), 'done', text(s));
   assert.deepEqual([(await s.state()).applyAfter, (await s.state()).limits.reserve], [0n, 100n * USD]);
 });

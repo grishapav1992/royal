@@ -125,7 +125,7 @@ function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean,signerStatus?:
       +line('Лимит одной заявки',`от ${money(l.minUnits)} до ${money(l.maxUnits)} USD`)
       +line('Высокий риск',`от ${count(l.riskReviewScore)} баллов`)
       +line('Лимит игрока за 24 часа',`${money(l.playerDailyUnits)} USD`):line('Лимиты','не заданы: блок payout в настройках сети не принят'))
-    +`</ul>`+(l?limitMeter('Заявлено за 24 часа',l.casinoUsedUnits,l.casinoDailyUnits)+limitMeter('Отправлено за 24 часа',l.casinoSentUnits,l.casinoDailyUnits):'')+`</section>`;
+    +`</ul>`+(l?limitMeter('Заявлено за 24 часа',l.casinoUsedUnits,l.casinoDayUnits??l.casinoDailyUnits)+limitMeter('Отправлено за 24 часа',l.casinoSentUnits,l.casinoDayUnits??l.casinoDailyUnits):'')+`</section>`;
 }
 /** The three checks of a payout: the issuer's blacklist, the sanctions list and the risk score. */
 function payoutChecks(c:ChainPayoutChecks,review:string[]){
@@ -281,7 +281,7 @@ function networkFacts(s:ChainGatewayStatus,n?:ChainNetworkStatus,p?:ChainPayoutN
   return`<dl class="network-facts">${gas?fact('Монета на комиссии',have===null?'ещё не проверялась':`<b class="${short?'warning':''}">${chainNativeAmount(gas.have,'down')} ${h(gas.symbol)}${short?`, нужно от ${chainNativeAmount(gas.low,'up')}`:''}</b>`):''}`
     +(n?fact('Ждут подтверждения',`${count(n.pending.count)} ${plural(n.pending.count,'пополнение','пополнения','пополнений')}`):'')
     +(p?fact('В кошельке казино',p.balances.tokens.length?p.balances.tokens.map(t=>`${money(t.units)} ${h(t.token)}`).join(', '):'ещё не проверялось'):'')
-    +(p?.limits?fact('Выведено за 24 часа',`${money(p.limits.casinoSentUnits)} из ${money(p.limits.casinoDailyUnits)}`):'')
+    +(p?.limits?fact('Выведено за 24 часа',`${money(p.limits.casinoSentUnits)} из ${money(p.limits.casinoDayUnits??p.limits.casinoDailyUnits)}`):'')
     +(n?fact('Запросы к сети за сутки',`${share}%`)+(n.sweep?fact('Последний сбор',swept?h(date(swept)):'не было'):''):'')+`</dl>`;
 }
 function networkCard(id:string,s:ChainGatewayStatus,open:boolean,n?:ChainNetworkStatus,p?:ChainPayoutNetworkStatus){

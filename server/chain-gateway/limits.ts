@@ -2,7 +2,8 @@ import type { DatabaseRow, PostgresDatabase } from '../database';
 import { CryptoError } from '../crypto/config';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { inNetworkWords } from '../../src/shared/chainTron';
-import { CHAIN_LIMIT_DEPOSIT_CEILING_UNITS, CHAIN_LIMIT_FLOOR_UNITS, CHAIN_LIMIT_GRACE_MS, CHAIN_LIMIT_NAMES, chainLimitFault, chainUsd, type ChainLimitBound,
+import { CHAIN_LIMIT_DEPOSIT_CEILING_UNITS, CHAIN_LIMIT_FLOOR_UNITS, CHAIN_LIMIT_GRACE_MS, CHAIN_LIMIT_NAMES, CHAIN_SHARE_FLOOR_UNITS, CHAIN_SHARE_START_UNITS,
+  chainLimitAmount, chainLimitFault, chainShareUnits, chainUsd, type ChainLimitBound,
   type ChainLimitChange, type ChainLimitName, type ChainLimitTotal, type ChainLimitValue, type ChainLimitsStatus } from '../../src/shared/chainLimits';
 import type { ChainGatewayConfig, ChainNetwork } from './config';
 import type { SafeLimits } from './safe';
@@ -10,8 +11,8 @@ import type { SafeLimits } from './safe';
 // The limits the owner changes in the cabinet. The settings file gives the number a limit starts with; the newest change of
 // chain_limit_changes holds instead of it at once, in every process that reads it. Everything here reads the database each time: a change is
 // one row, so nothing can keep an old number.
-// What the cabinet cannot raise: the total of all players in 24 hours (casinoDailyUnits of the settings file) and every limit of the payout
-// module in the Safe. A player's limit is at most both, so whoever steals the cabinet takes no more in a day than the two allow anyway.
+// What the cabinet cannot raise: the ceiling of all players in 24 hours (casinoDailyUnits of the settings file) and every limit of the payout
+// module in the Safe. Under that ceiling the owner names the share of the network's money all players withdraw in a day (casino-share). A player's limit is at most both, so whoever steals the cabinet takes no more in a day than the two allow anyway.
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
 const min = (a: bigint, b: bigint) => a < b ? a : b;
@@ -19,7 +20,8 @@ const min = (a: bigint, b: bigint) => a < b ? a : b;
 const ROWS = 25;
 const DEPOSIT = '';
 
-export interface ChainPayoutLimits { minUnits: bigint; maxUnits: bigint; playerDailyUnits: bigint }
+/** casinoShare: what all players withdraw in 24 hours, in percent of the money of the day (chainShareDay); null on a network that pays without a Safe. */
+export interface ChainPayoutLimits { minUnits: bigint; maxUnits: bigint; playerDailyUnits: bigint; casinoShare: bigint | null }
 /** The limits the payout module in the Safe was last seen with: null not read yet, undefined: the network pays without a Safe. */
 export type ModuleLimits = (network: ChainNetwork) => SafeLimits | null | undefined;
 
@@ -59,7 +61,8 @@ export class ChainLimits {
     const settings = network.payout!;
     const least = await this.latest(network.id, 'payout-min'), day = await this.latest(network.id, 'player-day');
     const player = day && min(day.units, settings.casinoDailyUnits);
-    return { minUnits: least?.units ?? settings.minUnits, maxUnits: player ?? settings.maxUnits, playerDailyUnits: player ?? settings.playerDailyUnits };
+    return { minUnits: least?.units ?? settings.minUnits, maxUnits: player ?? settings.maxUnits, playerDailyUnits: player ?? settings.playerDailyUnits,
+      casinoShare: settings.safe ? (await this.latest(network.id, 'casino-share'))?.units ?? CHAIN_SHARE_START_UNITS : null };
   }
 
   /** What a player withdraws in 24 hours by the settings file: the number of withdrawals counts too. */
@@ -92,6 +95,10 @@ export class ChainLimits {
         lowest: bound(smallest, 'payout-min'),
         highest: safe === null ? bound(null, 'safe') : ceiling !== null && ceiling < settings.casinoDailyUnits ? bound(ceiling, 'safe') : bound(settings.casinoDailyUnits, 'casino'),
         safe: ceiling !== null && ceiling < day ? String(ceiling) : null });
+      if (!settings.safe) continue;
+      const changed = await this.latest(network.id, 'casino-share'), share = changed?.units ?? CHAIN_SHARE_START_UNITS, most = safe ? chainShareUnits(safe.casinoBps) : null;
+      values.push({ ...common, name: 'casino-share', units: String(share), startUnits: String(CHAIN_SHARE_START_UNITS), changedAt: changed?.at ?? null,
+        lowest: bound(CHAIN_SHARE_FLOOR_UNITS, 'share-floor'), highest: bound(most, 'safe'), safe: most !== null && most < share ? String(most) : null });
     }
     return values;
   }
@@ -139,7 +146,7 @@ export class ChainLimits {
       }
       const limit = (await this.values(module)).find(l => l.name === name && l.network === network);
       if (!limit) return fail(400, 'Такого лимита нет в настройках шлюза.');
-      if (limit.units !== v.fromUnits) fail(409, `Лимит уже изменили, сейчас ${chainUsd(limit.units)} USD. Обнови страницу и проверь число.`);
+      if (limit.units !== v.fromUnits) fail(409, `Лимит уже изменили, сейчас ${chainLimitAmount(name, limit.units, chainUsd)}. Обнови страницу и проверь число.`);
       const said = chainLimitFault(limit, units, chainUsd), fault = said && inNetworkWords(limit.network, said);
       if (fault) fail(400, fault);
       await this.db.prepare('INSERT INTO chain_limit_changes(command_id,network,name,before_units,units,actor_id,reason,created_at) VALUES (?,?,?,?,?,?,?,?)')
