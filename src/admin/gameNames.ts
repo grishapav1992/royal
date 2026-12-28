@@ -8,6 +8,7 @@ export const gameNames:Record<string,string>={
   "studio-heatwave": "HEATWAVE",
   "studio-mira-bar": "Бар Миры",
   "studio-thunder-hall": "Чертог грома",
+  "studio-dead-or-gold": "DEAD OR GOLD",
   "atelier": "Ателье",
   "janitor-skins": "Образы Жоры",
   "chess": "Шахматы",

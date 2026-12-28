@@ -5,7 +5,7 @@ import { ARCADE_GITHUB_GAMES, ARCADE_CABINET_SPECS, ROYAL_COLLECTION_GAMES, ROYA
 import { BOUNDS } from '../src/shared/clubGeometry';
 import { CLUB_ZONES } from '../src/shared/clubLayout';
 import { cabinetSeat } from '../src/shared/cabinetSeating';
-import { gameModuleContract, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL } from '../src/modules/GameModuleCatalog';
+import { gameModuleContract, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL, DEAD_OR_GOLD } from '../src/modules/GameModuleCatalog';
 import { isExpansionGame } from '../src/shared/casinoExpansion';
 import { usesGameStakes } from '../src/shared/gameStakes';
 
@@ -82,6 +82,19 @@ test('«Чертог грома» is a virtual-stake choice only in the Royal co
   assert.equal(usesGameStakes(id), true);
   assert.equal(isExpansionGame(id), true);
   assert.ok(gameModuleContract(id));
+});
+
+test('DEAD OR GOLD opens only in Royal, with the shared wallet and no extra seat', () => {
+  const id = DEAD_OR_GOLD.gameId;
+  assert.equal(collectionGames('royal').filter(game => game === id).length, 1);
+  assert.equal(isCollectionGame('github',id), false);
+  assert.equal(isCollectionGame('casinoapipro',id), false);
+  assert.equal(isUnpublishedArcadeGame(id), false);
+  assert.equal(isUnpublishedArcadeGame('flag-tote'), true);
+  assert.equal(usesGameStakes(id), true);
+  assert.equal(isExpansionGame(id), true);
+  assert.equal(gameModuleContract(id)?.slug, 'dead-or-gold');
+  assert(!ARCADE_CABINET_SPECS.some(seat => seat.id === id || seat.defaultGameId === id));
 });
 
 test('Royal cabinets keep their row placement and all entries remain inside the hall',()=>{

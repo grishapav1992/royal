@@ -12,6 +12,7 @@
   "../src/shared/deadOrGoldRound",
   "../src/shared/deadOrGoldTransport",
   "./dead-or-gold-model.mjs",
+  "./deadOrGoldMath",
   "./deadOrGoldMath.ts",
   "./deadOrGoldRound",
   "./deadOrGoldRound.ts",
@@ -108,7 +109,7 @@
   },
   "scripts/game-math/stakes-wallet.ts": {
    "before": "996abed506db855b32c67f7c2713fa7e67a29432a62d75965eaf4cbe91786653",
-   "after": "e6940f4122b6252ca6a9b576af8d9622f2393b9bec9e7fa4d8af1a7a58af81da",
+   "after": "ec14123429a2c3a407037b91d6b2612ffa9bc4ac4afc5f8a45af0be31d33a086",
    "edits": [
     [
      14,
@@ -317,13 +318,18 @@
   },
   "src/shared/arcadeCatalog.ts": {
    "before": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
-   "after": "eee9e97d94a6e0961b391af6ec05a9d539f295154cebd99601f1c83adb000d86",
+   "after": "d3a274e077315028ae445ff1262a02951baa6f86594d9a903db6ff934ca6440b",
    "edits": [
     [
-     58,
+     12,
+     1,
+     []
+    ],
+    [
+     51,
      1,
      [
-      "export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';"
+      "export const ROYAL_PLATFORM_GAMES: readonly string[] = [...ARCADE_HOUSE_GAMES, CARIBBEAN_GAME, 'studio-flooded-temple', 'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, MIRA_BAR_GAME, THUNDER_GAME];"
      ]
     ]
    ]

@@ -63,7 +63,7 @@ async function nativeProof(gameId:string,p:any){
   if(gameId===DEAD_OR_GOLD_GAME){
    for(const choice of p.choices){
     const paid={...op,id:randomUUID(),settings:settingsFor(gameId,choice)};
-    await assert.rejects(games.run(c.a,command(paid)),{status:410});
+    await assert.rejects(games.run(c.a,command(paid)),{status:409,message:/DEAD OR GOLD/});
    }
    const after=await c.ledger.wallet(c.a)as any;
    assert.equal(after.balanceUnits,String(before));assert.equal(after.reservedUnits,'0');assert.equal(calls,0);

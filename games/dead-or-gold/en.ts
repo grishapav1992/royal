@@ -1,5 +1,5 @@
 export const en = {
-  demo:'Demo', rules:'Rules', stake:'Stake', payout:'Payout', bonus:'Bonus', auto:'Auto', stop:'Stop',
+  balance:'Balance', rules:'Rules', stake:'Stake', payout:'Payout', bonus:'Bonus', auto:'Auto', stop:'Stop',
   start:'Start', spin:'Spin', lever:'Pull the lever', less:'Lower stake', more:'Raise stake', close:'Close',
   sound:'Sound', fast:'Fast', normal:'Normal', speed:'Speed', rolling:'Targets in motion', loading:'Loading images', failed:'Could not load the cabinet.',
   retry:'Retry', recover:'Check round', wait:'Waiting for the server', sync:'Refresh', unavailable:'Refresh the page',

@@ -169,7 +169,7 @@ export function Game({ t, services, audio, reduced, paused }: Props) {
     <Stock/>
     <div className={'dg-game'+(fast ? ' dg-fast' : '')} inert={!!panel || paused} data-phase={phase} data-status={status}>
       <nav>
-        <div className="balance"><small>{t.demo}</small><strong>{current.balance === null ? '...' : '$'+current.balance}</strong></div>
+        <div className="balance"><small>{t.balance}</small><strong>{current.balance === null ? '...' : '$'+current.balance}</strong></div>
         <span className="dg-status" role="status" aria-live="polite">
           {waiting ? t.wait : phase === 'rolling' ? t.rolling : recover || refresh ?
             <button className="gold" onClick={() => recover ? void perform('retry') : again()}>{recover ? t.recover : t.sync}</button> :

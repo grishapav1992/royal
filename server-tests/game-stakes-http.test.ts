@@ -46,14 +46,18 @@ for(const native of [false,true])test(`${native?'USDT financial socket':'common 
   try{
    const core=game==='royal-plinko'||game==='royal-roulette',path=core?'/operations':'/expansion';
    const op:any=core?{id:randomUUID(),kind:'play',gameId:game,rulesVersion:1,amount:.1,input:game==='royal-plinko'?{rows:8,risk:'easy'}:{bet:'number',number:7}}:{id:randomUUID(),gameId:game,action:'start',stakeUnits:'10',settings:settingsFor(game,p.choices[0])};
-   // A registered but still hidden game has a distinct contract on both transports.
+   // The slot uses the common balance only. Its successful starts and shots run in dead-or-gold-wallet.test.ts.
    if(game==='studio-dead-or-gold'){
     const before=await balance();
     for(const mode of ['normal','buy']){
      const request={...op,id:randomUUID(),settings:settingsFor(game,mode)};
-     assert.equal((await post(path,request)).status,410);
-     const current=await post(path,{...request,id:randomUUID(),stakePolicyVersion:1},{...headers,[DEAD_OR_GOLD_CLIENT_HEADER]:'1'});
-     assert.equal(current.status,410);
+     assert.equal((await post(path,request)).status,409);
+     const capable={...headers,[DEAD_OR_GOLD_CLIENT_HEADER]:'1'};
+     assert.equal((await post(path,{...request,id:randomUUID()},capable)).status,409);
+     if(native){
+      const current=await post(path,{...request,id:randomUUID(),stakePolicyVersion:1},capable);
+      assert.equal(current.status,409);
+     }
      assert.equal(await balance(),before);
     }
     if(c)await c.ledger.audit();

@@ -1,7 +1,7 @@
 import { en } from './en';
 export type Labels = typeof en;
 const ru: Labels = {
-  demo:'Демо', rules:'Правила', stake:'Ставка', payout:'Выигрыш', bonus:'Бонус', auto:'Авто', stop:'Стоп',
+  balance:'Баланс', rules:'Правила', stake:'Ставка', payout:'Выигрыш', bonus:'Бонус', auto:'Авто', stop:'Стоп',
   start:'Старт', spin:'Крутить', lever:'Потянуть рычаг', less:'Уменьшить ставку', more:'Увеличить ставку', close:'Закрыть',
   sound:'Звук', fast:'Быстро', normal:'Обычно', speed:'Скорость', rolling:'Мишени в движении', loading:'Загрузка изображений', failed:'Не удалось загрузить автомат.',
   retry:'Повторить', recover:'Проверить раунд', wait:'Ждём ответ сервера', sync:'Обновить', unavailable:'Обнови страницу',

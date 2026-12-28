@@ -1,0 +1,13 @@
+{
+  "reference": "gallery.png",
+  "file": "cover.png",
+  "tool": "imagegen",
+  "prompt": "Create a single landscape 1536 by 1024 game catalogue cover for this original mechanical Wild West shooting-gallery game. Use the supplied cabinet image as exact art direction, characters and palette. Make a tight, bold, instantly readable crop/composition like a vintage 1950s hand-painted enamel arcade jackpot header. Full bleed weathered petrol turquoise painted metal body, polished brass, chrome and brilliant warm incandescent bulbs. BIG expressive painted cutout portrait on left of the original black-hatted outlaw with teal bandana and red shirt looking to the right, and on the right the adult saloon sharpshooter from the second shelf with purple hat, sweeping red feather and gold earrings looking to left, just two large tin target characters silhouetted against the dark brown gallery. A few dimensional gleaming gold ingots and one sheriff star between them. The foreground is dominated by a curved lacquered red marquee, filling almost the entire width across the lower middle of the image, with the only text \"DEAD OR GOLD\" exactly once in large bold warm ivory western slab lettering like the reference, smaller decorative OR, perfect spelling and high contrast; a row of glowing tungsten bulbs framing it. Protect text and faces within middle 85% width and height so can crop from 3:2 to 16:10. Premium illustrated lithographic print on embossed real enamel, sharp graphic contours, dramatic golden rim light, tactile chipped patina with restrained details. No extra words, no numbers, no grid, no controls, no bets, no screenshot, no card borders or blank margins. Iconic key art meant to pop at 240px wide.",
+  "output": {
+    "file": "public/assets/dead-or-gold/cover.webp",
+    "width": 1024,
+    "height": 640,
+    "quality": 91,
+    "effort": 6
+  }
+}

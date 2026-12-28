@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl, cashGamesShown } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
-import { DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL } from '../modules/GameModuleCatalog';
+import { DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL, DEAD_OR_GOLD } from '../modules/GameModuleCatalog';
 import { GAME_CABINETS, type Cabinet } from '../shared/cabinets';
 import { isStudioGame, STUDIO_INFO } from '../shared/studioGames';
 import { CARIBBEAN_GAME } from '../shared/caribbeanTreasures';
@@ -19,8 +19,8 @@ type Entry = PlatformChoice & {name:string; subtitle:string; kind:string; source
 const github = new Set<string>(ARCADE_GITHUB_GAMES);
 export function platformGameCabinet(id: string, seat: Cabinet): Cabinet {
   if (id === 'casinoapipro') return {...seat, id, name:'Casino API Pro', subtitle:'', demo:false, provider:false, wallet:true, github:false, defaultGameId:undefined,collection:undefined};
-  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId || id === THUNDER_HALL.gameId) return {
-    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : id === THUNDER_HALL.gameId ? THUNDER_HALL.title : DRAGON_PATH.title), subtitle: '',
+  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId || id === THUNDER_HALL.gameId || id === DEAD_OR_GOLD.gameId) return {
+    ...seat, id, name: id === DEAD_OR_GOLD.gameId ? DEAD_OR_GOLD.title : id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : id === THUNDER_HALL.gameId ? THUNDER_HALL.title : DRAGON_PATH.title), subtitle: '',
     demo: false, provider: false, wallet: true, github: false, defaultGameId: undefined, collection: undefined,
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -45,6 +45,10 @@ function localEntry(id: string): Entry {
     gameId: id, name: game.name, subtitle: t('Ограбления · Банда 2 из 4 · Розыск до ×8'), kind: 'slot', source: 'royal',
     art: '/assets/heatwave/cover.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
   };
+  if (id === DEAD_OR_GOLD.gameId) return {
+    gameId: id, name: game.name, subtitle: t('Дикий Запад · Тир · Бонус до ×10 000'), kind: 'slot', source: 'royal',
+    art: '/assets/dead-or-gold/cover.webp', keywords: 'DEAD OR GOLD Дэд ор Голд Дикий Запад вестерн тир сейфы Wild West shooting gallery safes',
+  };
   if (id === THUNDER_HALL.gameId) return {
     gameId: id, name: t(THUNDER_HALL.title), subtitle: t('Каскады · Руны до ×500 · Иггдрасиль'), kind: 'slot', source: 'royal',
     art: '/assets/thunder-hall/thor-idle.webp', keywords: 'Чертог грома Thunder Hall Тор Thor руны runes Иггдрасиль Yggdrasil',
@@ -60,7 +64,7 @@ function localEntry(id: string): Entry {
     keywords:`${studio?.sourceReferenceId ?? ''} ${theme?.title.join(' ') ?? ''}`};
 }
 
-const featured = (id: string): number => id === THUNDER_HALL.gameId ? 4 : id === MIRA_BAR.gameId ? 3 : id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
+const featured = (id: string): number => id === DEAD_OR_GOLD.gameId ? 5 : id === THUNDER_HALL.gameId ? 4 : id === MIRA_BAR.gameId ? 3 : id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
 
 /** The host owns this catalogue; choosing a game never changes its physical seat. */
 export class RoyalPlatformCatalog {
@@ -83,7 +87,7 @@ export class RoyalPlatformCatalog {
   constructor(private host: HTMLElement, private select: (choice:PlatformChoice)=>void, private collection:CabinetCollection, private selected?:PlatformChoice, presentation: 'cabinet' | 'casino' = 'cabinet') {
     this.entries = collectionGames(collection)
       .filter(id => id !== 'casinoapipro')
-      // The virtual-stake games lead the catalogue: the newest «Чертог грома» first, then «Бар Миры», Dragon Path and HEATWAVE.
+      // Sort the cards independently of the physical seats and their default games.
       .sort((left, right) => featured(right) - featured(left))
       .map(localEntry);
     this.source=collection;

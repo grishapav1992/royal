@@ -4689,6 +4689,7 @@ export const english: Record<string, string> = {
   "243 пути · Шейкер · После закрытия": "243 ways · Shaker · After Hours",
   "Бар Миры": "Mira's Bar",
   "Чертог грома": "Thunder Hall",
+  "Дикий Запад · Тир · Бонус до ×10 000": "Wild West · Shooting gallery · Bonus up to ×10,000",
   "Каскады · Руны до ×500 · Иггдрасиль": "Cascades · Runes up to ×500 · Yggdrasil",
   "Виртуальный баланс": "Virtual balance",
   "Возврат": "Return",

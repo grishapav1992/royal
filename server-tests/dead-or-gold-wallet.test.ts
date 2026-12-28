@@ -36,9 +36,9 @@ const store = (draw: (max: number) => number) => new DemoExpansionStore(
   db, id => accounts.wallet.snapshot(id), Promise.resolve(), async () => {}, draw,
 );
 
-test('unpublished HTTP rejects new starts before any debit, but can reopen and finish an accepted round', async () => {
-  assert(isUnpublishedArcadeGame(gameId));
-  assert(!isPlatformGame(gameId));
+test('Royal HTTP accepts each paid mode once, hides it from old clients and restores free shots', async () => {
+  assert(!isUnpublishedArcadeGame(gameId));
+  assert(isPlatformGame(gameId));
   const { account: { id }, token } = await player();
   const common = { Cookie: 'royal_session=' + token, [WALLET_ACCOUNT_HEADER]: id,
     'Content-Type': 'application/json', [ROYAL_STAKE_LIMIT_HEADER]: '1' };
@@ -53,12 +53,20 @@ test('unpublished HTTP rejects new starts before any debit, but can reopen and f
     const url = 'http://127.0.0.1:' + address.port + '/api/demo-wallet/expansion';
     const post = (body: unknown) => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
     const before = await demoBalanceUnits(db, id);
-    for (const mode of ['buy', 'normal']) assert.equal((await post(start(mode))).status, 410);
+    for (const mode of ['buy', 'normal']) {
+      const legacy = await fetch(url, { method: 'POST', headers: common, body: JSON.stringify(start(mode)) });
+      assert.equal(legacy.status, 409);
+    }
     assert.equal(await demoBalanceUnits(db, id), before);
     assert.equal(await demoReservedUnits(db, id), 0);
     const op = start('buy');
-    const accepted = await store(n => n - 1).operate(id, op, ...flags, true);
+    const first = await post(op);
+    assert.equal(first.status, 200);
+    const accepted = await first.json() as any;
     assert(valid(accepted, op));
+    assert.equal(accepted.session.state, 'active');
+    assert.equal(accepted.session.spentUnits, '1000');
+    assert.equal(accepted.replayed, false);
     const retry = await post(op);
     assert.equal(retry.status, 200);
     const replay = await retry.json() as any;
@@ -69,17 +77,32 @@ test('unpublished HTTP rejects new starts before any debit, but can reopen and f
     const current = await (await fetch(url, { headers })).json() as any;
     assert.deepEqual(current.sessions, [accepted.session]);
     assert.equal(await demoBalanceUnits(db, id), before - 1000);
-    for (let i = 0; i < 6; i++) {
+    let session = accepted.session;
+    for (let i = 0; i < 8 && session.state === 'active'; i++) {
       const move = shot(op.id, i + 1, i);
       const response = await post(move);
       assert.equal(response.status, 200);
       const reply = await response.json() as any;
       assert(valid(reply, move));
-      assert.equal(reply.session.state, i < 5 ? 'active' : 'settled');
-      assert(!('engine' in reply.session));
+      session = reply.session;
+      assert(!('engine' in session));
+      if (session.state === 'active') assert.equal(await demoBalanceUnits(db, id), before - 1000);
     }
-    assert.equal(await demoBalanceUnits(db, id), before - 1000 + 370);
+    assert.equal(session.state, 'settled');
+    assert(session.view.deadOrGold.round.shots.length >= 6);
+    const after = before - 1000 + Number(session.returnedUnits);
+    assert.equal(await demoBalanceUnits(db, id), after);
     assert.equal(await demoReservedUnits(db, id), 0);
+    const ordinary = start('normal');
+    const spin = await post(ordinary);
+    assert.equal(spin.status, 200);
+    const result = await spin.json() as any;
+    assert(valid(result, ordinary));
+    assert.equal(result.session.spentUnits, '10');
+    const repeated = await (await post(ordinary)).json() as any;
+    assert.equal(repeated.replayed, true);
+    assert.deepEqual(repeated.session, result.session);
+    assert.equal(await demoBalanceUnits(db, id), after - 10 + Number(result.session.returnedUnits));
   } finally { server.close(); }
 });
 
