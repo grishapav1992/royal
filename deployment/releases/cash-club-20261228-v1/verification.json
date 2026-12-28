@@ -1,0 +1,171 @@
+{
+  "release": "cash-club-20261228-v1",
+  "releasedAt": "2026-12-28T19:18:52Z",
+  "sourceCommit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+  "baseCommit": "d04d0ca15ff92a805876ca7fad2a79e8dfa144e4",
+  "mergeCommits": {
+    "192": "1ff57c3fd43764ebbad9327deb32876322bbfb64",
+    "193": "5f7e299a20f6aa378dbdef60aff0a9c339450c4c",
+    "196": "841f5e16051193cd7606348a8b5f75606f2c0d6e",
+    "197": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+    "198": "a2d2387894dfefeb4f680c49377ebf179f3f886d"
+  },
+  "githubActions": {
+    "pullRequests": [
+      196,
+      197,
+      198
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for the kits (PR 197)"
+  },
+  "scope": "backend",
+  "image": "sha256:2e204d643f36e6bec26085b8b4c62a2ca746f41b29ecd158b90f1e3395128bbf",
+  "rollbackImage": "sha256:5bc21e9d0f5899574bf0d626ff4acc90602752f8969e941ae94b82d86e6c6bb4",
+  "rollbackTag": "royal-game:before-cash-club-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/cash-club-20261228-v1",
+  "sha256": {
+    "releaseManifest": "fe1bf0f44efc035249aa21d77445bc5aa0020327f7389381cc2b7a1a5d90845c",
+    "installManifest": "d7499968ae4008af3bba08b3265a56e5890cb9c9ca5c0aca32aea640b28eec48",
+    "backendProjection": "e560f8d9da694e60959a270e3b61fdfd28b8e98c849fb726e248010edae51da8",
+    "distServer": {
+      "index.js": "f0629ba8b905a53cfc213d7442252a636eb163aaa9d03adecbb61ff17f521a2e"
+    },
+    "financialBackup": "e38a3ee1e87696fd48c6b82514e63c673cd75542ddf4d84bb6e2be75be03e302"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "a91ca5edaeefd86451d239a597ab9fdd9ce791015ac815cb12fb9a583283fd42",
+    "server/admin/routes.ts": "d72cb1e9c94f9360860660022c9651dc1a5bc940f02e2d40c735fc83af15d8b1",
+    "server/caribbeanVoyage.ts": "a7bc7e99a20792886189fc7da5d4f9bfbaa60ae156833655de055f69ded74750",
+    "server/cash/duels.ts": "eeab7b9e003528322951a3d8bf5c703162c02be90b91514e8a5a43aa0c8f4e42",
+    "server/cash/fines.ts": "b44a4e49c7818182f79ae870edd6e336e77041830724171d7f376cc802ec6dc2",
+    "server/cash/gifts.ts": "d7c5cf9bf63ca936d5f5634950c36656457de4764913293b393db24934dbd1aa",
+    "server/cash/index.ts": "ad763f8554cbdeda5cac1c8bda4fb8e5c86b8cef4190e8fa8580bd3d86315774",
+    "server/cash/pairs.ts": "47e7cab8eaa38b817b4ae332be7260ff6afa3493b95298189d5d6c2e4eeb1830",
+    "server/cash/play.ts": "ee4e5b40a72f2033bbfc474b71e187ee95bdab04335edf7884d029cbaf098510",
+    "server/cash/progress.ts": "4cc9769e5030195c856637a94ffa7731db5cf00f021ba15625e8abc4a5716673",
+    "server/cash/routes.ts": "32490685e021dde0749053efef893368ba9b91fa2360843de1b38df0b17d54a3",
+    "server/cash/store.ts": "42d96b86e352b7e9dc0fba86a7cc42fdab085d1cf3a22f899c53b1fff9730dac",
+    "server/cash/view.ts": "4c2f2bb073978caa3b6690335c8da257df9ab0a062f2802f2aa7e3862ff5cec8",
+    "server/clubFineRoutes.ts": "5524ce9c9e795d8278a6192f84e1918be826e093349e18d2092f0bca95e7c797",
+    "server/clubSanctions.ts": "4fdada223047b57891531fbb3dafaf00d295d31ba7bebd524ef5b41561b8a66a",
+    "server/cosmicCrew.ts": "cf4acb1332d2e330502e123960003bb9ac6f73e3af34bf36efa91a9806bcdff1",
+    "server/dragonPathProgressRoutes.ts": "b5178e3ac54b38a791eedda373afdd69e35aa7c7a24792ff02c820a7cc743f8d",
+    "server/index.ts": "c48f005ef392874d2f99dfd209f662406b873f3fc5ba80533db0b80958f7099a",
+    "server/payments/client.ts": "a8ebb7f477a5273aface6a1fd4ad4e8f0703b9b326c1362829d1b21453602548",
+    "server/progressionRoutes.ts": "c56b8994fbc418ebefb616b4c98cd2eea3bebca5af3da994c3e30cefc69eb78f",
+    "server/promo/recipients.ts": "b32516abfdca535ae8d65c2e7788053c7e9b3126cc15666e5897a7c06d0a1937",
+    "server/promo/routes.ts": "361326e79245e6ad336bfa194aec9faae707f2d7fe79f6b091b7220537f8a8cb",
+    "server/promo/store.ts": "47ac428ba009ea131acb9225784d55d5c88c4cfc36e603cec17a1e13ea441d07",
+    "server/pvp/balance-watch.ts": "f07880075949269a0e3c0de285196c9794a6aafedd171129d86fe3e29a4f8246",
+    "server/pvp/virtual-service.ts": "04e470a1a6fea5f4ba6a32ff41605e62a0b12d31e7c325e4fa0d888671f88d39",
+    "server/support/assistant.ts": "4d61f2845505e24e5b984c801492b9b9bd7741fc9214cc3cf347395e4194bfd4",
+    "src/legal/sections.ts": "35ab8e1e36ff23a91e6979524f8d24fcd17db397af295fe4bb7c70cd561a7acf",
+    "src/shared/cashBalance.ts": "28d823c78eeb14c1402be43382eae9663fcb702a19ca8a7694d17cee3f618a51",
+    "src/shared/cashClub.ts": "d6efca76ac61848f510be12a650932ff7aea8c5ed687ae18213d56b0e0453763",
+    "src/shared/chainGatewayAdmin.ts": "2c86404266a0315f6d7c482d6ed101cb29d75b32ec44ae5d7a1dd9e572a99b58"
+  },
+  "migrations": [
+    "royal_game: cash-pvp-matches-v1",
+    "royal_game: cash-progress-v1",
+    "royal_cash: cash-gifts-v1",
+    "royal_cash: index progression_demo_ledger_operation"
+  ],
+  "changedSettings": [],
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "commit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+    "base": "d04d0ca15ff92a805876ca7fad2a79e8dfa144e4",
+    "run": 52367188022,
+    "mainScript": "main-Cqvc_KYJ.js",
+    "note": "published from the branch release/cash-club-20261228: PR 195 reached main before the run, its server was not in production yet"
+  },
+  "tests": {
+    "productionSources": "53 tests on the sources of this release: 49 passed; the other four check the letters about promo codes (consent, age, unsubscribe, their administration) and fail at the same lines on the sources of before: that work is in main and not released",
+    "builtPrograms": "the server and the cashier of before equal the running bytes; both programs of the release on one local database: 10 against 10 dollars gives the winner 109 and the loser 90, the test balance stays; a stake of 100 and money that is not finally confirmed are refused; a server stopped in the middle of a match gives both stakes back after the start; the programs of before start again on the same database and the balances stay",
+    "cabinetInBrowser": "21 of 21",
+    "clubInBrowser": "4 of 4",
+    "rtpProofs": "verified by hash"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "cashier": "ok",
+    "tables": [
+      "cash_pvp_matches",
+      "cash_progress_start",
+      "cash_progress_accounts",
+      "cash_progress_rounds"
+    ],
+    "unsettledMoneyAskedFromTheCashier": 200,
+    "protectedWithoutSession": 401,
+    "writeFromForeignOrigin": 403,
+    "publicReadFromForeignOrigin": "200, as before this release",
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "retention": "completed",
+    "freeBytes": 16247898112
+  },
+  "followedBy": "payout-percent-host-20261228-v1 of another task replaced the game server at 22:26 MSK; it is built over these sources and keeps every one of them except src/shared/chainGatewayAdmin.ts and src/shared/chainLimits.ts",
+  "notVerified": [
+    "a match between two players on the money of the cashier: a second account with such money is needed",
+    "a gift, the club fine and the experience on the money of the cashier after a player signs in",
+    "the block of casino wallets and the grades after the owner signs in to the cabinet",
+    "real phones"
+  ]
+}

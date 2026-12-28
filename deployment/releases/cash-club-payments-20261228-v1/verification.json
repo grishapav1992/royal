@@ -1,0 +1,49 @@
+{
+  "release": "cash-club-payments-20261228-v1",
+  "releasedAt": "2026-12-28T19:15:12Z",
+  "sourceCommit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+  "mergeCommits": {
+    "196": "841f5e16051193cd7606348a8b5f75606f2c0d6e",
+    "197": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed"
+  },
+  "githubActions": {
+    "pullRequests": [
+      196,
+      197
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for the kits (PR 197)"
+  },
+  "scope": "payment service",
+  "image": "sha256:fa9d1087d47c175100f45fc3ee728540b0ee98045e5b70a46a072a6a8edc88e9",
+  "rollbackTag": "royal-payments:before-cash-club-payments-20261228-v1",
+  "rollbackImage": "sha256:d7603c37e1f9e2783d00274323f9b5c326ecee8f8c488cd35f607a4d1300d5b3",
+  "backupDirectory": "/opt/royal-backups/cash-club-payments-20261228-v1",
+  "changedSources": 1,
+  "migrations": [],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "f7c84e1d96802f83d107d1654269bf607c807ae3480ca35a060f6f079c8ca506",
+    "paymentsProjection": "af26549c5edf59f20986d7dcf5b0c58c468782db9e729180c852895cce8dcc98",
+    "installManifest": "e2345de9a47a147a917d226010504f2e72622342bac0839342ce2cf8422c4780",
+    "sourceBackup": "a90adad1f637528b520fb68bc9f6fc74d7c16cbf09cd606dfc75763738563bf0",
+    "paymentBackup": "6b37403b87d45b2c8282d5f94948f50f6f71dcddb14e5925a4658f7c52a9ac13"
+  },
+  "sources": {
+    "server/payments/app.ts": "cf7dbe34abd99c83cd0354179a21bb1638819a80fe6f1f154619487b21d71a5c"
+  },
+  "tests": {
+    "installer": "13 of 13",
+    "projection": "3 of 3",
+    "olderNeighbours": "the new cashier answers the game server of before; under the cashier of before a stake is refused and the money stays"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "loops": "ok",
+    "unsettledMoneyRoute": 200,
+    "retention": "completed"
+  },
+  "notVerified": [
+    "a deposit that is not finally confirmed at the moment of a stake in production"
+  ]
+}
