@@ -259,7 +259,8 @@ button.metric.free:hover{border-color:#b9abef}
 dialog:has(.level-picker:not([hidden]) .level-confirm:empty){width:min(720px,calc(100vw - 32px))}
 .promo-methods{margin-top:18px}
 .promo-methods button{min-height:44px;flex:1;text-align:center}
-.level-picker .level-range{grid-template-columns:1fr 1fr auto;align-items:end;gap:12px}
+.level-picker .level-range{grid-template-columns:1fr auto;align-items:end;gap:12px}
+.level-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .level-results:not(:empty),.level-confirm:not(:empty),.level-picker .form-error{margin-top:16px}
 .level-summary,.level-results .warning{font-size:14px;line-height:22px}
 .level-summary{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -277,8 +278,9 @@ dialog:has(.level-picker:not([hidden]) .level-confirm:empty){width:min(720px,cal
 .level-actions:last-child{margin-top:14px;gap:10px}
 .level-actions strong{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
 @media(max-width:600px){
-  .level-picker .level-range{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-  .level-range button{grid-column:1/-1}
+  .level-picker .level-range{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+  .level-fields{gap:8px}
+  .level-fields select{padding-inline:10px 26px;background-position:right 8px center;letter-spacing:-.2px}
   .level-confirm .level-actions button{width:100%}
   .level-results .level-actions{font-size:13px;gap:4px}
   .level-results .level-actions .text-button{font-size:13px}
@@ -291,10 +293,11 @@ dialog:has(.level-picker:not([hidden]) .level-confirm:empty){width:min(720px,cal
   .level-results .pagination button{padding-inline:10px}
   .level-list :is(table,tbody){display:block}
   .level-list thead{display:none}
-  .level-list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;padding:10px;border-bottom:1px solid var(--line)}
+  .level-list tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 6px;padding:10px;border-bottom:1px solid var(--line)}
   .level-list td{display:block;height:auto;border:0;padding:0}
   .level-list td.number{font-size:13px;align-self:start;color:var(--muted)}
   .level-list td.number::before{content:'Ур. '}
+  .level-list td[data-label=Грейд]::before{content:'Грейд '}
   .level-list td:last-child{grid-column:1/-1;padding-left:30px;font-size:13px}
   .level-list small{font-size:13px}
 }
