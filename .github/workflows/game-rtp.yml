@@ -110,23 +110,6 @@ jobs:
         run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/cosmic-engine-audit.test.ts server-tests/cosmic-wallet-audit.test.ts server-tests/cosmic-origin-validation.test.ts server-tests/cosmic-origin-wallet.test.ts
       - run: node scripts/ci-release-cache.mjs
       - run: npm run release:verify
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-${{ github.sha }}
-          retention-days: 3
-          if-no-files-found: error
-          path: |
-            dist
-            dist-server/index.js
-            dist-server/crypto-reconcile.js
-            dist-server/payments.js
-            dist-server/payments-meta.json
-            dist-server/payout-signer.js
-            module-dist
-            module-build/release-manifest.json
-            module-build/release-timings.json
-            module-build/application-report.json
-            module-build/build-report.json
 
   split-checks:
     needs: scope
@@ -162,17 +145,6 @@ jobs:
       - run: npm run release:verify -- --scope frontend
       - run: npm run release:prepare -- --local --base HEAD^ --scope backend
       - run: npm run release:verify -- --scope backend
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-split-${{ github.sha }}
-          retention-days: 3
-          if-no-files-found: error
-          path: |
-            dist
-            module-build/release-manifest.frontend.json
-            module-build/release-manifest.backend.json
-            module-build/frontend-report.json
-            module-build/backend-report.json
 
   rtp-replay:
     needs: scope

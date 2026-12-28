@@ -161,7 +161,7 @@ export function formatBrainQuery(index, question) {
     const score = words.reduce((sum, word) => sum + (title.includes(word) ? 10 : body.includes(word) ? 1 : 0), 0);
     return { item, score };
   }).filter(result => result.score > 0).sort((a, b) => b.score - a.score || a.item.key.localeCompare(b.item.key));
-  const lines = ['Снимок репозитория grishapav1992/royal, коммит ' + index.provenance.commit + '.',
+  const lines = ['Снимок репозитория royalpark2026/royal, коммит ' + index.provenance.commit + '.',
     index.provenance.workingTreeModified ? 'Карта содержит локальные изменения отслеживаемых файлов.' : 'Карта построена из закоммиченных файлов.',
     'Статус production здесь не проверяется. Совпадение хеша документа не подтверждает актуальность всех его утверждений.', ''];
   for (const { item } of ranked.slice(0, 6)) {

@@ -65,6 +65,6 @@ test('a network failure is retried and never counts as success', async t => {
 test('the workflow checks before the build and again right before the bundle is sent', () => {
   const workflow = readFileSync(resolve('.github/workflows/mirror-publish.yml'), 'utf8'), command = 'npm run check:mirror-games -- "https://$ROYAL_API_HOST"';
   const at = (text: string, from = 0) => { const index = workflow.indexOf(text, from); assert.notEqual(index, -1, text); return index; };
-  const publish = at('\n  publish:\n'), first = at(command), second = at(command, publish);
-  assert.ok(first < at('release:prepare')); assert.ok(second < at('- name: Upload the bundle'));
+  const first = at(command), build = at('release:prepare'), second = at(command, build);
+  assert.ok(first < build); assert.ok(second < at('- name: Upload the bundle'));
 });
