@@ -39,7 +39,9 @@ export const cashFine = cashGames && cashFines({ game: accounts.progression.db, 
 
 /** Gifts for the players of the cash balance: the free spins of the levels and of promo codes, and the deposits some codes ask for. */
 export const cashGifts = cashGames && { active: (accountId: string) => cashGames!.active(accountId), deposits: giftDeposits(cashGames, accounts.cryptoWallet),
-  spins: new CashFreeSpins({ game: accounts.progression.db, cash: cashGames, progression: accounts.progression, assertAllowed: id => accounts.financeAdmin.assertAllowed(id) }) };
+  // The free spins of the test balance make the same table in a new database: these come after them.
+  spins: new CashFreeSpins({ game: accounts.progression.db, cash: cashGames, progression: { ready: accounts.ready, spinsEnabled: () => accounts.progression.spinsEnabled() },
+    assertAllowed: id => accounts.financeAdmin.assertAllowed(id) }) };
 
 /**
  * Before a stake against another player: the owner's block of the account, the balance the player's page shows, and the deposits that are not
