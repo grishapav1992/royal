@@ -33,7 +33,7 @@ import { AdminAccess } from './admin/access';
 import { installSessionRefresh } from './sessionCookies';
 import { installClientRedirect } from './clientRedirect';
 import { installRiskLimits } from './risk/routes';
-import { cashGames, duels, startCashWorker } from './cash';
+import { cashGames, cashGifts, duels, startCashWorker } from './cash';
 import { startAutoWriteOff } from './cash/autoWriteOff';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { SkinOrders } from './cash/skins';
@@ -61,7 +61,7 @@ let stopSupport: (() => Promise<void>) | undefined;
 let stopAutoWriteOff: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new GuardedWebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
-  beforeListen: async () => { await accounts.ready; await cashGames?.ready; await duels.started; await codes?.ready; },
+  beforeListen: async () => { await accounts.ready; await cashGames?.ready; await duels.started; await cashGifts?.spins.ready; await codes?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
@@ -84,13 +84,12 @@ const server = defineServer({
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);
     const mail = installMailSubscriptions(app);
-    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready, cashSchema: cashGames?.db.schema,
+    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready, cashSchema: cashGames?.db.schema, cash: cashGifts,
       inviteApi: codes ? emailApiFromEnv() : undefined, confirmation,
       leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });
     stopPromo = promos.stop;
     installAuth(app, {
       codes,
-      // The spins of an invitation belong to the test balance, like every other promo code.
       promo: { redeemInvitation: async (accountId, token) => { await accounts.financeAdmin.assertAllowed(accountId); return promos.promo.redeemInvitation(accountId, token); } },
     });
     installCaribbeanCrew(app);
@@ -110,7 +109,7 @@ const server = defineServer({
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
-    installProgression(app);
+    installProgression(app, cashGifts);
     stopSandbox = installSandboxPayments(app);
     installCasinoApiPro(app);
     stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames), undefined, new PayoutConfirmation(accounts.cryptoWallet, codes));

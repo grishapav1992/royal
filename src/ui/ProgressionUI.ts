@@ -12,7 +12,7 @@ import { registerGameChatDialog } from './GameChat';
 import { ProgressionNotices } from './ProgressionNotices';
 import { PromoCodeField } from './PromoCodeField';
 import { clearRewardsRequest, rewardsRequested } from './rewardsRequest';
-import { cashGamesShown } from '../network/apiBase';
+import { followGameLabels } from './GameMoneyLabels';
 import { promoCodes } from '../wallet/PromoClient';
 import './InvitationLink';
 import './progression.css';
@@ -72,6 +72,7 @@ export class ProgressionUI {
       </div><div class="progression-grants" data-progression-grants></div></section>
       <p class="progression-notes">Прогресс этой локации сохраняется. В новой локации уровни начинаются с 1.</p></div>`;
     document.body.append(this.dialog);
+    followGameLabels(demoWallet, [this.dialog]);
     this.find('[data-progression-rewards]').prepend(this.promo.element);
     promoCodes.addEventListener('change', () => { if (this.dialog.open && this.tab === 'rewards' && this.client.snapshot) this.renderGrants(); });
     registerGameChatDialog(this.dialog);
@@ -173,8 +174,7 @@ export class ProgressionUI {
     const rewardsTab = this.find('[data-progression-tab="rewards"]');
     rewardsTab.textContent = t('Мои награды') + (choices ? ' · ' + tr`На выбор (${choices})` : '');
     this.button.hidden = !client.accountId;
-    // Promo codes fill the test balance, which an account playing with the money of the cashier does not use.
-    this.promoButton.hidden = !client.accountId || cashGamesShown();
+    this.promoButton.hidden = !client.accountId;
     this.button.textContent = tr`Уровень ${snapshot?.level ?? '…'}`;
     this.button.setAttribute('aria-label', t('Уровни локации') + (choices ? ' · ' + tr`На выбор (${choices})` : ''));
     if (!this.dialog.open) return;

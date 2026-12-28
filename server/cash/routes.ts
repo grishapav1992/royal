@@ -79,11 +79,10 @@ export function cashierWithGames(payments: PaymentClient, cash?: CashGames): Pay
 }
 
 /**
- * Requests that spend or fill the test balance outside the casino games: test top-ups, promo codes, free spins of the levels and
- * the games of an outside provider. The page of an account that plays with cash shows the cash balance, so these are refused
- * instead of changing a balance the player does not see.
+ * Requests that spend or fill the test balance outside the casino games: test top-ups and the games of an outside provider. The page of an
+ * account that plays with cash shows the cash balance, so these are refused instead of changing a balance the player does not see.
  */
-const PLAY_ONLY_PATHS = ['/api/nowpayments-sandbox/deposits', '/api/promo/redeem', '/api/promo/activate', '/api/promo/chest', '/api/progression/spins', '/api/progression/bonus-choice', '/api/casinoapipro/sessions'];
+const PLAY_ONLY_PATHS = ['/api/nowpayments-sandbox/deposits', '/api/casinoapipro/sessions'];
 export function installPlayOnly(app: Application, store: Pick<AccountStore, 'session'>, cash?: CashGames) {
   if (!cash) return;
   app.post(PLAY_ONLY_PATHS, (req, res, next) => {

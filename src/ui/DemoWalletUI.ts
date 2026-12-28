@@ -5,6 +5,7 @@ import {providerCoins} from '../shared/demoWallet';
 import { CLUB_FINE_SOURCE } from '../shared/security';
 import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE } from '../shared/cashBalance';
 import { cashGamesShown } from '../network/apiBase';
+import { followGameLabels } from './GameMoneyLabels';
 import { followGameMoney } from '../wallet/GameMoney';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { NowPaymentsSandboxUI } from './NowPaymentsSandboxUI';
@@ -36,6 +37,7 @@ export class DemoWalletUI {
     document.body.append(this.dialog);
     this.sandbox = new NowPaymentsSandboxUI(this.dialog);
     this.dialog.querySelector('#wallet-provider-games')!.after(this.promo.element);
+    followGameLabels(demoWallet, [this.promo.element]);
     this.dialog.querySelector<HTMLButtonElement>('#wallet-close')!.onclick = () => this.dialog.close();
     this.dialog.addEventListener('close', () => scene.setLocked(!!document.querySelector('dialog[open]')));
     this.dialog.querySelector<HTMLButtonElement>('#wallet-cashier')!.onclick = () => { this.dialog.close(); window.dispatchEvent(new Event('royal-open-crypto-wallet')); };
@@ -58,8 +60,9 @@ export class DemoWalletUI {
   private open() {
     if (!demoWallet.accountId) return;
     this.message = ''; this.scene.setLocked(true); this.dialog.showModal(); this.render(); void demoWallet.refresh();
-    // Test top-ups and promo codes fill the test balance, which this account no longer plays with.
-    if (!cashGamesShown()) { this.sandbox.open(); this.promo.refresh(); }
+    this.promo.refresh();
+    // Test top-ups fill the test balance, which this account no longer plays with.
+    if (!cashGamesShown()) this.sandbox.open();
   }
   private async perform(action: () => Promise<unknown>) {
     this.message = '';

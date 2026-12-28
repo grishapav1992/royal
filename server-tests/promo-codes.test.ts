@@ -109,8 +109,11 @@ test('level preview and issue share eligibility, scope and atomic replay', async
     assert.equal((await f.db.prepare('SELECT count(*) AS n FROM promo_issues').get())!.n, 0);
     await assert.rejects(promo.issue(f.admin, { ...command, levels: { min: 1, max: 99 } }), /изменился/);
     await cash.prepare('INSERT INTO accounts VALUES(?)').run(f.other);
-    assert.equal((await show(100)).rows[0].status, 'cash');
-    await assert.rejects(promo.issue(f.admin, command), /изменился/);
+    // A player of the money of the cashier gets free spins like everybody, but no percent of a deposit.
+    assert.equal((await show(100)).rows[0].status, 'available');
+    const percent = (await f.campaign({ type: 'deposit_bonus', code: 'PERCENT' })).id;
+    assert.equal((await promo.preview({ campaignId: percent, levels: { min: 100, max: 100 }, page: 1 })).rows[0].status, 'cash');
+    await assert.rejects(promo.issue(f.admin, { ...command, campaignId: percent, players: [f.other] }), /изменился/);
     await cash.prepare('DELETE FROM accounts WHERE id=?').run(f.other);
     await f.db.prepare('INSERT INTO finance_player_controls VALUES(?,true,?,?,?)').run(f.other, 'test', f.now(), f.admin);
     assert.equal((await show(100)).rows[0].status, 'blocked');

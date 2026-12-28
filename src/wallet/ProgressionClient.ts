@@ -196,8 +196,10 @@ export class ProgressionClient extends EventTarget {
         || result.gameId !== operation.gameId || operation.gameId && result.gameRound.gameId !== operation.gameId
         || grant && (!rewardGames(grant).includes(result.gameRound.gameId as RewardGame)
           || BigInt(result.gameRound.stakeUnits) * 10000n !== BigInt(grant.stakeUnits))) throw Error(uncertain());
-      // A free spin of the levels is paid to the test balance.
-      if (!cashGamesShown()) demoWallet.acceptExternalWallet(account, result.wallet);
+      // The win goes to the balance the games use. While the page still shows the other one, the wallet asks for itself and turns the page.
+      // A server without the word pays every free spin to the test balance.
+      if ((result as { money?: string }).money === 'cash' === cashGamesShown()) demoWallet.acceptExternalWallet(account, result.wallet);
+      else void demoWallet.refresh();
       this.last = result;
       this.lastOperation = operation;
       this.dispatchEvent(new CustomEvent('settlement', { detail: { accountId: account, operation, result } }));

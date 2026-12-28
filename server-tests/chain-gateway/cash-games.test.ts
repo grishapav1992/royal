@@ -43,6 +43,8 @@ const { accounts } = await import('../../server/accounts');
 const { CashGames } = await import('../../server/cash/store');
 const { cashGamesEnabled } = await import('../../server/cash');
 const { cashierWithGames, installCashWallet, installPlayOnly } = await import('../../server/cash/routes');
+const { CashFreeSpins } = await import('../../server/cash/gifts');
+const { installProgression } = await import('../../server/progressionRoutes');
 const { AuthCodes } = await import('../../server/mail/authCodes');
 const { PayoutConfirmation } = await import('../../server/payoutConfirmation');
 const { SkinOrders } = await import('../../server/cash/skins');
@@ -139,7 +141,9 @@ async function fixture(elsewhere?: Elsewhere, confirmation?: (payments: PaymentC
   await installRiskLimits(app, { env: {}, cash }).cashRisk!.ready;
   installDemoWallet(app); installClubFineRoutes(app);
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
-  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/promo/chest', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits']) app.post(path, (_req, res) => { res.json({ reached: path }); });
+  const gifts = new CashFreeSpins({ game: accounts.progression.db, cash, progression: accounts.progression, assertAllowed: id => accounts.financeAdmin.assertAllowed(id), draw: () => 0, now }); await gifts.ready;
+  installProgression(app, { active: id => cash.active(id), spins: gifts });
+  for (const path of ['/api/promo/redeem', '/api/promo/chest', '/api/nowpayments-sandbox/deposits', '/api/casinoapipro/sessions']) app.post(path, (_req, res) => { res.json({ reached: path }); });
   installCryptoWallet(app, cashierWithGames(client, cash), undefined, confirmation?.(client));
   // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
   const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test');
@@ -580,9 +584,27 @@ test('a page that still shows the other balance cannot stake, and nobody else le
   assert.equal((await p.call('/api/demo-wallet/club-fine')).status, 200, 'the club fine is not a game');
 });
 
+test('a free spin is paid to the balance the games of the player use, and the player can withdraw the win', async () => {
+  const f = await fixture(), p = await f.player(50n * USD), q = await f.player();
+  const spin = async (who: typeof p, count = 1) => {
+    const grantId = randomUUID(), db = accounts.progression.db;
+    await db.prepare(`INSERT INTO progression_rewards(id,account_id,location_id,milestone_id,policy_version,type,level,game_id,count,remaining,nominal_units,currency,rules_version,created_at,pool_id)
+      VALUES(?,?,?,?,'promo-v1','free_spins',1,'',?,?,'100000',?,1,?,'royal-slots-v1')`).run(grantId, who.id, accounts.progression.locationId, 'test:' + grantId, count, count, accounts.progression.environment, Date.now());
+    return who.call('/api/progression/spins', { id: randomUUID(), grantId, gameId: 'royal-coins' });
+  };
+  const won = await spin(p); assert.equal(won.status, 200, JSON.stringify(won.body));
+  assert.deepEqual([won.body.money, won.body.wallet.balance, won.body.payoutUnits], ['cash', 51.2, '1200000']);
+  assert.equal(await p.games(), 51_200_000n); assert.equal((await accounts.wallet.snapshot(p.id)).balance, 0);
+  const test = await spin(q); assert.deepEqual([test.status, test.body.money], [200, 'play']); assert.equal(await q.games(), 0n);
+  // The win is money of the player: it leaves with a withdrawal, and both ledgers still agree.
+  assert.equal((await p.payout(51_200_000n)).status, 200); assert.equal(await p.games(), 0n);
+  await f.audit();
+});
+
 test('test money cannot reach the cash balance, and what still needs the test balance says so', async () => {
   const f = await fixture(), p = await f.player(5n * USD), q = await f.player();
-  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/promo/chest', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits']) {
+  for (const path of ['/api/promo/redeem', '/api/promo/chest']) assert.equal((await p.call(path, {})).status, 200, path);
+  for (const path of ['/api/nowpayments-sandbox/deposits', '/api/casinoapipro/sessions']) {
     const refused = await p.call(path, {});
     assert.deepEqual([refused.status, refused.body.error], [409, PLAY_ONLY], path);
     assert.equal((await q.call(path, {})).status, 200, path);

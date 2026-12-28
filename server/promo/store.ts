@@ -34,6 +34,10 @@ const enterable = "'new','sent','send_failed'";
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const num = (value: unknown) => value === null || value === undefined ? null : Number(value);
 
+/** Players whose games use the money of the cashier: they get free spins, but never a percent of a deposit on top of real money. */
+export type PromoCash = { active(accountId: string): boolean; deposits(accountId: string, since: number): Promise<{ id: string; cents: number; at: number }[]> };
+const PERCENT_CLOSED = 'Этот промокод добавляет процент к пополнению. На деньги кассы такие бонусы не начисляются.';
+
 export type PromoMessage = { promo: PlayerPromo; email: string; name: string; unsubscribeToken: string };
 
 export class PromoStore {
@@ -42,7 +46,7 @@ export class PromoStore {
   readonly environment: string;
   private attempts = new Map<string, number[]>();
   constructor(readonly db: PostgresDatabase, private options: { prerequisite?: Promise<unknown>; now?: () => number;
-    locationId?: string; environment?: string; cashSchema?: string; redeemAttemptsPerMinute?: number;
+    locationId?: string; environment?: string; cashSchema?: string; cash?: PromoCash; redeemAttemptsPerMinute?: number;
     /** Whether money operations of the account are allowed (finance block). Deposit rewards wait while it is false. */
     moneyAllowed?: (accountId: string) => Promise<boolean> } = {}) {
     this.locationId = options.locationId ?? PROGRESSION_LOCATION;
@@ -273,7 +277,7 @@ export class PromoStore {
         return { dayStartedAt, state: 'opened', promo: row ? this.playerPromo(row) : null };
       }
       const row = await this.db.prepare(this.select(`p.account_id=? AND p.status IN (${enterable}) AND c.state='active'
-        AND p.expires_at>? AND c.valid_until>? ORDER BY p.expires_at, p.created_at, p.id LIMIT 1 FOR SHARE OF p,c`))
+        ${this.options.cash?.active(accountId) ? "AND p.type<>'deposit_bonus'" : ''} AND p.expires_at>? AND c.valid_until>? ORDER BY p.expires_at, p.created_at, p.id LIMIT 1 FOR SHARE OF p,c`))
         .get(accountId, now, now);
       if (!row) return { dayStartedAt, state: 'empty', promo: null };
       if (openDay === undefined) return { dayStartedAt, state: 'available', promo: null };
@@ -342,6 +346,7 @@ export class PromoStore {
       // The expiry sweep records the event; a failed request rolls its own writes back.
       if (Number(row.expires_at) <= now) fail(410, 'Срок этого промокода истёк.');
       if (row.campaign_state !== 'active') fail(503, 'Промокод временно недоступен. Попробуй позже.');
+      if (row.type === 'deposit_bonus' && this.options.cash?.active(accountId)) fail(409, PERCENT_CLOSED);
       if (row.type === 'freespin_instant') {
         await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', {}, ',activated_at=?', [now]);
         await this.grantSpins(row, {});
@@ -375,26 +380,36 @@ export class PromoStore {
   /** Matches confirmed deposits made inside the window of each activated deposit promo. */
   async processDeposits(limit = 200) {
     await this.ready;
-    const pending = await this.db.prepare(`SELECT id,account_id FROM promo_codes WHERE status='activated' AND type<>'freespin_instant'
+    const pending = await this.db.prepare(`SELECT id,account_id,type,activated_at FROM promo_codes WHERE status='activated' AND type<>'freespin_instant'
       ORDER BY activated_at,id LIMIT ?`).all(limit);
     let rewarded = 0;
     for (const item of pending) {
       // A blocked account keeps its promo waiting; the window still closes as usual.
       if (this.options.moneyAllowed && !await this.options.moneyAllowed(item.account_id).catch(() => false)) continue;
-      try { if (await this.db.transaction(() => this.matchDeposit(item.id), { lockKey: 'account:' + item.account_id })) rewarded++; }
+      try {
+        // Asked before the transaction: the cashier is another service.
+        const cashier = item.type === 'freespin_after_dep' ? await this.options.cash?.deposits(item.account_id, Number(item.activated_at)) : undefined;
+        if (await this.db.transaction(() => this.matchDeposit(item.id, cashier), { lockKey: 'account:' + item.account_id })) rewarded++;
+      }
       catch (error) { console.warn(JSON.stringify({ event: 'promo-deposit-match-failed', promoId: item.id, error: (error as Error).message })); }
     }
     return rewarded;
   }
-  private async matchDeposit(promoId: string) {
+  private async matchDeposit(promoId: string, cashier: { id: string; cents: number; at: number }[] = []) {
     const row = await this.db.prepare(this.select("p.id=? AND p.status='activated'")).get(promoId);
     if (!row) return false;
     const sources = PROMO_DEPOSIT_SOURCES.map(() => '?').join(',');
+    const until = Number(row.deposit_deadline) + PROMO_DEPOSIT_GRACE_MS;
     const deposits = await this.db.prepare(`SELECT operation_id,sum(amount_units) AS amount,min(created_at) AS at FROM demo_ledger
       WHERE account_id=? AND entry_type='deposit' AND source IN (${sources}) AND created_at>=? AND created_at<=?
       AND operation_id NOT IN (SELECT deposit_operation_id FROM promo_codes WHERE deposit_operation_id IS NOT NULL)
-      GROUP BY operation_id ORDER BY min(created_at),operation_id`).all(row.account_id, ...PROMO_DEPOSIT_SOURCES, Number(row.activated_at), Number(row.deposit_deadline) + PROMO_DEPOSIT_GRACE_MS);
-    const deposit = deposits.find(d => Number(d.amount) >= Number(row.min_deposit_cents));
+      GROUP BY operation_id ORDER BY min(created_at),operation_id`).all(row.account_id, ...PROMO_DEPOSIT_SOURCES, Number(row.activated_at), until);
+    const enough = (cents: number) => cents >= Number(row.min_deposit_cents);
+    let deposit = deposits.find(d => enough(Number(d.amount)));
+    if (!deposit && row.type === 'freespin_after_dep') for (const d of [...cashier].sort((x, y) => x.at - y.at)) {
+      if (d.at > until || !enough(d.cents) || await this.db.prepare('SELECT 1 FROM promo_codes WHERE deposit_operation_id=?').get(d.id)) continue;
+      deposit = { operation_id: d.id, amount: d.cents, at: d.at }; break;
+    }
     if (!deposit) return false;
     const amount = Number(deposit.amount);
     if (row.type === 'freespin_after_dep') {

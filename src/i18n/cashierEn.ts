@@ -268,7 +268,7 @@ export const cashierEnglish: Record<string, string> = {
   'Не удалось подтвердить операцию. Повтори запрос.': 'The operation could not be confirmed. Repeat the request.',
   'Баланс для игр сменился. Обнови страницу. Ставка не принята.': 'The balance for games has changed. Refresh the page. The bet was not accepted.',
   'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.': 'This bet was already made on the previous balance. Your cashier money was not touched, make a new bet.',
-  'С деньгами кассы это пока недоступно: на них открыты игры казино и новые образы.': 'Not available with cashier money yet: it works for casino games and new outfits.',
+  'С деньгами кассы это пока недоступно.': 'Not available with cashier money yet.',
   'Баланс сменился. Заказ не принят, деньги не списаны. Проверь баланс и отправь заказ ещё раз.': 'Your balance changed. The order was not accepted and nothing was charged. Check the balance and send the order again.',
   // Games against other players with the money of the cashier (src/shared/cashClub.ts, server/cash/duels.ts).
   'Баланс для игр сменился у одного из игроков. Деньги не списаны. Обнови страницу и позови соперника ещё раз.': 'The balance for games has changed for one of the players. Nothing was charged. Refresh the page and invite your opponent again.',
@@ -282,6 +282,12 @@ export const cashierEnglish: Record<string, string> = {
   'Пополнение одного из игроков ещё подтверждается сетью. Деньги не списаны, сыграйте чуть позже.': 'The network is still confirming a deposit of one of the players. Nothing was charged, play a little later.',
   'Касса не успела подтвердить деньги для ставки. Деньги не списаны, повтори.': 'The cashier did not confirm the money for the stake in time. Nothing was charged, try again.',
   'Один из игроков ещё не закончил другую игру. Деньги не списаны.': 'One of the players has not finished another game yet. Nothing was charged.',
+  '{0} ждёт соперника': '{0} is waiting for an opponent',
+  // Free spins and promo codes with the money of the cashier (server/cash/gifts.ts, server/promo/store.ts).
+  'Подарки клуба на сегодня закончились. Вращения сохранены, возвращайся завтра.': 'The club has no more gifts for today. Your spins are saved, come back tomorrow.',
+  'Выигрыш такого вращения может быть больше суточного предела подарков клуба. Вращения сохранены, напиши в поддержку.': 'The win of such a spin could be more than the club gives away in a day. Your spins are saved, write to support.',
+  'Выигрыш в Royal Fruits может не поместиться в суточный предел подарков клуба. Сыграй эти вращения в Royal Coins, они сохранены.': 'A win in Royal Fruits may not fit into what the club gives away in a day. Play these spins in Royal Coins, they are saved.',
+  'Этот промокод добавляет процент к пополнению. На деньги кассы такие бонусы не начисляются.': 'This promo code adds a percentage to a top-up. Such bonuses are not paid with cashier money.',
   'Нужна сумма от 0,10 до 50 USD с шагом 0,10.': 'Enter an amount from 0.10 to 50 USD in steps of 0.10.',
   'Ставка от 0,10 до 50 USD с шагом 0,10 USD.': 'Stake from 0.10 to 50 USD in steps of 0.10 USD.',
   'Деньги из кассы уже в играх. Теперь ставки идут на них.': 'Your cashier money is in the games now. Bets use it from here on.',

@@ -2,6 +2,7 @@ import { accounts } from '../accounts';
 import { PostgresDatabase } from '../database';
 import { CashGames } from './store';
 import { CashDuels } from './duels';
+import { CashFreeSpins, giftDeposits } from './gifts';
 import { CryptoError } from '../crypto/config';
 import { instrumentProgressionPvpLedger } from '../progression/sources';
 import { VirtualPvpLedger } from '../pvp/virtual-wallet';
@@ -27,6 +28,10 @@ export const duels = new CashDuels({ game: accounts.progression.db, ready: accou
   play: instrumentProgressionPvpLedger(accounts.progression.db, new VirtualPvpLedger(accounts.progression.db, accounts.wallet), accounts.progression),
   unsettled: accountId => accounts.cryptoWallet.chainUnsettled(accountId) });
 Object.defineProperties(accounts, { pvp: { configurable: true, value: duels.pvp }, combat: { configurable: true, value: duels.combat } });
+
+/** Gifts for the players of the cash balance: the free spins of the levels and of promo codes, and the deposits some codes ask for. */
+export const cashGifts = cashGames && { active: (accountId: string) => cashGames!.active(accountId), deposits: giftDeposits(cashGames, accounts.cryptoWallet),
+  spins: new CashFreeSpins({ game: accounts.progression.db, cash: cashGames, progression: accounts.progression, assertAllowed: id => accounts.financeAdmin.assertAllowed(id) }) };
 
 /**
  * Before a stake against another player: the owner's block of the account, the balance the player's page shows, and the deposits that are not
