@@ -1,0 +1,126 @@
+{
+  "release": "cash-club-fixes-20261228-v1",
+  "releasedAt": "2026-12-28T20:35:10Z",
+  "sourceCommit": "34ee2785c0cba93364da747c7f36e80cd0cbccf9",
+  "baseCommit": "9344bd1e4505f4eaeff768de5f5acfcd92fa7c9f",
+  "mergeCommits": {
+    "204": "efa5896779c586dae96f72402f157675a420051c",
+    "205": "34ee2785c0cba93364da747c7f36e80cd0cbccf9"
+  },
+  "githubActions": {
+    "pullRequests": [
+      204,
+      205
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed"
+  },
+  "scope": "backend",
+  "image": "sha256:4eaef2f1927fb05ee112615e1936fc4a544c03902a9bb45112bce6e6ddd61bae",
+  "rollbackImage": "sha256:19f28907b0acc1883842624da3ead7fa664d22f9234716fa0bcf3c5f6ef1e6ac",
+  "rollbackTag": "royal-game:before-cash-club-fixes-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/cash-club-fixes-20261228-v1",
+  "sha256": {
+    "releaseManifest": "02ea990c47211e97370aba65989319cabab3c8fe2702aea76e4e6cf156a6ab8b",
+    "installManifest": "987b7d7a98d6e0ca601db60c16983781a8faf9de1484a2b24e378ab62d3f9c6f",
+    "backendProjection": "d265153e844f1445723e01aefd1c1c3388277f03cb48a6d19860525d27f38369",
+    "distServer": {
+      "index.js": "9ecb8df4d4db08ff3369334f36025549c3c296fbb0d5679d5d6361edca8dff94"
+    },
+    "financialBackup": "4e10ec337e1d0ac22857066c85eb08e998f6347fe1a61a9b5354d4ce0447c392"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "d994d85ea4f61c2a7c0dc6cd82fff15003e09eb2189c98e714faf9a2664d088d",
+    "server/cash/duels.ts": "5fa517562b3d16b8d453916609a270a92cb95af73da2f32a5a81c7b7e335d63c",
+    "server/promo/store.ts": "31d15718d9923b916c6d08c4360e0d50b529aaef5851ebfd3e9de8d4e74c3d2a",
+    "server/pvp/virtual-service.ts": "31b1184c4f51ed303418f28a110accb5a45aa107a384c7e993256ce32119cb2b",
+    "src/shared/promoContract.ts": "b8ef3959bf61b40c40c0474da9730fbbc0195f7c9c57d44c5dc886420de4d668"
+  },
+  "migrations": [
+    "royal_game: cash-pvp-offers-v1"
+  ],
+  "changedSettings": [],
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "published": false,
+    "commit": "440016187a754a852b5969fa97fbd7ecd490cb13",
+    "note": "The site still serves the client of before; it works with this server. Its publication waits for the owner."
+  },
+  "tests": {
+    "builtPrograms": "the server and the cashier of before equal the running bytes. The server of before, the new one and the one of before again on one local database with the running cashier: before, an offer on the test balance took money of the cashier after the first deposit of both players; now the hall takes the offer back and no money moves. A code of a percent typed before the deposit closes with its reason. A page that shows the other balance is refused. 10 against 10 dollars turns two balances of 20 into 29 and 10, the test balance stays. The server of before starts after the new one with the same balances; the new one starts with the games of the cashier switched off",
+    "pullRequest204": "178 tests of the duels, gifts, codes and wallets, the language tests, the browser tests of the club and the cabinet, the release tools",
+    "productionSources": "the tests were run on the sources of main, not once more on the projection",
+    "rtpProofs": "verified by hash"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInTheLog": 0,
+    "cashier": "ok",
+    "tables": [
+      "cash_pvp_offers"
+    ],
+    "changedOnTheServer": "only the five sources of this release and dist-server/index.js; modules, settings and other services are the same",
+    "protectedWithoutSession": 401,
+    "writeFromForeignOrigin": 403,
+    "retention": "completed",
+    "freeBytes": 16188559360
+  },
+  "notVerified": [
+    "a match between two players on the money of the cashier in production: a second account with such money is needed",
+    "a code of a percent and the page of the promo codes after a player or the owner signs in",
+    "the public addresses of the site: since about 23:36 MSK they answer 521 of the outer network, while the mirror host itself answers 200"
+  ]
+}
