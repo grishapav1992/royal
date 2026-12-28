@@ -17,7 +17,8 @@ import { SkinPurchases } from '../skinPayments';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
-// the test balance (test top-ups, promo codes, level rewards, wins against other players) can ever reach money a player may withdraw.
+// the test balance (test top-ups, a percent of a deposit, wins against its players) can ever reach money a player may withdraw. Besides
+// deposits and wins only the free spins of the club pay into it, up to a sum a day (server/cash/gifts.ts).
 // Money moves between the cashier (the payment service's ledger) and this balance in two ways, each exactly once:
 //   in:  the payment service moves the available balance of a player into the games with the event to-games; deposit() adds it here once
 //        per event id, however often the event is delivered.

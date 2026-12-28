@@ -1,5 +1,5 @@
 /**
- * The two balances of the casino games. play is the test balance (test top-ups, promo codes, level rewards); it can never be withdrawn.
+ * The two balances of the casino games. play is the test balance (test top-ups, bonuses); it can never be withdrawn.
  * cash is money the player deposited through the cashier: the same games and stakes, in a database of its own (server/cash), and the
  * player withdraws it in the cashier. An account plays with cash from its first deposit on.
  */
