@@ -1,8 +1,8 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 process.env.ROYAL_SANDBOX_BROWSER = 'true';
 process.env.TEST_BASE_URL = 'http://127.0.0.1:2585';
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: ['demo-wallet.spec.ts', 'cashier.spec.ts', 'retired-payments.spec.ts'],
   timeout: 60000, workers: 1,
   use: { baseURL: 'http://127.0.0.1:2585', channel: 'chrome', viewport: { width: 1440, height: 1000 } },

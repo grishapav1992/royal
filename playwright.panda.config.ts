@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'panda-dragon.spec.ts', workers: 1, timeout: 90_000,
   outputDir: 'artifacts/work/panda-integration/browser',
   use: { channel: 'chrome', baseURL: 'http://127.0.0.1:5298' },

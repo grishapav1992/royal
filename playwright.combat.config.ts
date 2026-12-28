@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 process.env.TEST_BASE_URL='http://127.0.0.1:2688';
-export default defineConfig({
+export default russianPages({
  testDir:'./tests',testMatch:'combat.spec.ts',workers:1,timeout:180000,
  outputDir:'artifacts/work/mortal-kombat-duel/browser-results',
  use:{baseURL:'http://127.0.0.1:5288',channel:'chrome',viewport:{width:1366,height:900},screenshot:'only-on-failure',trace:'retain-on-failure'},

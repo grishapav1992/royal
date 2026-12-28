@@ -1,5 +1,5 @@
-import { defineConfig } from '@playwright/test';
-export default defineConfig({
+import { russianPages } from './tests/russianPages';
+export default russianPages({
   testDir: './tests', testMatch: 'card-table-render.spec.ts', workers: 1, timeout: 30000,
   outputDir: 'artifacts/royal-card-floor-20261011/render-test-results',
   use: { baseURL: 'http://127.0.0.1:5295', channel: 'chrome', viewport: { width: 1100, height: 720 }, trace: 'retain-on-failure' },

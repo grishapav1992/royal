@@ -57,7 +57,7 @@ async function open(page:Page,language='ru'){
  // An empty test bank would cap every stake at 0.10.
  await page.route('**/api/risk/limits',route=>route.fulfill({json:{games:{'studio-afterglow':10000}}}));
  await page.route(/\/api\/demo-wallet\/(mines|flight|casino-sessions)$/,route=>route.fulfill({json:{wallet,sessions:[],session:null,serverNow:Date.now()}}));
- await page.addInitScript(()=>{localStorage.setItem('royal-language','ru');localStorage.setItem('royal-afterglow-music','0');localStorage.setItem('royal-afterglow-voices','0');});
+ await page.addInitScript(()=>{localStorage.setItem('royal-language-choice','ru');localStorage.setItem('royal-afterglow-music','0');localStorage.setItem('royal-afterglow-voices','0');});
  await page.goto(baseURL+'/?lang='+language);
  const en=language==='en';
  const email=`girlhub-${crypto.randomUUID()}@example.test`;

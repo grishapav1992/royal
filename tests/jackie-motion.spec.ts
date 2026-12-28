@@ -2,6 +2,8 @@ import {test,expect} from '@playwright/test';
 import {createServer,type ViteDevServer} from 'vite';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {RATE,contactAt,revealAt} from '../games/jackie-chan/JackieFight';
+import { chooseRussian } from './russianPages';
+test.beforeEach(({ page }) => chooseRussian(page));
 let vite:ViteDevServer,url:string;const out='artifacts/work/jackie-chan';
 const COSTUMES=['master','sailor','police','hawk','rush','whoami','tuxedo','mentor'],PLACES=['restaurant','harbor','market'],SIZES=[[1,'safe'],[2,'sharp'],[3,'extreme']]as const;
 const contact=(i:number)=>contactAt(i)/RATE,reveal=(n:number)=>revealAt(n)/RATE;

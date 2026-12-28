@@ -1,5 +1,5 @@
-import { defineConfig } from '@playwright/test';
-export default defineConfig({
+import { russianPages } from './tests/russianPages';
+export default russianPages({
   testDir: './tests', testMatch: 'tsu-e-fa.spec.ts', workers: 1, timeout: 150000,
   outputDir: 'test-results/tsu-e-fa',
   webServer: { command: 'node --import tsx scripts/pvp-local.ts', url: 'http://127.0.0.1:5193', timeout: 120000,

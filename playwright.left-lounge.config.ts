@@ -1,6 +1,6 @@
-import {defineConfig} from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 process.env.TEST_BASE_URL='http://127.0.0.1:2698';
-export default defineConfig({
+export default russianPages({
  testDir:'./tests',testMatch:'left-lounge.spec.ts',workers:1,timeout:120000,
  outputDir:'artifacts/work/left-lounge/browser-results',
  use:{actionTimeout:15000,baseURL:'http://127.0.0.1:2698',channel:'chrome',viewport:{width:1440,height:1000},trace:'retain-on-failure'},

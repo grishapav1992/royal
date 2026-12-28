@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 import { createHash } from 'node:crypto';
 
+import { chooseRussian } from './russianPages';
+test.beforeEach(({ page }) => chooseRussian(page));
 let server: ViteDevServer, origin: string;
 test.beforeAll(async () => {
  server = await createServer({ configFile: false, root: process.cwd(), optimizeDeps: { entries: ['tests/fixtures/independent-games.html'] }, server: { host: '127.0.0.1', port: 0 } });

@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const deployedURL = process.env.TEST_BASE_URL;
-export default defineConfig({
+export default russianPages({
   testDir: './tests', timeout: 45000, workers: 1,
   // These suites require disposable databases and dedicated real-host stands.
   testIgnore: ['**/caribbean-host.spec.ts', '**/roulette-host.spec.ts', '**/progression-host.spec.ts', '**/panda-dragon.spec.ts', '**/mail-subscription.spec.ts'],

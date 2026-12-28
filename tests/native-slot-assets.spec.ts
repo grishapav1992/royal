@@ -3,6 +3,8 @@ import { createServer, type ViteDevServer } from 'vite';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 
+import { chooseRussian } from './russianPages';
+test.beforeEach(({ page }) => chooseRussian(page));
 let server: ViteDevServer, baseURL: string;
 const proof = 'artifacts/native-slot-assets';
 test.beforeAll(async () => {

@@ -1,5 +1,5 @@
-import {defineConfig} from '@playwright/test';
-export default defineConfig({
+import { russianPages } from './tests/russianPages';
+export default russianPages({
   testDir:'./tests',testMatch:'toilet-hall-door.spec.ts',workers:1,
   outputDir:'artifacts/work/toilet-third-floor/browser',
   use:{baseURL:'http://127.0.0.1:5191',channel:'chrome',trace:'off'},
