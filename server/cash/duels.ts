@@ -20,7 +20,11 @@ type Ledger = PvpLedger & { hasPvpMatch(id: string): Promise<boolean> };
 type Kind = 'cash' | 'play';
 
 /** The answer of the cashier about deposits is good for this long: the stake follows it at once. */
+/** The question of the store for offers of others in the room. */
+const SAME_OFFER = /FROM pvp_matches WHERE room_id=\? AND creator_id<>\? AND status='open'/;
 const CHECK_MS = 60_000;
+/** One action asks at several steps: a fresh answer serves them all, and after no answer nobody waits for the next one either. */
+const FRESH_MS = 5_000;
 
 /** A stake of the money of the cashier that is not taken. own: for the player it belongs to, shared: for the opponent or for both. */
 class DuelRefusal extends NilePlayError {
@@ -58,6 +62,7 @@ export class CashDuels {
   private readonly money: Ledger;
   private readonly view: PostgresDatabase;
   private readonly checks = new Map<string, { units: bigint; at: number }>();
+  private silent?: { until: number; error: unknown };
   private readonly now: () => number;
   constructor(private options: { game: PostgresDatabase; ready: Promise<unknown>; /** Matches on the test balance. */ play: Ledger;
     progression: ProgressionSourceSink; schema: string; cash?: CashSide;
@@ -78,17 +83,38 @@ export class CashDuels {
       pvpFinish: (accountId, value, now) => game.transaction(async () =>
         (await this.kind((value as { matchId: string })?.matchId) === 'cash' ? this.money : options.play).pvpFinish(accountId, value, now)),
       hasPvpMatch: id => game.transaction(async () => await this.kind(id) !== undefined) };
-    this.pvp = new PvpStore(ledger);
+    const matches = this.offers(game);
+    this.pvp = new PvpStore({ ...ledger, db: matches });
     this.combat = new SharedCombat(ledger, this.now);
     this.started = Promise.all([this.money.ready, this.pvp.ready, this.combat.ready]);
     this.started.catch(() => {});
-    if (cash) watchOtherBalance(game, async accounts => {
+    if (cash) watchOtherBalance(matches, async accounts => {
       const own = accounts.filter(id => cash.active(id));
       const rows = own.length ? await cash.db.prepare('SELECT account_id,balance,fraction_units FROM demo_wallets WHERE account_id=ANY(?::text[])').all(own) : [];
       return new Map(rows.map(row => [String(row.account_id), 'cash:' + row.balance + ':' + row.fraction_units]));
     });
   }
   private active(accountId: string) { return !!this.options.cash?.active(accountId); }
+
+  /**
+   * The store of the matches turns a new offer into an answer when the same game and stake already waits at a table (server/pvp/store.ts,
+   * command). An offer of the other balance is not the same: its players cannot meet, and it would keep this one from being made.
+   */
+  private offers(game: PostgresDatabase): PostgresDatabase {
+    const prepare = (sql: string) => {
+      const statement = game.prepare(sql);
+      if (!this.options.cash || !SAME_OFFER.test(sql)) return statement;
+      return { ...statement, all: async (roomId: string, accountId: string) => (await statement.all(roomId, accountId)).filter(row => {
+        const c = (JSON.parse(String(row.payload)) as { challenge: PvpSnapshot['challenges'][number] }).challenge;
+        return isFreePvp(c) || this.active(c.creatorId) === this.active(accountId);
+      }) };
+    };
+    // Everything else is the database itself, which knows its own transaction only by itself.
+    return new Proxy(game, { get: (target, key) => {
+      const value: unknown = key === 'prepare' ? prepare : Reflect.get(target, key, target);
+      return typeof value === 'function' && key !== 'prepare' ? value.bind(target) : value;
+    } });
+  }
 
   /** The balance of a match that has a stake; undefined before the first one. */
   private async kind(matchId: string): Promise<Kind | undefined> {
@@ -100,10 +126,18 @@ export class CashDuels {
   /** Asks the cashier how much of the player's money is not final yet. Called right before a stake, outside the transaction of the match. */
   async check(accountId: string) {
     if (!this.active(accountId)) return;
-    const at = this.now(), units = await this.options.unsettled?.(accountId);
-    if (units === undefined) return;
+    const at = this.now(), last = this.checks.get(accountId);
+    // Money that came into the games after the answer is counted as not final anyway.
+    if (!this.options.unsettled || last && at - last.at < FRESH_MS) return;
+    if (this.silent && at < this.silent.until) throw this.silent.error;
+    const units = await this.options.unsettled(accountId).catch(error => { this.silent = { until: this.now() + FRESH_MS, error }; throw error; });
     if (this.checks.size > 5000) for (const [id, check] of this.checks) if (at - check.at > CHECK_MS) this.checks.delete(id);
     this.checks.set(accountId, { units, at });
+  }
+
+  /** A stake chosen in the fighting game that the money of the cashier cannot pay is refused at the choice, not after both players are ready. */
+  tooDear(accountId: string, coins: unknown) {
+    return this.active(accountId) && typeof coins === 'number' && coins * 100 > CASH_DUEL_STAKE ? refusals.stake[0] : undefined;
   }
 
   private hold(accountId: string, value: unknown, now = this.now()) {

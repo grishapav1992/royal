@@ -18,20 +18,22 @@ export function paymentClientConfig(env: NodeJS.ProcessEnv = process.env): Payme
 }
 /** ok: the cashier works; mute: it does, but its messages to the owner do not arrive; down: it does not. */
 export type CashierWork = 'ok' | 'mute' | 'down';
+/** Players of a hall wait for each other while this is asked, and a match that is not looked after for 15 s is stopped (server/pvp/store.ts). */
+const UNSETTLED_MS = 3000;
 /** The answer about the payment service is asked anew after this time, however often somebody outside asks. */
 const WORKS_MS = 5000;
 export class PaymentClient {
   readonly ready = Promise.resolve();
   private asked?: { at: number; answer: Promise<CashierWork> };
   constructor(readonly config: PaymentClientConfig, private credits: PaymentCredits, private fetcher: typeof fetch = fetch) {}
-  private async call(action: string, userId: string, value?: unknown) {
+  private async call(action: string, userId: string, value?: unknown, timeout = 17000) {
     if (!this.config.url) throw new CryptoError(503, 'Криптовалютные платежи еще не подключены.');
     if (userId && !gameAccountId(userId)) throw new CryptoError(400, 'Некорректный игрок.');
     const path = userId ? '/internal/users/' + userId + '/' + action : '/internal/' + action;
     const method = value === undefined ? 'GET' : 'POST', body = value === undefined ? '' : JSON.stringify(value), timestamp = String(Date.now());
     let response: Response, row: any;
     try {
-      response = await this.fetcher(new URL(path, this.config.url), { method, ...(body ? { body } : {}), redirect: 'error', signal: AbortSignal.timeout(17000), headers: {
+      response = await this.fetcher(new URL(path, this.config.url), { method, ...(body ? { body } : {}), redirect: 'error', signal: AbortSignal.timeout(timeout), headers: {
         'Content-Type': 'application/json', 'x-royal-payments-timestamp': timestamp,
         'x-royal-payments-signature': serviceSignature(this.config.requestSecret, 'request', timestamp, method, path, body),
       } });
@@ -77,7 +79,7 @@ export class PaymentClient {
   /** Money of the player from deposits that are not final on their network yet, in ledger units (server/cash/duels.ts). */
   async chainUnsettled(id: string): Promise<bigint> {
     if (!this.config.url) return 0n;
-    const units = (await this.call('chain/unsettled', id))?.units;
+    const units = (await this.call('chain/unsettled', id, undefined, UNSETTLED_MS))?.units;
     if (!nileUnits(units)) throw new CryptoError(503, 'Платежный сервис не подтвердил операцию.');
     return BigInt(units);
   }

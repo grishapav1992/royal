@@ -290,6 +290,7 @@ export const cashierEnglish: Record<string, string> = {
   'Выигрыш в Royal Fruits может не поместиться в суточный предел подарков клуба. Сыграй эти вращения в Royal Coins, они сохранены.': 'A win in Royal Fruits may not fit into what the club gives away in a day. Play these spins in Royal Coins, they are saved.',
   'Этот промокод добавляет процент к пополнению. На деньги кассы такие бонусы не начисляются.': 'This promo code adds a percentage to a top-up. Such bonuses are not paid with cashier money.',
   'Нужна сумма от 0,10 до 50 USD с шагом 0,10.': 'Enter an amount from 0.10 to 50 USD in steps of 0.10.',
+  'От 0,10 до 50 USD, шаг 0,10.': 'From 0.10 to 50 USD in steps of 0.10.',
   'Ставка от 0,10 до 50 USD с шагом 0,10 USD.': 'Stake from 0.10 to 50 USD in steps of 0.10 USD.',
   'Деньги из кассы уже в играх. Теперь ставки идут на них.': 'Your cashier money is in the games now. Bets use it from here on.',
   '◈ {0} USD · баланс': '◈ {0} USD · balance',

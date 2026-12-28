@@ -402,7 +402,12 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       else return apply();
     });
     listen('mira-attention',(client,value:unknown)=>this.bartender.attend(client.sessionId,value));
-    listen('activity', (client,value:unknown)=>this.activities.handle(client.sessionId,value));
+    listen('activity', (client,value:unknown)=>{
+      const chosen = value as { type?: unknown; stake?: unknown } | null;
+      const refusal = chosen?.type === 'combat-stake' ? duels.tooDear(this.playerAccounts.get(client.sessionId) ?? '', chosen.stake) : undefined;
+      if (refusal) { client.send('notice', refusal); client.send('activities', this.activities.snapshot(client.sessionId)); return; }
+      this.activities.handle(client.sessionId,value);
+    });
     listen('shown-money', (client, value: unknown) => { if (value === 'cash' || value === 'play') this.shownMoney.set(client.sessionId, value); });
     listen('pvp',async(client,value:unknown)=>{await this.pvp.command(client.sessionId,value);});
     listen('cat', (client, value: unknown) => {

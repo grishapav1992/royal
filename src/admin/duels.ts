@@ -11,7 +11,7 @@ export function duelsView(pairs: DuelPair[]) {
     const best = oneSidedWinner(pair), [winner, loser] = pair.a.net >= pair.b.net ? [pair.a, pair.b] : [pair.b, pair.a];
     return `<tr data-pair="${h(pair.a.id + ':' + pair.b.id)}">${side('Больше выиграл', winner)}${side('Соперник', loser)}
       <td class="number" data-label="Игр">${count(pair.games)}<small>сегодня ${count(pair.today)}</small></td><td class="number" data-label="Счёт">${count(winner.won)} : ${count(loser.won)}</td>
-      <td class="number" data-label="Ставки">${dollars(pair.stakes)}</td><td class="number main" data-label="Перешло"><strong>${dollars(Math.max(0, winner.net))}</strong>${best ? ' <span class="badge warn">В одни руки</span>' : ''}</td></tr>`;
+      <td class="number" data-label="Ставки">${dollars(pair.stakes)}</td><td class="number main" data-label="Перешло"><span><strong>${dollars(Math.max(0, winner.net))}</strong>${best ? ' <span class="badge warn">В одни руки</span>' : ''}</span></td></tr>`;
   }).join('');
   return `<section class="panel duels"><div class="section-head"><h2>Кто с кем играет на деньги</h2><span class="muted">За ${DUEL_PAIR_DAYS} дней, суммы в USD</span></div>`
     + (rows ? `<div class="table-scroll"><table class="cards"><thead><tr><th>Больше выиграл</th><th>Соперник</th><th class="number">Игр</th><th class="number">Счёт</th><th class="number">Ставки</th><th class="number">Перешло</th></tr></thead><tbody>${rows}</tbody></table></div>

@@ -401,12 +401,14 @@ export class CashGames {
     await this.ready;
     const row = (await this.db.prepare(`SELECT coalesce((SELECT sum(balance*100+fraction_units) FROM demo_wallets),0)::text AS balance,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE state='sent'),0)::text AS held,
+      coalesce((SELECT sum(stake_units) FROM virtual_pvp_holds WHERE state='held'),0)::text AS stakes,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE direction='in'),0)::text AS moved_in,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE direction='out' AND state<>'returned'),0)::text AS moved_out`).get())!;
     const units = (cents: unknown) => BigInt(String(cents)) * UNITS_PER_CENT;
     const players = accountIds.length ? await this.db.prepare(`SELECT account_id,(balance*100+fraction_units)::text AS cents FROM demo_wallets
       WHERE account_id=ANY(?::text[])`).all(accountIds) : [];
-    const games = units(row.balance) + units(row.held);
+    // The stakes of a match that is still played go to one of its players or back to both.
+    const games = units(row.balance) + units(row.held) + units(row.stakes);
     return { gamesUnits: String(games), waitingUnits: String(units(row.held)),
       // What the players together won (above zero) or lost (below zero) in the games.
       wonUnits: String(games + units(row.moved_out) - units(row.held) - units(row.moved_in)),

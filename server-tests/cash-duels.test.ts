@@ -31,10 +31,10 @@ async function fixture(options: { cash?: Record<'a' | 'b', number>; play?: Recor
   for (const [id, amount] of [[a, options.play?.a], [b, options.play?.b]] as const) if (amount) await wallet.operate(id, { id: randomUUID(), kind: 'deposit', amount });
   const cash = new CashGames({} as CashPayments, { db: cashDb, now }); await cash.ready;
   const progression = new ProgressionStore(game, { prerequisite: wallet.ready });
-  const unsettled = new Map<string, bigint>(), service = { up: true };
+  const unsettled = new Map<string, bigint>(), service = { up: true, asked: 0 };
   const start = (games = true) => new CashDuels({ game, ready: progression.ready, progression, schema: cashDb.schema, now, cash: games ? cash : undefined,
     play: instrumentProgressionPvpLedger(game, new VirtualPvpLedger(game, wallet), progression),
-    unsettled: async id => { if (!service.up) throw new Error('no answer'); return unsettled.get(id) ?? 0n; } });
+    unsettled: async id => { service.asked++; if (!service.up) throw new Error('no answer'); return unsettled.get(id) ?? 0n; } });
   const duels = start(); await duels.started;
   const deposit = async (id: string, usd: number) => { clock.offset += 1; await cash.deposit(id, event(), BigInt(units(usd))); clock.offset += 1; };
   for (const [id, amount] of [[a, options.cash?.a], [b, options.cash?.b]] as const) if (amount) await deposit(id, amount);
@@ -121,6 +121,20 @@ scenario('test money is never played against the money of the cashier', { cash: 
   await assert.rejects(f.answer(table.active!.id), refused(/разные балансы/));
   assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active!.status, 'open');
   assert.deepEqual([await f.money(f.a), await f.test(f.a), await f.test(f.b)], [50, 100, 100]);
+  // The same game and stake on the other balance is an offer of its own, not an answer to the waiting one.
+  const own = await f.duels.command(f.bb, { id: randomUUID(), action: 'invite', gameId: 'durak', targetId: null, stakeUnits: units(10) }, f.now());
+  assert.equal(own.active!.creatorId, f.b); assert.equal(own.active!.status, 'open'); assert.notEqual(own.active!.id, table.active!.id);
+});
+
+scenario('the same offer of a player with the same balance is accepted, as before', { cash: { a: 50, b: 50 } }, async f => {
+  const offer = (who: typeof f.aa) => f.duels.command(who, { id: randomUUID(), action: 'invite', gameId: 'durak', targetId: null, stakeUnits: units(10) }, f.now());
+  const first = await offer(f.aa), second = await offer(f.bb);
+  assert.equal(second.active!.id, first.active!.id); assert.equal(second.active!.status, 'arriving');
+});
+
+scenario('a fight dearer than the limit is refused when the stake is chosen', { cash: { a: 50, b: 0 }, play: { a: 0, b: 200 } }, async f => {
+  assert.match(f.duels.tooDear(f.a, 100)!, /до 50 \$/); assert.equal(f.duels.tooDear(f.a, 50), undefined);
+  assert.equal(f.duels.tooDear(f.b, 100), undefined, 'the test balance keeps its stakes'); assert.equal(f.duels.tooDear(f.a, 'x'), undefined);
 });
 
 scenario('a player who pays in between an agreement and its start is refused with nothing charged', { cash: { a: 50, b: 0 }, play: { a: 100, b: 100 } }, async f => {
@@ -160,17 +174,22 @@ scenario('a player loses at most 200 $ to other players in 24 hours', { cash: { 
 });
 
 scenario('money of a deposit that is not final yet cannot be staked', { cash: { a: 20, b: 60 } }, async f => {
+  // One answer of the cashier serves the steps of an action for a few seconds, so the clock moves on with every change of it.
+  const later = async (ms = 6_000) => { f.clock.offset += ms; await f.duels.pvp.syncRoom(ROOM, f.people, f.now()); };
   f.unsettled.set(f.b, BigInt(units(55)));
   await assert.rejects(f.ask(10, 'durak', f.bb, f.aa), refused(/ещё подтверждается сетью/));
   const id = await f.play(5); await f.resign(id, f.aa);
   assert.deepEqual([await f.money(f.a), await f.money(f.b)], [15, 64.5]);
   // Confirmed later.
-  f.unsettled.delete(f.b); await f.resign(await f.play(10), f.aa);
+  f.unsettled.delete(f.b); await later(); await f.resign(await f.play(10), f.aa);
   // The cashier does not answer: no stake is taken on trust, and nothing hangs.
-  f.service.up = false; f.clock.offset += 120_000; await f.duels.pvp.syncRoom(ROOM, f.people, f.now());
+  f.service.up = false; await later(120_000);
   await assert.rejects(f.ask(1), refused(/не успела подтвердить/));
   await assert.rejects(f.duels.check(f.a), /no answer/);
-  f.service.up = true;
+  // Nobody waits for a silent cashier twice: a hall that waits stops the matches of others.
+  const asked = f.service.asked; for (const id of [f.a, f.b, f.a]) await assert.rejects(f.duels.check(id), /no answer/);
+  assert.equal(f.service.asked, asked);
+  f.service.up = true; await later();
   // A deposit after the question is not taken for confirmed money.
   const offer = await f.ask(1); await f.duels.command(f.aa, { id: randomUUID(), action: 'cancel', challengeId: offer.active!.id }, f.now());
   const before = await f.money(f.a); await f.deposit(f.a, 40);
@@ -207,7 +226,7 @@ scenario('the hall sends the cash wallet, notices its changes and answers a refu
   const service = virtualPvpCommand(f.duels.pvp, f.duels), sync = async () => (await service(f.a, 'pvp-sync', { roomId: ROOM, people: f.people })).value.snapshots as { accountId: string; snapshot: PvpSnapshot }[];
   const command = (who: typeof f.aa, request: object) => service(who.accountId, 'pvp-command', { ...who, request: { id: randomUUID(), walletScope: VIRTUAL_PVP_SCOPE, ...request } });
   await sync(); assert.equal((await sync()).length, 0);
-  await f.cash.wallet.operate(f.a, { id: randomUUID(), kind: 'spin', amount: 10 });
+  await f.deposit(f.a, 7);
   const [changed] = await sync(); assert.equal(changed!.accountId, f.a);
   assert.ok(validVirtualPvpWallet(changed!.snapshot.wallet)); assert.equal(Number(changed!.snapshot.wallet.balanceUnits) / USD, await f.money(f.a));
   const poor = await command(f.aa, { action: 'invite', gameId: 'durak', targetId: f.b, stakeUnits: units(45) });
@@ -223,7 +242,8 @@ scenario('the owner sees the commission as the result of the casino, and the pai
   assert.deepEqual([pair!.games, pair!.today, pair!.stakes], [5, 5, 10000]);
   assert.equal((await f.cash.pairs([f.b])).length, 1); assert.equal((await f.cash.pairs([randomUUID()])).length, 0); assert.equal((await f.cash.pairs([])).length, 0);
   // An open game holds stakes, and neither it nor the prizes are a loss or a win of the casino's own games.
-  await f.play(20);
+  const before = await f.cash.totals(); await f.play(20);
+  assert.deepEqual(await f.cash.totals().then(t => [t.gamesUnits, t.wonUnits]), [before.gamesUnits, before.wonUnits], 'the casino never counts the stakes of an open match as its own');
   const risk = new RiskStore(f.cashDb, f.cash.ready, f.now); assert.equal(await risk.todayNet(0), 0);
   await f.duels.pvp.syncRoom(ROOM, f.people, f.now());
   const all = (await f.cash.play({}))!, chess = all.games.find(g => g.id === 'pvp:durak')!;

@@ -93,7 +93,7 @@ export class LobbyClient {
       let room: Room<LobbyState> | undefined;
       // A network-error page or direct navigation can discard history.state while the account-bound reservation is still valid.
       // A takeover closes the saved place, so its token has nothing to return to.
-      this.toldMoney = undefined;
+      this.toldMoney = undefined; this.hallCounts = false;
       const token = takeover ? undefined : savedSession(accountId, roomId);
       if (token) {
         for(let attempt=0;attempt<5;attempt++){
@@ -182,7 +182,7 @@ export class LobbyClient {
           && summary.rooms.every(item => typeof item?.id === 'string' && Number.isSafeInteger(item.number) && Number.isSafeInteger(item.players))) this.events.casino?.(summary);
       });
       onMessage('notice', message => this.events.notice(translateText(String(message))));
-      onMessage('pvp',(value:ClubSnapshot)=>{if(value?.money)this.tellMoney();this.events.pvp?.(value);});
+      onMessage('pvp',(value:ClubSnapshot)=>{if(value?.money){this.hallCounts=true;this.tellMoney();}this.events.pvp?.(value);});
       onMessage('table-late',(value:unknown)=>{if(Array.isArray(value)&&value.every(id=>typeof id==='string'))this.events.tableLate?.(value);});
       onMessage('pvp-result',(value:{requestId:string;error:string;rejected:boolean})=>this.events.pvpResult?.(value));
       onMessage('cabinet-play-result', (result: CabinetPlayResult) => {
@@ -309,10 +309,12 @@ export class LobbyClient {
   }
   /** The balance of the games on this page as the hall was last told; undefined when this page has not said it yet. */
   private toldMoney?: ShownMoney;
+  /** This hall has said which balance it counts, so it knows the word below. */
+  private hallCounts = false;
   /** The hall takes stakes of the money of the cashier only from a page that shows it. An older hall does not know this word and is never told. */
-  private tellMoney() {
+  tellMoney() {
     const shown = cashGamesShown() ? 'cash' : 'play';
-    if (shown === this.toldMoney) return;
+    if (!this.hallCounts || shown === this.toldMoney) return;
     this.toldMoney = shown; this.room?.send('shown-money', shown);
   }
   private setStatus(status: ConnectionStatus) {

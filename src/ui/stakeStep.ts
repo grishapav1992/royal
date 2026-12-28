@@ -18,7 +18,7 @@ export function stakeButtons(game: PvpGameId, own: boolean, balance: bigint, sub
   const stake = (units: string) => `<button type="button" data-player-stake="${units}" data-key="${units}" ${disabled || BigInt(units) > balance ? 'disabled' : ''}>${stakeText(units)}</button>`;
   if (balance < BigInt(QUICK_STAKES[0]!)) return `<p>${t('Не хватает USDT для самой маленькой ставки.')}</p><div class="player-menu-cards"><button type="button" data-top-up>${t('Пополнить USDT')}</button></div>`;
   if (own && game === 'tsu-e-fa') return `<div class="player-menu-stakes three">${TSU_DUEL_STAKES.map(stake).join('')}</div>`;
-  if (own) return `<form><input name="own" inputmode="decimal" autocomplete="off" aria-label="${t('Ставка с каждого, USDT')}" placeholder="2,50"><button type="submit">${submit}</button></form><p data-own-note role="status">${t('От 0,10 до 500 USDT, шаг 0,10.')}</p>`;
+  if (own) return `<form><input name="own" inputmode="decimal" autocomplete="off" aria-label="${t('Ставка с каждого, USDT')}" placeholder="2,50"><button type="submit">${submit}</button></form><p data-own-note role="status">${cashGamesShown() ? t('От 0,10 до 50 USD, шаг 0,10.') : t('От 0,10 до 500 USDT, шаг 0,10.')}</p>`;
   return `<div class="player-menu-stakes">${QUICK_STAKES.map(stake).join('')}<button type="button" class="plain" data-own data-key="own" ${disabled ? 'disabled' : ''}>${t('Другая')}</button></div><p>${note}</p>`;
 }
 /** Reads a typed stake. The error is ready to be shown. */

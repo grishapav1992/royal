@@ -132,6 +132,8 @@ export class PvpUI {
     }catch{this.body.querySelector('[data-preview]')!.textContent=stakeRange();}
   }
   private action(action:'accept'|'cancel'|'ready'|'resign',id:string){this.run(()=>this.client.send({id:crypto.randomUUID(),action,challengeId:id}));}
+  /** The page shows the other balance now. */
+  moneyChanged(){this.update();}
   private update(){
     const snapshot=this.client.snapshot,c=snapshot?.active,self=this.client.accountId,busy=!!this.client.pending;
     if(c?.offeredStake&&(!this.client.connected||c.disconnected.length))this.autoReady.delete(c.id);
@@ -155,7 +157,7 @@ export class PvpUI {
     this.dialog.dataset.phase=c?.status??'lobby';this.dialog.dataset.cards=String(showModule);
     this.moduleRoot.hidden=!showModule;
     this.button.hidden=!self;
-    this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?t('Мой поединок'):t('Поединки')+`${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?t(' · Есть вызовы'):''}`;
+    this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?t('Мой поединок'):t('Поединки')+`${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self&&!snapshot.otherBalance?.includes(c.id))?t(' · Есть вызовы'):''}`;
     // The hall may already count the money of the cashier, or not yet: the page takes over and offers only the balance it shows.
     const wallet=clubWallet(snapshot);
     if(self&&snapshot&&!sameMoney(snapshot)&&performance.now()-this.askedAt>5_000){this.askedAt=performance.now();void demoWallet.refresh();}
