@@ -27,8 +27,8 @@ BACKUP = Path('/opt/royal-backups') / NAME
 # Written by deployment/cashier-live/switch.py while it works, and left behind when it is interrupted.
 CASHIER_SWITCH = Path('/opt/royal-backups/cashier-live/running.json')
 MINIMUM = 5 * 1024**3
-# The program of cashier-self-repair-20261228-v1, which runs now.
-BASE_BUNDLE = 'c3a06e458c1d55047ac070e6d5664d33f1e125839379602d6e53d3461c934412'
+# The program of cash-club-payments-20261228-v1, which runs now.
+BASE_BUNDLE = 'f7c84e1d96802f83d107d1654269bf607c807ae3480ca35a060f6f079c8ca506'
 CADDY = 'deployment/Caddyfile'
 JUDGE = 'royal-payments-settings-check'
 PROGRAM_ROOTS = ['/app/dist', '/app/dist-server', '/app/module-dist', '/app/node_modules',

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "d04d0ca15ff92a805876ca7fad2a79e8dfa144e4",
+  "productionCommit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
   "entries": [
     "server/index.ts"
   ],
@@ -12,10 +12,10 @@
       "sha256": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472"
     },
     "server/LobbyRoom.ts": {
-      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/LobbyRoom.ts",
-      "baseSha256": "48e8e53e518c17518c6b3f27c630f082e2f8d1c18434e6e04cf48c20820fed2e",
-      "sha256": "e7fde375015a71dc348cd0b3cae1b6998cbfe0a742ed9a5aa73d0483c0ecf41e",
+      "baseSha256": "06972d13bcf6527abdf3349797dae04400d912727a00851130e23f4fa9572978",
+      "sha256": "a91ca5edaeefd86451d239a597ab9fdd9ce791015ac815cb12fb9a583283fd42",
       "patches": [
         {
           "from": "import { crossOriginEnabled } from './cors';\n",
@@ -86,14 +86,14 @@
       "sha256": "1759e5c2c5f69dec751c7f61412f8eee6080fbe5b6fa381bd50f6260bec3b273"
     },
     "server/admin/routes.ts": {
-      "commit": "0222c6ffa93e8497320012b2ff4faadee887a1a7",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/admin/routes.ts",
-      "baseSha256": "cd3eda848415fc837ec8022063894bf31dd4c88aaec3c85a06a2d94b2eab6b5d",
-      "sha256": "39cbbe449c8dfa81e5b6b81a48692e5e8d7ba20c0191d28e8df1459d96c4cb21",
+      "baseSha256": "93772a51d23775cc338087ed59354659b2ee2b5864e223cba1d03363235cbdc3",
+      "sha256": "d72cb1e9c94f9360860660022c9651dc1a5bc940f02e2d40c735fc83af15d8b1",
       "patches": [
         {
-          "from": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){\n",
-          "to": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{cash,confirmation=new AdminConfirmation(store)}:{cash?:CashGames;confirmation?:AdminConfirmation}={}){\n"
+          "from": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store),operator}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation;/** Whether an account only answers the tickets of the support. */operator?:(accountId:string)=>Promise<boolean>}={}){\n",
+          "to": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{cash,confirmation=new AdminConfirmation(store),operator}:{cash?:CashGames;confirmation?:AdminConfirmation;/** Whether an account only answers the tickets of the support. */operator?:(accountId:string)=>Promise<boolean>}={}){\n"
         },
         {
           "from": "  // The frontend host serves the administration client in the split topology.\n  if(serveAdminHtml)app.get(['/admin','/admin/'],(_req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile(resolve('dist/admin.html'));});\n",
@@ -102,38 +102,6 @@
         {
           "from": "    if(!allowedOrigin(req.get('origin'))){res.status(403).json({error:'Источник запроса не разрешён.'});return;}\n",
           "to": "    if(!allowedOrigin(req.get('origin'))||req.get('sec-fetch-site')==='cross-site'){res.status(403).json({error:'Источник запроса не разрешён.'});return;}\n"
-        },
-        {
-          "from": "requireFinanceAdmin,adjustmentRequest } from './validation';",
-          "to": "requireFinanceAdmin,adjustmentRequest,supportStaffIds } from './validation';"
-        },
-        {
-          "from": "  const ids=adminIds(env);\n",
-          "to": "  const ids=adminIds(env),staff=supportStaffIds(env);\n"
-        },
-        {
-          "from": "      requireFinanceAdmin(session.account.id,ids);\n",
-          "to": "      // An operator of the support enters the same way and learns the role; the money and the settings stay for the owner.\n      requireFinanceAdmin(session.account.id,/^\\/(?:access|confirm|session)(?:\\/|$)/.test(req.path)?staff:ids);\n"
-        },
-        {
-          "from": "({account:res.locals.account,keys:",
-          "to": "({account:res.locals.account,role:ids.has(res.locals.account.id)?'admin':'operator',keys:"
-        },
-        {
-          "from": "adjustmentRequest,supportStaffIds }",
-          "to": "adjustmentRequest,supportOperatorIds }"
-        },
-        {
-          "from": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{cash,confirmation=new AdminConfirmation(store)}:{cash?:CashGames;confirmation?:AdminConfirmation}={}){",
-          "to": "export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{cash,confirmation=new AdminConfirmation(store),operator}:{cash?:CashGames;confirmation?:AdminConfirmation;/** Whether an account only answers the tickets of the support. */operator?:(accountId:string)=>Promise<boolean>}={}){"
-        },
-        {
-          "from": "  const ids=adminIds(env),staff=supportStaffIds(env);",
-          "to": "  const ids=adminIds(env),named=supportOperatorIds(env),answers=operator??(async(id:string)=>named.has(id));"
-        },
-        {
-          "from": "      requireFinanceAdmin(session.account.id,/^\\/(?:access|confirm|session)(?:\\/|$)/.test(req.path)?staff:ids);",
-          "to": "      if(!/^\\/(?:access|confirm|session)(?:\\/|$)/.test(req.path)||!ids.has(session.account.id)&&!await answers(session.account.id))requireFinanceAdmin(session.account.id,ids);"
         }
       ]
     },
@@ -204,10 +172,10 @@
       "sha256": "47e6a323810bfa73705fa8148a37ded86001aa62269d88dd37fd938b7baf22a8"
     },
     "server/caribbeanVoyage.ts": {
-      "commit": "e63341f774db47aee5a05255c0771aa058543dc4",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/caribbeanVoyage.ts",
-      "baseSha256": "2b1eb211a4e228d39fae6de34c3f4782224e9934c0ebea9342f24cfec7f97127",
-      "sha256": "2b1eb211a4e228d39fae6de34c3f4782224e9934c0ebea9342f24cfec7f97127"
+      "baseSha256": "a7bc7e99a20792886189fc7da5d4f9bfbaa60ae156833655de055f69ded74750",
+      "sha256": "a7bc7e99a20792886189fc7da5d4f9bfbaa60ae156833655de055f69ded74750"
     },
     "server/caribbeanVoyageRoutes.ts": {
       "commit": "e63341f774db47aee5a05255c0771aa058543dc4",
@@ -221,23 +189,53 @@
       "baseSha256": "8ed9580b24fb73f7bcbd926dd2ddc40e3dd38a75f192ca9b04cb04ffaeb05d25",
       "sha256": "8ed9580b24fb73f7bcbd926dd2ddc40e3dd38a75f192ca9b04cb04ffaeb05d25"
     },
+    "server/cash/duels.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/duels.ts",
+      "baseSha256": "eeab7b9e003528322951a3d8bf5c703162c02be90b91514e8a5a43aa0c8f4e42",
+      "sha256": "eeab7b9e003528322951a3d8bf5c703162c02be90b91514e8a5a43aa0c8f4e42"
+    },
+    "server/cash/fines.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/fines.ts",
+      "baseSha256": "b44a4e49c7818182f79ae870edd6e336e77041830724171d7f376cc802ec6dc2",
+      "sha256": "b44a4e49c7818182f79ae870edd6e336e77041830724171d7f376cc802ec6dc2"
+    },
+    "server/cash/gifts.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/gifts.ts",
+      "baseSha256": "d7c5cf9bf63ca936d5f5634950c36656457de4764913293b393db24934dbd1aa",
+      "sha256": "d7c5cf9bf63ca936d5f5634950c36656457de4764913293b393db24934dbd1aa"
+    },
     "server/cash/index.ts": {
-      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/cash/index.ts",
-      "baseSha256": "3390e69ba0c0ed9a1ea49d8c706c29d1938b5e398ecf95f5fd14c2993f8502de",
-      "sha256": "3390e69ba0c0ed9a1ea49d8c706c29d1938b5e398ecf95f5fd14c2993f8502de"
+      "baseSha256": "ad763f8554cbdeda5cac1c8bda4fb8e5c86b8cef4190e8fa8580bd3d86315774",
+      "sha256": "ad763f8554cbdeda5cac1c8bda4fb8e5c86b8cef4190e8fa8580bd3d86315774"
+    },
+    "server/cash/pairs.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/pairs.ts",
+      "baseSha256": "47e7cab8eaa38b817b4ae332be7260ff6afa3493b95298189d5d6c2e4eeb1830",
+      "sha256": "47e7cab8eaa38b817b4ae332be7260ff6afa3493b95298189d5d6c2e4eeb1830"
     },
     "server/cash/play.ts": {
-      "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/cash/play.ts",
-      "baseSha256": "361e114d11b29357e03f94bd708af1df2477ab665a15889c6799a85a50e41d27",
-      "sha256": "361e114d11b29357e03f94bd708af1df2477ab665a15889c6799a85a50e41d27"
+      "baseSha256": "ee4e5b40a72f2033bbfc474b71e187ee95bdab04335edf7884d029cbaf098510",
+      "sha256": "ee4e5b40a72f2033bbfc474b71e187ee95bdab04335edf7884d029cbaf098510"
+    },
+    "server/cash/progress.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/progress.ts",
+      "baseSha256": "4cc9769e5030195c856637a94ffa7731db5cf00f021ba15625e8abc4a5716673",
+      "sha256": "4cc9769e5030195c856637a94ffa7731db5cf00f021ba15625e8abc4a5716673"
     },
     "server/cash/routes.ts": {
-      "commit": "f5d94cf3bf62617c92d9b2fa83558e1521a33330",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/cash/routes.ts",
-      "baseSha256": "1e6b2511c10a5213ad58581d12b498a5859b5f55d0f0cb805720e1fe27d0bc77",
-      "sha256": "1e6b2511c10a5213ad58581d12b498a5859b5f55d0f0cb805720e1fe27d0bc77"
+      "baseSha256": "32490685e021dde0749053efef893368ba9b91fa2360843de1b38df0b17d54a3",
+      "sha256": "32490685e021dde0749053efef893368ba9b91fa2360843de1b38df0b17d54a3"
     },
     "server/cash/skins.ts": {
       "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
@@ -246,10 +244,16 @@
       "sha256": "0f9150cffc758d6a4e92bccaa849f9367c324a14359960b2426ffa234cdcc172"
     },
     "server/cash/store.ts": {
-      "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/cash/store.ts",
-      "baseSha256": "6173e6119041927192641261bb176c5080a2b5f5cbc578a8d2a54a9af4253993",
-      "sha256": "6173e6119041927192641261bb176c5080a2b5f5cbc578a8d2a54a9af4253993"
+      "baseSha256": "42d96b86e352b7e9dc0fba86a7cc42fdab085d1cf3a22f899c53b1fff9730dac",
+      "sha256": "42d96b86e352b7e9dc0fba86a7cc42fdab085d1cf3a22f899c53b1fff9730dac"
+    },
+    "server/cash/view.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "server/cash/view.ts",
+      "baseSha256": "4c2f2bb073978caa3b6690335c8da257df9ab0a062f2802f2aa7e3862ff5cec8",
+      "sha256": "4c2f2bb073978caa3b6690335c8da257df9ab0a062f2802f2aa7e3862ff5cec8"
     },
     "server/cash/writeoff.ts": {
       "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
@@ -324,16 +328,16 @@
       "sha256": "ddac598e5a513d033662f11b29391d0bd2f20f31f5d0b086e8d814cfcfa750b1"
     },
     "server/clubFineRoutes.ts": {
-      "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/clubFineRoutes.ts",
-      "baseSha256": "d938c7059174ff15b4f2b743702c0c85dde86a8e9602d9c17a40f35508811b5f",
-      "sha256": "d938c7059174ff15b4f2b743702c0c85dde86a8e9602d9c17a40f35508811b5f"
+      "baseSha256": "5524ce9c9e795d8278a6192f84e1918be826e093349e18d2092f0bca95e7c797",
+      "sha256": "5524ce9c9e795d8278a6192f84e1918be826e093349e18d2092f0bca95e7c797"
     },
     "server/clubSanctions.ts": {
-      "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/clubSanctions.ts",
-      "baseSha256": "cc69677a3f09bb57c4aecf98f468d1637ac0e7fea63137543e7247a8d1dcc83f",
-      "sha256": "cc69677a3f09bb57c4aecf98f468d1637ac0e7fea63137543e7247a8d1dcc83f"
+      "baseSha256": "4fdada223047b57891531fbb3dafaf00d295d31ba7bebd524ef5b41561b8a66a",
+      "sha256": "4fdada223047b57891531fbb3dafaf00d295d31ba7bebd524ef5b41561b8a66a"
     },
     "server/combatGame.ts": {
       "commit": "09ee6fd17e59254cd332d57e7a862d19e98cfc85",
@@ -360,10 +364,10 @@
       "sha256": "a4c54488171ad734558f916a45efb9b14a45d4316d784fbe84f25c568d92ae5f"
     },
     "server/cosmicCrew.ts": {
-      "commit": "b09fee73261a9a9ca7061992722726e86d33e5df",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/cosmicCrew.ts",
-      "baseSha256": "2157ad0ab36abcf562c1fe7fd95eaf706fdb221e0f96f13ef27d200263c48a5f",
-      "sha256": "2157ad0ab36abcf562c1fe7fd95eaf706fdb221e0f96f13ef27d200263c48a5f"
+      "baseSha256": "cf4acb1332d2e330502e123960003bb9ac6f73e3af34bf36efa91a9806bcdff1",
+      "sha256": "cf4acb1332d2e330502e123960003bb9ac6f73e3af34bf36efa91a9806bcdff1"
     },
     "server/cosmicCrewRoutes.ts": {
       "commit": "b09fee73261a9a9ca7061992722726e86d33e5df",
@@ -500,10 +504,16 @@
       ]
     },
     "server/dragonPathProgressRoutes.ts": {
-      "commit": "dfd7e242ddc0e114355cdb3af08715fb515f1e59",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/dragonPathProgressRoutes.ts",
-      "baseSha256": "40a6ff1fe8d0795510b771bf30ccf23537cabb44033d272a806b3fd42bd6751f",
-      "sha256": "40a6ff1fe8d0795510b771bf30ccf23537cabb44033d272a806b3fd42bd6751f"
+      "baseSha256": "c7d81384770df5b747b4ecb05c4b0415d3cdc0246103e14fba8ccb1fe24a8d9a",
+      "sha256": "b5178e3ac54b38a791eedda373afdd69e35aa7c7a24792ff02c820a7cc743f8d",
+      "patches": [
+        {
+          "from": "    if (!allowedOrigin(req.get('origin')) ) {\n",
+          "to": "    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') {\n"
+        }
+      ]
     },
     "server/finance/combat-escrow.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -932,10 +942,10 @@
       "sha256": "8b1961d406a9c46a361264330af1fcb56c8e6a450772694f15ee37f87668b332"
     },
     "server/index.ts": {
-      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/index.ts",
-      "baseSha256": "f824690eeb3395994408f7f1c15091b58157b1a66622264bef534411a83d4bfc",
-      "sha256": "e0de23df0bd726f63dd8eb7bf09877d8d9a1e7cb3b920ffcbe186c7b5bde6de0",
+      "baseSha256": "f278ae99f67adf019e93322448ea03d546c0939f8af3c2dbc6d6a1f8ba352bd9",
+      "sha256": "c48f005ef392874d2f99dfd209f662406b873f3fc5ba80533db0b80958f7099a",
       "patches": [
         {
           "from": "import { listenHost } from './listenHost';\nimport { installFlagToteRoutes } from './flagToteRoutes';\n",
@@ -950,8 +960,8 @@
           "to": ""
         },
         {
-          "from": "import { installSecurityHeaders } from './securityHeaders';\n",
-          "to": "import { installSecurityHeaders } from './securityHeaders';\nimport { installClientRedirect } from './clientRedirect';\n"
+          "from": "import { installSecurityHeaders } from './securityHeaders';\n\n",
+          "to": "import { installSecurityHeaders } from './securityHeaders';\nimport { installClientRedirect } from './clientRedirect';\n\n"
         },
         {
           "from": "const runtime = readRuntimeConfig();\n",
@@ -978,8 +988,8 @@
           "to": "    // The balance of the games is chosen before anything that reads or fills it: the promo codes below too.\n"
         },
         {
-          "from": "    const mail = installMailSubscriptions(app);\n    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,\n      inviteApi: codes ? emailApiFromEnv() : undefined, confirmation,\n      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });\n",
-          "to": "    const promos = installPromoCodes(app, { inviteApi: codes ? emailApiFromEnv() : undefined, confirmation });\n"
+          "from": "    const mail = installMailSubscriptions(app);\n    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready, cashSchema: cashGames?.db.schema, cash: cashGifts,\n      inviteApi: codes ? emailApiFromEnv() : undefined, confirmation,\n      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });\n",
+          "to": "    const promos = installPromoCodes(app, { cashSchema: cashGames?.db.schema, cash: cashGifts, inviteApi: codes ? emailApiFromEnv() : undefined, confirmation });\n"
         },
         {
           "from": "    // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.\n    installRiskLimits(app, { cash: cashGames, confirmation });\n",
@@ -1000,18 +1010,6 @@
         {
           "from": "server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await stopSupport?.(); await codes?.close(); await accounts.close(); });\nawait server.listen(port, listenHost());\n",
           "to": "server.onShutdown(async () => { stopPromo?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await stopSupport?.(); await codes?.close(); await accounts.close(); });\nawait server.listen(port, '0.0.0.0');\n"
-        },
-        {
-          "from": "import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';\n",
-          "to": "import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';\nimport { SkinOrders } from './cash/skins';\nimport { paySkinsWithCash } from './skinPayments';\n"
-        },
-        {
-          "from": "    stopSkinStudio = await installSkinStudio(app);\n",
-          "to": "    // Also with the cash games switched off: an order accepted on that money must not be paid or returned on the test balance.\n    const skinOrders = new SkinOrders(accounts.progression.db, accounts.ready, cashGames);\n    paySkinsWithCash(skinOrders.payments);\n    stopSkinStudio = await installSkinStudio(app, undefined, undefined, undefined, skinOrders.choose);\n"
-        },
-        {
-          "from": "installPromoCodes(app, { inviteApi:",
-          "to": "installPromoCodes(app, { cashSchema: cashGames?.db.schema, inviteApi:"
         }
       ]
     },
@@ -1162,10 +1160,10 @@
       "sha256": "8d09ddda1e8ee29a532fe6e5bb04e6fbca78bcdb917512bcff826282f029668b"
     },
     "server/payments/client.ts": {
-      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/payments/client.ts",
-      "baseSha256": "0f794dc6679363f5293eb319b0493b39f9eb565248c6c3b9ca88f4a8890c1638",
-      "sha256": "0f794dc6679363f5293eb319b0493b39f9eb565248c6c3b9ca88f4a8890c1638"
+      "baseSha256": "a8ebb7f477a5273aface6a1fd4ad4e8f0703b9b326c1362829d1b21453602548",
+      "sha256": "a8ebb7f477a5273aface6a1fd4ad4e8f0703b9b326c1362829d1b21453602548"
     },
     "server/payments/credits.ts": {
       "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
@@ -1266,10 +1264,10 @@
       "sha256": "c394b9fd2c1e88c3f007cea034de3242f35a4165a19fc9815f353ddbd7b2d684"
     },
     "server/progressionRoutes.ts": {
-      "commit": "8824823fc379475dbba09a0f8ab98594820582ca",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/progressionRoutes.ts",
-      "baseSha256": "f5c4ac97fe36aae5eaf3736c10903e6444b4e2a5a8bbee5f554ebb3f2f17b40f",
-      "sha256": "f5c4ac97fe36aae5eaf3736c10903e6444b4e2a5a8bbee5f554ebb3f2f17b40f"
+      "baseSha256": "c56b8994fbc418ebefb616b4c98cd2eea3bebca5af3da994c3e30cefc69eb78f",
+      "sha256": "c56b8994fbc418ebefb616b4c98cd2eea3bebca5af3da994c3e30cefc69eb78f"
     },
     "server/promo/invitations.ts": {
       "commit": "34e73874c0c3a13902e93ff8c9390b4a77c8218f",
@@ -1290,59 +1288,43 @@
       "sha256": "7b5e0d3e2c8ffd8dabc504483c67044093ba3229caa52b31837cd555621fa1df"
     },
     "server/promo/recipients.ts": {
-      "commit": "3571b57878cee00a759a9f4b201a0c44f0949d90",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/promo/recipients.ts",
-      "baseSha256": "8398e293a9c9d078d203e3283c363bc0dbd347cca608205a43d3f0749291b27f",
-      "sha256": "8398e293a9c9d078d203e3283c363bc0dbd347cca608205a43d3f0749291b27f"
+      "baseSha256": "b32516abfdca535ae8d65c2e7788053c7e9b3126cc15666e5897a7c06d0a1937",
+      "sha256": "b32516abfdca535ae8d65c2e7788053c7e9b3126cc15666e5897a7c06d0a1937"
     },
     "server/promo/routes.ts": {
-      "commit": "f5d94cf3bf62617c92d9b2fa83558e1521a33330",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/promo/routes.ts",
-      "baseSha256": "6e889f00c853d4076353c98e80f11467f507005cc3dbfbf18055b5c771995c34",
-      "sha256": "30963aae95b841539c87dc96e716e76ff68685d6bba5ecf1f92587f8182b193e",
+      "baseSha256": "af9a453f65990d8bb80bc7fae584a1cf13d246277f7745ad07adbf2af9c1c0d6",
+      "sha256": "361326e79245e6ad336bfa194aec9faae707f2d7fe79f6b091b7220537f8a8cb",
       "patches": [
         {
-          "from": "  const mailer = options.mailer ?? mailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);\n  const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);\n",
-          "to": "  const mailer = options.mailer ?? promoMailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);\n  const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? (env.PUBLIC_ORIGIN?.trim() || 'https://royal-park.top'));\n"
+          "from": "import { startPromoWorker, type LeftLetters } from './notifier';\nimport { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';\n",
+          "to": "import { promoMailerFromEnv, startPromoWorker, type PromoMailer } from './notifier';\n"
+        },
+        {
+          "from": "export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;\n  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string; cash?: PromoCash;\n  /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;\n  leftLetters?: LeftLetters } = {}) {\n",
+          "to": "export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: PromoMailer; env?: NodeJS.ProcessEnv;\n  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string; cash?: PromoCash } = {}) {\n"
         },
         {
           "from": "    prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),\n",
           "to": "    prerequisite: Promise.all([store.ready, store.progression.ready]),\n"
         },
         {
-          "from": "export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;\n  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string;\n  /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;\n  leftLetters?: LeftLetters } = {}) {\n",
-          "to": "export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: PromoMailer; env?: NodeJS.ProcessEnv;\n  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string } = {}) {\n"
-        },
-        {
-          "from": "import { startPromoWorker, type LeftLetters } from './notifier';\nimport { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';\n",
-          "to": "import { promoMailerFromEnv, startPromoWorker, type PromoMailer } from './notifier';\n"
+          "from": "  const mailer = options.mailer ?? mailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);\n  const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);\n",
+          "to": "  const mailer = options.mailer ?? promoMailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);\n  const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? (env.PUBLIC_ORIGIN?.trim() || 'https://royal-park.top'));\n"
         }
       ]
     },
     "server/promo/store.ts": {
-      "commit": "f5d94cf3bf62617c92d9b2fa83558e1521a33330",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/promo/store.ts",
-      "baseSha256": "5b07ca6e2e2caec6c31dc130f48a9245a848f376f5690a37a3f19e71ca2abc1d",
-      "sha256": "575eaf8e9ac6cd3188e778e46a501ef6b905f0f955c968561df2b48198ecdc78",
+      "baseSha256": "ebaf340eacecd02a174e32da9ed5d656f099d7db875b5574b71cd1c00d0531cb",
+      "sha256": "47ac428ba009ea131acb9225784d55d5c88c4cfc36e603cec17a1e13ea441d07",
       "patches": [
         {
-          "from": "      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?\n      AND ${mailAllowedSql('promo_codes.account_id')}`)\n",
-          "to": "      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)\n"
-        },
-        {
-          "from": "   * and two senders never send it together. Returns false when the letter is no longer due or the player has unsubscribed. */\n",
-          "to": "   * and two senders never send it together. Returns false when the letter is no longer due. */\n"
-        },
-        {
-          "from": "      const account = await this.db.prepare(`SELECT a.email,a.name,s.unsubscribe_token FROM accounts a\n        JOIN account_mail_subscriptions s ON s.account_id=a.id WHERE a.id=?`).get(row.account_id);\n      if (account) result.push({ promo: this.playerPromo(row), email: account.email, name: account.name ?? '', unsubscribeToken: account.unsubscribe_token });\n",
-          "to": "      const account = await this.db.prepare('SELECT email,name FROM accounts WHERE id=?').get(row.account_id);\n      result.push({ promo: this.playerPromo(row), email: account?.email ?? '', name: account?.name ?? '' });\n"
-        },
-        {
-          "from": "      AND p.expires_at>? AND ${mailAllowedSql('p.account_id')} ORDER BY p.created_at,p.id LIMIT ?`))\n",
-          "to": "      AND p.expires_at>? ORDER BY p.created_at,p.id LIMIT ?`))\n"
-        },
-        {
-          "from": "  /** Only players who are 18 or older, agreed to letters and confirmed their address. The others keep their code in the club. */\n",
+          "from": "import { mailAllowedSql } from '../mail/subscriptions';\n",
           "to": ""
         },
         {
@@ -1350,8 +1332,24 @@
           "to": "export type PromoMessage = { promo: PlayerPromo; email: string; name: string };\n"
         },
         {
-          "from": "import { mailAllowedSql } from '../mail/subscriptions';\n",
+          "from": "  /** Only players who are 18 or older, agreed to letters and confirmed their address. The others keep their code in the club. */\n",
           "to": ""
+        },
+        {
+          "from": "      AND p.expires_at>? AND ${mailAllowedSql('p.account_id')} ORDER BY p.created_at,p.id LIMIT ?`))\n",
+          "to": "      AND p.expires_at>? ORDER BY p.created_at,p.id LIMIT ?`))\n"
+        },
+        {
+          "from": "      const account = await this.db.prepare(`SELECT a.email,a.name,s.unsubscribe_token FROM accounts a\n        JOIN account_mail_subscriptions s ON s.account_id=a.id WHERE a.id=?`).get(row.account_id);\n      if (account) result.push({ promo: this.playerPromo(row), email: account.email, name: account.name ?? '', unsubscribeToken: account.unsubscribe_token });\n",
+          "to": "      const account = await this.db.prepare('SELECT email,name FROM accounts WHERE id=?').get(row.account_id);\n      result.push({ promo: this.playerPromo(row), email: account?.email ?? '', name: account?.name ?? '' });\n"
+        },
+        {
+          "from": "   * and two senders never send it together. Returns false when the letter is no longer due or the player has unsubscribed. */\n",
+          "to": "   * and two senders never send it together. Returns false when the letter is no longer due. */\n"
+        },
+        {
+          "from": "      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?\n      AND ${mailAllowedSql('promo_codes.account_id')}`)\n",
+          "to": "      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)\n"
         }
       ]
     },
@@ -1362,10 +1360,10 @@
       "sha256": "09c0bda54e971862815188731f2ce6dfa2a0d7fd79e21ceb301883ece001e4a8"
     },
     "server/pvp/balance-watch.ts": {
-      "commit": "a0c3826626a650bb339fb57e185ea59ffac4befa",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/pvp/balance-watch.ts",
-      "baseSha256": "189e43203606862f0465099daee1dca77d2c4e302f4b7376dc78917a423cd9ee",
-      "sha256": "189e43203606862f0465099daee1dca77d2c4e302f4b7376dc78917a423cd9ee"
+      "baseSha256": "f07880075949269a0e3c0de285196c9794a6aafedd171129d86fe3e29a4f8246",
+      "sha256": "f07880075949269a0e3c0de285196c9794a6aafedd171129d86fe3e29a4f8246"
     },
     "server/pvp/cards.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1398,10 +1396,10 @@
       "sha256": "58f0b673419810f425906220b5ff7532d1aef9a1643b011651bd22184ed37ae9"
     },
     "server/pvp/virtual-service.ts": {
-      "commit": "cb24b5ffedad74dad63eb0855a2e49e81cea467c",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/pvp/virtual-service.ts",
-      "baseSha256": "f0ab6cd30873a7a6bc8d22e1cc31ae16bb86bf2d2c5ffc6cf88587c3f569b7af",
-      "sha256": "f0ab6cd30873a7a6bc8d22e1cc31ae16bb86bf2d2c5ffc6cf88587c3f569b7af"
+      "baseSha256": "04e470a1a6fea5f4ba6a32ff41605e62a0b12d31e7c325e4fa0d888671f88d39",
+      "sha256": "04e470a1a6fea5f4ba6a32ff41605e62a0b12d31e7c325e4fa0d888671f88d39"
     },
     "server/pvp/virtual-wallet.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1538,10 +1536,10 @@
       "sha256": "a950d7c8cb06be4707848d4a9c50fd9d566010c97e298413df0531df006db2b6"
     },
     "server/support/assistant.ts": {
-      "commit": "374a18372b84f6af1a9de500abe9045fd4058fb8",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/support/assistant.ts",
-      "baseSha256": "208554ae8bd816d846112178e03de416773d1c26d90c64e9282fce871b81f593",
-      "sha256": "208554ae8bd816d846112178e03de416773d1c26d90c64e9282fce871b81f593"
+      "baseSha256": "4d61f2845505e24e5b984c801492b9b9bd7741fc9214cc3cf347395e4194bfd4",
+      "sha256": "4d61f2845505e24e5b984c801492b9b9bd7741fc9214cc3cf347395e4194bfd4"
     },
     "server/support/facts.ts": {
       "commit": "374a18372b84f6af1a9de500abe9045fd4058fb8",
@@ -1740,10 +1738,10 @@
       "sha256": "44be303f688f81b4e504b319989db50e056db90798dbb1a073b4c518f86e6c93"
     },
     "src/legal/sections.ts": {
-      "commit": "374a18372b84f6af1a9de500abe9045fd4058fb8",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "src/legal/sections.ts",
-      "baseSha256": "ce8b938d3b62cee4a4e9062433446f051a34017ff97f5d5a43193cd45dd77f3d",
-      "sha256": "ce8b938d3b62cee4a4e9062433446f051a34017ff97f5d5a43193cd45dd77f3d"
+      "baseSha256": "35ab8e1e36ff23a91e6979524f8d24fcd17db397af295fe4bb7c70cd561a7acf",
+      "sha256": "35ab8e1e36ff23a91e6979524f8d24fcd17db397af295fe4bb7c70cd561a7acf"
     },
     "src/shared/activities.ts": {
       "commit": "cb24b5ffedad74dad63eb0855a2e49e81cea467c",
@@ -1876,10 +1874,16 @@
       "sha256": "1031cc39563c00c6b4a4be68341138da30d81d285d09b2a1d6dffe3f4ac166bb"
     },
     "src/shared/cashBalance.ts": {
-      "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "src/shared/cashBalance.ts",
-      "baseSha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb",
-      "sha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb"
+      "baseSha256": "28d823c78eeb14c1402be43382eae9663fcb702a19ca8a7694d17cee3f618a51",
+      "sha256": "28d823c78eeb14c1402be43382eae9663fcb702a19ca8a7694d17cee3f618a51"
+    },
+    "src/shared/cashClub.ts": {
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
+      "path": "src/shared/cashClub.ts",
+      "baseSha256": "d6efca76ac61848f510be12a650932ff7aea8c5ed687ae18213d56b0e0453763",
+      "sha256": "d6efca76ac61848f510be12a650932ff7aea8c5ed687ae18213d56b0e0453763"
     },
     "src/shared/casinoBatchVariants.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1936,13 +1940,13 @@
       "sha256": "f5934dcbba0714b625deb4e71afbbf8f84e7d2a10725e3e0dbdada0a8b48e49d"
     },
     "src/shared/chainGatewayAdmin.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "src/shared/chainGatewayAdmin.ts",
-      "baseSha256": "dac2c1e7cc3c74c2d5da4be5c73a6c6b541a28ef6bf328e424e4e65d28a2bcf7",
-      "sha256": "dac2c1e7cc3c74c2d5da4be5c73a6c6b541a28ef6bf328e424e4e65d28a2bcf7"
+      "baseSha256": "3e199208911b615bee52c8d12c0b7c14c6a5f03ba03ed0c290a4a83d9017b2f3",
+      "sha256": "3e199208911b615bee52c8d12c0b7c14c6a5f03ba03ed0c290a4a83d9017b2f3"
     },
     "src/shared/chainLimits.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "src/shared/chainLimits.ts",
       "baseSha256": "8393f0a4a48b1c8366d34db238e9398792f4ddb210e5b97a22d6526eafba120d",
       "sha256": "8393f0a4a48b1c8366d34db238e9398792f4ddb210e5b97a22d6526eafba120d"

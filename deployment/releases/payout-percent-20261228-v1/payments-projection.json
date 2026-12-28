@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "179fea28b41c242744842434694589d0c527f827",
+  "productionCommit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
   "entries": [
     "server/payments/index.ts"
   ],
@@ -66,7 +66,7 @@
       "sha256": "30cbb3f5701cdd2c5e617966db1a2d9eb25ea85c864321e1d9b853ddd9a81671"
     },
     "server/chain-gateway/config.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/config.ts",
       "baseSha256": "c9b27b451bdbb99ab8985e6090bd3d33d80d64f2167aca3761a12f7c8abd1dd0",
       "sha256": "c9b27b451bdbb99ab8985e6090bd3d33d80d64f2167aca3761a12f7c8abd1dd0"
@@ -78,7 +78,7 @@
       "sha256": "f0b954d22d0d6dff52a388080c19d0a97481790db85b0a2ce5f2d9b7f78c954a"
     },
     "server/chain-gateway/deposits.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/deposits.ts",
       "baseSha256": "b774d64526b2030070eafbf4ad7b930a5b58f63a3cf5d934cbe4395e7e1b3b6f",
       "sha256": "b774d64526b2030070eafbf4ad7b930a5b58f63a3cf5d934cbe4395e7e1b3b6f"
@@ -120,13 +120,13 @@
       "sha256": "4ec82481db8933c972c940c5937d041b4e06706b015ba59f7c564caa3d82e8aa"
     },
     "server/chain-gateway/limits-schema.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/limits-schema.ts",
       "baseSha256": "c34ecc306d56b1e57708fd93bc0ab38e20ebd2b69b98d53958cc9f9d34d782e9",
       "sha256": "c34ecc306d56b1e57708fd93bc0ab38e20ebd2b69b98d53958cc9f9d34d782e9"
     },
     "server/chain-gateway/limits.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/limits.ts",
       "baseSha256": "a5a50f7fcd344ca9e6f8cc62a4eebde24e0c0015bd2d0701a6f7e00effa360d1",
       "sha256": "a5a50f7fcd344ca9e6f8cc62a4eebde24e0c0015bd2d0701a6f7e00effa360d1"
@@ -156,7 +156,7 @@
       "sha256": "f8cf82b5b6c75ef755305063a98fac6983fe4031dcf797ed9f99e1d9930fcd68"
     },
     "server/chain-gateway/payouts.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/payouts.ts",
       "baseSha256": "8bf1d334c421accaeed136fd3d4b82ee6e8d7fe14613da39ff4873aa79976359",
       "sha256": "8bf1d334c421accaeed136fd3d4b82ee6e8d7fe14613da39ff4873aa79976359"
@@ -198,7 +198,7 @@
       "sha256": "6edb054ad9dc5d8612f0c19cc56c48e77fcb73c5856d23ebc8f96ff965ca9274"
     },
     "server/chain-gateway/safe.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/safe.ts",
       "baseSha256": "d97ea995bd48a7608c7444a806d78c0a7c10d94b21cadbfefff559bc5bcf49bf",
       "sha256": "d97ea995bd48a7608c7444a806d78c0a7c10d94b21cadbfefff559bc5bcf49bf"
@@ -264,7 +264,7 @@
       "sha256": "67ab49c7ab18f8b46d10bb1bafc968af874878918c322b045baf990f73a52694"
     },
     "server/chain-gateway/tron-code.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/tron-code.ts",
       "baseSha256": "c037fff4584ca1149b87c9ba654d61247a2bf28c04110c785466080daed3f472",
       "sha256": "c037fff4584ca1149b87c9ba654d61247a2bf28c04110c785466080daed3f472"
@@ -306,7 +306,7 @@
       "sha256": "de975eb988cc091bd5979ca9e03f069b102960e0fe14d080da44593d50f0b3cc"
     },
     "server/chain-gateway/vault.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "server/chain-gateway/vault.ts",
       "baseSha256": "96ffb0bcbca489fc8e06a2f63edd972c31cc545b30e87212bdd994da36952e18",
       "sha256": "96ffb0bcbca489fc8e06a2f63edd972c31cc545b30e87212bdd994da36952e18"
@@ -372,10 +372,10 @@
       "sha256": "0c21ee85e5d168ee46aee537f16b9ca359bf7b792fe7d078f32e4ff13842eab9"
     },
     "server/payments/app.ts": {
-      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "server/payments/app.ts",
-      "baseSha256": "79a85cc5312a877bd5875130acf75d20a4dc7fed00b76ff59f94f76543a155cb",
-      "sha256": "eaffbf4e9a6476fa6f580a14a3d2b9c799545c8369724870ee9baeac871a25db",
+      "baseSha256": "eac98b85d920728f0f68cde299e6d370b186ec5d88bedff65a14d66308f74b96",
+      "sha256": "cf7dbe34abd99c83cd0354179a21bb1638819a80fe6f1f154619487b21d71a5c",
       "patches": [
         {
           "from": "import { installCors } from '../cors';\n",
@@ -384,6 +384,10 @@
         {
           "from": "  // The browser reaches the payment service through the API domain, so the same origin contract applies.\n  installCors(app);\n",
           "to": ""
+        },
+        {
+          "from": "  // Whether the loops work and the owner can be written to. /healthz tells only that the service answers; a loop that hangs is ended with the\n  // whole service by repair.ts.\n",
+          "to": "  // Apart from /healthz, which decides about a restart of the container: whether the loops work and the owner can be written to.\n"
         }
       ]
     },
@@ -632,13 +636,13 @@
       "sha256": "b573996a595a6b3ba32d540d3899f5d350872427d8a09ae5764000012fa382a6"
     },
     "src/shared/chainGatewayAdmin.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "src/shared/chainGatewayAdmin.ts",
-      "baseSha256": "dac2c1e7cc3c74c2d5da4be5c73a6c6b541a28ef6bf328e424e4e65d28a2bcf7",
-      "sha256": "dac2c1e7cc3c74c2d5da4be5c73a6c6b541a28ef6bf328e424e4e65d28a2bcf7"
+      "baseSha256": "3e199208911b615bee52c8d12c0b7c14c6a5f03ba03ed0c290a4a83d9017b2f3",
+      "sha256": "3e199208911b615bee52c8d12c0b7c14c6a5f03ba03ed0c290a4a83d9017b2f3"
     },
     "src/shared/chainLimits.ts": {
-      "commit": "0095b6c830e35194f6ceeb6b9eec921b9b6252a4",
+      "commit": "9568e6c779346a7f21fc5255b0f42257d0ea3d23",
       "path": "src/shared/chainLimits.ts",
       "baseSha256": "8393f0a4a48b1c8366d34db238e9398792f4ddb210e5b97a22d6526eafba120d",
       "sha256": "8393f0a4a48b1c8366d34db238e9398792f4ddb210e5b97a22d6526eafba120d"

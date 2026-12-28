@@ -7,8 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { bundle, checkLive, hash, project } from '../cashier-payments-20261223-v1/prepare.mjs';
 
 export const NAME = 'payout-percent-20261228-v1';
-/** The payment program that runs now (cashier-self-repair-20261228-v1). */
-export const BASE_BUNDLE = 'c3a06e458c1d55047ac070e6d5664d33f1e125839379602d6e53d3461c934412';
+/** The payment program that runs now (cash-club-payments-20261228-v1). */
+export const BASE_BUNDLE = 'f7c84e1d96802f83d107d1654269bf607c807ae3480ca35a060f6f079c8ca506';
 const FOLDER = 'deployment/releases/' + NAME;
 const HELPERS = { 'install.py': FOLDER + '/install.py', 'scope.json': FOLDER + '/scope.json',
   'runtime-inventory.cjs': 'deployment/releases/nowpayments-sandbox-20261027-v1/runtime-inventory.cjs',
