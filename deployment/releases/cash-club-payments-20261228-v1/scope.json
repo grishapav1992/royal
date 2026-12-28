@@ -1,0 +1,15 @@
+{
+  "changed": {
+    "server/payments/app.ts": "cf7dbe34abd99c83cd0354179a21bb1638819a80fe6f1f154619487b21d71a5c"
+  },
+  "bases": {
+    "server/payments/app.ts": "eaffbf4e9a6476fa6f580a14a3d2b9c799545c8369724870ee9baeac871a25db"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}
