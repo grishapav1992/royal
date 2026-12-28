@@ -10,7 +10,10 @@ import type { ServicePulse } from './pulse';
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 export interface RepairTimes {
-  /** A loop that finished no step for this long hangs. More than PULSE_SILENCE_MS: slow providers may keep an honest step busy for minutes. */
+  /**
+   * A loop that finished no step for this long does not work: its step never ends, or every one fails, as when all connections to the
+   * database are lost to steps that hang. Twice PULSE_SILENCE_MS: slow providers may keep an honest step busy for many minutes.
+   */
   silenceMs: number;
   /** How often it looks; a loop must hang at two looks in a row, so one that only waited for the database gets a minute to go on. */
   checkMs: number;
@@ -21,7 +24,7 @@ export interface RepairTimes {
   /** How long its own connection to the database and the last alerts may take. */
   answerMs: number;
 }
-export const REPAIR_TIMES: RepairTimes = { silenceMs: 20 * MINUTE, checkMs: MINUTE, blockedMs: 2 * MINUTE, restMs: 6 * HOUR, answerMs: 10 * SECOND };
+export const REPAIR_TIMES: RepairTimes = { silenceMs: 30 * MINUTE, checkMs: MINUTE, blockedMs: 2 * MINUTE, restMs: 6 * HOUR, answerMs: 10 * SECOND };
 export const SERVICE_REPAIRS = 3;
 const KEEP_MS = 30 * DAY;
 /** The tests of the whole program run faster, though not faster than its loops; nowhere else can the times be changed. */
@@ -79,20 +82,21 @@ export class ServiceLives {
 export class ServiceRepair {
   private suspects: string[] = [];
   private looking = false;
-  constructor(private pulse: Pick<ServicePulse, 'silent'>, private lives: Pick<ServiceLives, 'end' | 'mayEndAt'>, private flush: () => Promise<unknown>, private exit: () => void,
+  constructor(private pulse: Pick<ServicePulse, 'silent' | 'why'>, private lives: Pick<ServiceLives, 'end' | 'mayEndAt'>, private flush: () => Promise<unknown>, private exit: () => void,
     private times: RepairTimes = REPAIR_TIMES, private now = Date.now, private log: (line: string) => void = line => console.error(line)) {}
 
   async check() {
     const silent = this.pulse.silent(this.times.silenceMs), hung = silent.filter(part => this.suspects.includes(part));
     this.suspects = silent;
     if (!hung.length || this.now() < this.lives.mayEndAt) return;
+    const parts = hung.map(part => `${part}: ${this.pulse.why(part)}`).join('; ');
     try { await this.lives.end('repair', hung); } catch {
       // Its loops wait for the same database: once it is back they get a minute again to go on by themselves.
       this.suspects = [];
-      this.log(`The payment service hangs (${hung.join(', ')}), and the database does not answer: a restart would not help`);
+      this.log(`The payment service hangs (${parts}), and the database does not answer: a restart would not help`);
       return;
     }
-    this.log(`The payment service hangs (${hung.join(', ')}): it ends now and starts again`);
+    this.log(`The payment service hangs (${parts}): it ends now and starts again`);
     // What the owner has to know and is still in memory; the journal itself may be what hangs.
     await within(this.flush(), this.times.answerMs / 2);
     this.exit();
@@ -126,4 +130,28 @@ export function watchThread(from: number, times: RepairTimes = REPAIR_TIMES) {
   worker.on('error', () => console.error('Nothing watches whether the payment service stands still'));
   worker.unref();
   return () => { clearInterval(timer); void worker.terminate(); };
+}
+
+/**
+ * Everything above, from the moment the start of the service is recorded: without the record nothing would keep it from ending itself for ever.
+ * A record that fails is tried again; one that hangs is a start that hangs, and `late` ends it. Returns what tells the stop.
+ */
+export function guardService(lives: ServiceLives, repair: ServiceRepair, late: NodeJS.Timeout, times: RepairTimes = REPAIR_TIMES) {
+  let over = false, again: NodeJS.Timeout | undefined, stops: (() => void)[] = [], begun: Promise<void>;
+  const begin = () => {
+    begun = lives.begin().then(() => {
+      clearTimeout(late);
+      if (!over) stops = [repair.start(), watchThread(lives.mayEndAt, times)];
+    }, error => {
+      console.error('The start of the payment service was not recorded, it is tried again: ' + (error as Error).message);
+      if (over) return;
+      late.refresh(); again = setTimeout(begin, times.checkMs);
+    });
+  };
+  begin();
+  return async () => {
+    over = true; clearTimeout(late); clearTimeout(again);
+    for (const stop of stops) stop();
+    await begun; await lives.end('stop').catch(() => {});
+  };
 }

@@ -10,7 +10,7 @@ import { chainGatewayConfig } from '../server/chain-gateway/config';
 import { ChainDepositStore } from '../server/chain-gateway/deposits';
 import { CryptoStore } from '../server/crypto/store';
 import { PostgresDatabase } from '../server/database';
-import { REPAIR_TIMES, repairTimes, SERVICE_REPAIRS, ServiceLives, ServiceRepair } from '../server/payments/repair';
+import { guardService, REPAIR_TIMES, repairTimes, SERVICE_REPAIRS, ServiceLives, ServiceRepair } from '../server/payments/repair';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 
@@ -18,7 +18,7 @@ test('a loop that hangs at two looks in a row ends the service; a database that 
   let silent: string[] = [], now = 1000, down = false;
   const done: string[] = [], lines: string[] = [];
   const lives = { mayEndAt: 0, end: async (ending: string, parts: string[] = []) => { if (down) throw new Error('no database'); done.push(ending + ' ' + parts.join()); } };
-  const repair = new ServiceRepair({ silent: ms => { assert.equal(ms, REPAIR_TIMES.silenceMs); return silent; } }, lives, async () => { done.push('flush'); }, () => { done.push('exit'); }, REPAIR_TIMES, () => now, line => lines.push(line));
+  const repair = new ServiceRepair({ silent: ms => { assert.equal(ms, REPAIR_TIMES.silenceMs); return silent; }, why: part => part + ' failed' }, lives, async () => { done.push('flush'); }, () => { done.push('exit'); }, REPAIR_TIMES, () => now, line => lines.push(line));
   await repair.check();
   silent = ['payouts']; await repair.check();
   silent = ['sweeps']; await repair.check();
@@ -26,7 +26,7 @@ test('a loop that hangs at two looks in a row ends the service; a database that 
   silent = ['deposits', 'sweeps']; down = true; await repair.check();
   down = false; await repair.check();
   assert.deepEqual(done, [], 'the database is back: its loops get a minute to go on by themselves');
-  assert.match(lines[0], /sweeps.+database does not answer/);
+  assert.match(lines[0], /sweeps: sweeps failed\), and the database does not answer/);
   silent = []; await repair.check();
   silent = ['deposits', 'sweeps']; await repair.check(); lives.mayEndAt = now + 1; await repair.check();
   assert.deepEqual(done, [], 'it rests after too many restarts');
@@ -34,7 +34,7 @@ test('a loop that hangs at two looks in a row ends the service; a database that 
   assert.deepEqual(done, ['repair deposits,sweeps', 'flush', 'exit']);
   // A journal that hangs itself holds up nothing.
   done.length = 0;
-  const stuck = new ServiceRepair({ silent: () => ['journal'] }, lives, () => new Promise(() => {}), () => { done.push('exit'); }, { ...REPAIR_TIMES, answerMs: 20 }, () => now, () => {});
+  const stuck = new ServiceRepair({ silent: () => ['journal'], why: () => '' }, lives, () => new Promise(() => {}), () => { done.push('exit'); }, { ...REPAIR_TIMES, answerMs: 20 }, () => now, () => {});
   await stuck.check(); await stuck.check();
   assert.deepEqual(done, ['repair journal', 'exit']);
 });
@@ -75,7 +75,33 @@ test('the next start knows how the last life ended, tells the owner, and after t
   await life.end('stop'); now += 31 * 24 * HOUR; life = await start();
   assert.equal(Number((await db.prepare('SELECT count(*) AS n FROM chain_service_lives').get())!.n), 1, 'old lives are not kept');
   await assert.rejects(new ServiceLives(db, async () => {}, REPAIR_TIMES).end('repair', ['events']), /not recorded/);
-  assert.equal(repairTimes({ NODE_ENV: 'production', PAYMENTS_TEST_REPAIR_FASTER: '600' }), REPAIR_TIMES, 'the times are fixed outside the tests');
+  assert.equal(repairTimes({ NODE_ENV: 'production', PAYMENTS_TEST_REPAIR_FASTER: '900' }), REPAIR_TIMES, 'the times are fixed outside the tests');
+});
+
+test('the watch begins with the record of the start: one that fails is tried again, and a stop is told as soon as there is something to tell', async t => {
+  const said: string[] = [], log = console.error; console.error = line => { said.push(String(line)); };
+  t.after(() => { console.error = log; });
+  const guard = (begins: (() => Promise<void>)[]) => {
+    const done: string[] = [], late = setTimeout(() => { done.push('late'); }, 150);
+    const stop = guardService({ mayEndAt: Infinity, begin: () => { done.push('begin'); return begins.shift()!(); }, end: async (ending: string) => { done.push('end ' + ending); } } as unknown as ServiceLives,
+      { start: () => { done.push('watch'); return () => { done.push('no watch'); }; } } as unknown as ServiceRepair, late, { ...REPAIR_TIMES, checkMs: 100 });
+    return { done, stop };
+  };
+  const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms)), busy = async () => { throw new Error('busy'); };
+  const slow = guard([busy, busy, async () => {}]);
+  await wait(400);
+  assert.deepEqual(slow.done, ['begin', 'begin', 'begin', 'watch'], 'a start that only cannot be recorded goes on');
+  await slow.stop();
+  assert.deepEqual(slow.done.slice(4), ['no watch', 'end stop']);
+  assert.match(said[0], /not recorded, it is tried again: busy/);
+  const hung = guard([() => new Promise(() => {})]);
+  await wait(200);
+  assert.deepEqual(hung.done, ['begin', 'late'], 'a record that hangs ends the start');
+  // Stopped while the record is still on its way.
+  let arrive!: () => void;
+  const early = guard([() => new Promise(resolve => { arrive = resolve; })]), stopped = early.stop();
+  arrive(); await stopped; await wait(200);
+  assert.deepEqual(early.done, ['begin', 'end stop']);
 });
 
 test('the whole service: hung on its database or standing still it ends itself, and the next start goes on; a healthy one and one without a database stay', async t => {
@@ -109,7 +135,7 @@ test('the whole service: hung on its database or standing still it ends itself, 
     // The built file of a release is tried the same way: PAYMENTS_ENTRY=dist-server/payments.js.
     const entry = process.env.PAYMENTS_ENTRY, child = spawn(process.execPath, [...(entry ? [] : ['--import', 'tsx']), '--import', freeze, entry ?? 'server/payments/index.ts'], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, NODE_ENV: 'test',
       PGHOST: '127.0.0.1', PGPORT: String((proxy.address() as { port: number }).port), PGDATABASE: process.env.PGDATABASE, PGUSER: process.env.PGUSER, PGPASSWORD: process.env.PGPASSWORD,
-      PAYMENTS_REQUEST_SECRET: 'a'.repeat(64), PAYMENTS_EVENT_SECRET: 'b'.repeat(64), PORT: String(port), HOST: '127.0.0.1', PAYMENTS_TEST_REPAIR_FASTER: '600' } });
+      PAYMENTS_REQUEST_SECRET: 'a'.repeat(64), PAYMENTS_EVENT_SECRET: 'b'.repeat(64), PORT: String(port), HOST: '127.0.0.1', PAYMENTS_TEST_REPAIR_FASTER: '900' } });
     running.add(child);
     for (const stream of [child.stdout!, child.stderr!]) stream.on('data', part => { output += part; });
     const ended = once(child, 'exit').then(([code, signal]) => { running.delete(child); return signal ?? code; });

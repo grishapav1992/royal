@@ -62,8 +62,11 @@ test('a service that dies anywhere, before or after anything it saves, signs or 
   for (const { network: { id } } of w.chains) for (const [what, point] of Object.entries({
     'a signed payout is saved': "UPDATE chain_payouts SET state='sending'", 'one more transfer of a payout is saved': 'save INSERT INTO chain_payout_txs', 'a payout is in a block': "UPDATE chain_payouts SET state='sent'",
     'a payout is final': 'UPDATE chain_payouts SET state=$1,final_hash', 'a signed sweep is saved': 'INSERT INTO chain_sweeps', 'a sweep is final': "UPDATE chain_sweeps SET state='final'",
-    'the signed money of the casino is saved': "UPDATE chain_casino_withdrawals SET state='sending'", 'the money of the casino is final': "UPDATE chain_casino_withdrawals SET state='done'", 'something is sent': 'send [',
+    'the signed money of the casino is saved': "UPDATE chain_casino_withdrawals SET state='sending'", 'the money of the casino is final': "UPDATE chain_casino_withdrawals SET state='done'", 'a payout is sent': 'send payout', 'its sending is noted': 'UPDATE chain_payout_txs SET sends', 'a payout is taken by the network': 'UPDATE chain_payout_txs SET accepted_at',
+    'a sweep is sent': 'send sweep', 'the money of the casino is sent': 'send casino',
   })) for (const moment of ['before', 'after']) assert.ok([...died.keys()].some(name => name.startsWith(moment + ' ') && name.includes(point) && name.includes(`[${id}]`)), `nobody died ${moment}: ${what} on ${id}`);
+
+  assert.deepEqual([...died.keys()].filter(name => name.includes('send unsaved')), [], 'nothing is sent before it is saved');
 
   for (const chain of w.chains) {
     const mine = orders.filter(o => o.chain === chain);

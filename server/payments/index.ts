@@ -3,7 +3,7 @@ import { createPaymentApp } from './app';
 import { createChainCasino, createChainPayouts, createChainSweeper, createOfficialSanctions, createOwnerNotices, createPaymentRuntime, createRiskScorer } from './runtime';
 import { startPaymentWorkers } from './workers';
 import { ServicePulse } from './pulse';
-import { repairTimes, ServiceLives, ServiceRepair, watchThread } from './repair';
+import { guardService, repairTimes, ServiceLives, ServiceRepair } from './repair';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
 import { ChainReserve } from '../chain-gateway/reserve';
@@ -48,16 +48,12 @@ const stopWorkers = startPaymentWorkers({ moveToGames: () => moved!() }, { flush
 const stopChain = !chain.config.enabled ? async () => {} : startChainGatewayWorker({ config: chain.config, scan: pulse.watch('deposits', () => chain.scan()),
   checkStep: pulse.watch('checks', () => chain.checkStep()), flush: pulse.watch('journal', () => chain.flush()) }, 5000, 60_000,
 pulse.loop('sweeps', sweeper), pulse.loop('payouts', payouts), pulse.loop('notices', notices), pulse.loop('sanctions', sanctions), pulse.loop('casino', casino));
-clearTimeout(late);
-// A hung service ends itself, and Docker starts it again. Without the record of its starts nothing would keep it from doing so for ever.
+// A hung service ends itself, and Docker starts it again.
 const lives = new ServiceLives(db, (alert, message) => chain.recordAlert(alert, message), times);
-const recorded = await lives.begin().then(() => true, error => { console.error('The start of the payment service was not recorded, it will not repair itself: ' + (error as Error).message); return false; });
-const repair = new ServiceRepair(pulse, lives, () => chain.flush(), () => process.exit(1), times);
-const stopRepair = recorded ? repair.start() : () => {}, stopWatch = recorded ? watchThread(lives.mayEndAt, times) : () => {};
+const stopGuard = guardService(lives, new ServiceRepair(pulse, lives, () => chain.flush(), () => process.exit(1), times), late, times);
 async function stop() {
-  stopRepair(); stopWatch();
   // Not after the steps: one may take longer than the ten seconds Docker waits, and the next start would take this end for a bad one.
-  const told = recorded ? lives.end('stop').catch(() => {}) : undefined;
+  const told = stopGuard();
   const pending = Promise.all([stopWorkers(), stopChain()]);
   await new Promise<void>(resolve => server.close(() => resolve()));
   await pending; await told;

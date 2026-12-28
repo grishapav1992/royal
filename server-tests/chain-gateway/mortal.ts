@@ -11,6 +11,14 @@ export type Doom = (point: string, moment: 'before' | 'after') => boolean;
 const WRITE = /^\s*(?:INSERT|UPDATE|DELETE)\b|^\s*WITH\b[\s\S]*\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i;
 const never = new Promise<never>(() => {});
 
+/** The network of every payout and of every hash, known to all lives of one service. */
+export class Networks {
+  private hashes = new Map<unknown, string>();
+  constructor(private where: (value: unknown) => string | undefined) {}
+  of(value: unknown) { return this.where(value) ?? this.hashes.get(value); }
+  learn(values: unknown[], network: string) { for (const value of values) if (/^0x[0-9a-f]{64}$/.test(String(value))) this.hashes.set(value, network); }
+}
+
 export class Life {
   dead = false;
   readonly db: PostgresDatabase;
@@ -20,8 +28,8 @@ export class Life {
   private clients = new Set<PoolClient & { processID?: number; connection?: { stream: Socket } }>();
   private sockets = new Set<Socket>();
 
-  /** `where` names the network an id belongs to, so the same line of the service is a point of its own on every network. */
-  constructor(private world: PostgresDatabase, private doom: Doom, private where: (value: unknown) => string | undefined) {
+  /** `networks` names the network an id or a hash belongs to, so the same line of the service is a point of its own on every network. */
+  constructor(private world: PostgresDatabase, private doom: Doom, private networks: Networks) {
     this.death = new Promise(resolve => { this.end = resolve; });
     // As many connections as the service has on the server.
     this.db = new PostgresDatabase(world.schema, { existingSchema: true, config: { ...databaseConfig(), max: 4 } });
@@ -39,12 +47,12 @@ export class Life {
     client.on('error', () => {});
     if (this.dead) client.connection?.stream.destroy();
     const query = client.query.bind(client) as (text: unknown, values?: unknown[], done?: unknown) => Promise<unknown>;
-    let writes: string[] | null = null;
+    let writes: string[] | null = null, place: string | undefined;
     client.query = ((text: string, values?: unknown[], done?: unknown) => {
       // The pool's own first look at the schema.
       if (done) return query(text, values, done);
       const run = () => query(text, values);
-      if (/^\s*BEGIN\b/i.test(text)) { writes = []; return this.alive(run); }
+      if (/^\s*BEGIN\b/i.test(text)) { writes = []; place = undefined; return this.alive(run); }
       if (/^\s*ROLLBACK\b/i.test(text)) { writes = null; return this.alive(run); }
       if (/^\s*COMMIT\b/i.test(text)) {
         const made = writes ?? [];
@@ -52,7 +60,11 @@ export class Life {
         return made.length ? this.effect('save ' + [...new Set(made)].join(' + '), run) : this.alive(run);
       }
       if (!WRITE.test(text)) return this.alive(run);
-      const network = values?.map(this.where).find(Boolean), name = text.trim().replace(/\s+/g, ' ').slice(0, 72) + (network ? ` [${network}]` : '');
+      // Within a transaction a line without a network of its own belongs to that of the lines before it.
+      const network = values?.map(value => this.networks.of(value)).find(Boolean) ?? (writes ? place : undefined);
+      place = network;
+      if (network) this.networks.learn(values ?? [], network);
+      const name = text.trim().replace(/\s+/g, ' ').slice(0, 72) + (network ? ` [${network}]` : '');
       if (!writes) return this.effect('save ' + name, run);
       writes.push(name);
       return this.alive(run);
@@ -76,8 +88,14 @@ export class Life {
     return (url, init) => {
       const run = () => inner(url, init), body = String(init?.body ?? '');
       if (!network) return this.effect('tell the game server ' + (JSON.parse(body) as { type?: string }).type, run);
-      return String(url).endsWith(TRON_SEND) || body.includes('eth_sendRawTransaction') ? this.effect(`send [${network}]`, run) : this.alive(run);
+      if (!String(url).endsWith(TRON_SEND) && !body.includes('eth_sendRawTransaction')) return this.alive(run);
+      return this.moves('0x' + /"(?:0x)?([0-9a-f]{200,})"/.exec(body)![1]).then(what => this.effect(`send ${what} [${network}]`, run));
     };
+  }
+  /** What a signed transfer moves, by where the service saved it: a transfer it did not save first is lost to it when it dies. */
+  private async moves(signed: string) {
+    return (await this.world.prepare(`SELECT 'payout' AS what FROM chain_payout_txs WHERE raw=? UNION ALL SELECT 'sweep' FROM chain_sweep_txs WHERE raw=?
+      UNION ALL SELECT 'casino' FROM chain_casino_withdrawals WHERE tx_raw=?`).get(signed, signed, signed))?.what ?? 'unsaved';
   }
   /** A key of the service: a signature made and lost with the life is a point too. */
   key<T extends { sign(digest: Uint8Array): unknown }>(signer: T, name: string): T {

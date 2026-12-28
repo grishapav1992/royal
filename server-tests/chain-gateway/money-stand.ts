@@ -29,7 +29,7 @@ import { A, ARTIFACTS, hex, hexq, pad, toBytes, type EvmNode as ChainNode } from
 import { TronNode } from '../../scripts/crypto-gateway/tron-node';
 import { safeFixture } from './safe-fixture';
 import { signHash } from './launch-fixture';
-import { Life, type Doom } from './mortal';
+import { Life, Networks, type Doom } from './mortal';
 import { GAS, mintCall, OWNERS, ownerSign, PAYER, SENDER, tronChain, TRX, typedHash, type TypedData } from './tron-fixture';
 
 // The stand of the tests about money (money-paths.test.ts, restart-points.test.ts); not a test file itself.
@@ -175,7 +175,7 @@ export async function world(random = chance(1), doom?: Doom) {
   const config: ChainGatewayConfig = { enabled: true, games: true, autoApproveEnabled: false, minDepositUnits: USD, playerDailyWithdrawals: 2, gasPayer: GAS.address, networks: chains.map(c => c.network) };
   const lines: string[] = [], owner = randomUUID();
   /** The network of a payout, by its number: a point of the service in which it may die is told apart by the network. */
-  const paying = new Map<unknown, string>(), networkOf = (value: unknown) => paying.get(value) ?? chains.find(c => c.network.id === value)?.network.id;
+  const paying = new Map<unknown, string>(), networks = new Networks(value => paying.get(value) ?? chains.find(c => c.network.id === value)?.network.id);
   /** What the site of Safe knows: the signatures of the owner's phone, by the hash they are for. */
   const signed = new Map<string, string[]>(), byButton = new Map<string, string>(), site = () => ({ prefix: 'local', look: async (hash: string) => ({ signatures: signed.get(hash) ?? [], executed: null }) });
   /** One run of the payment service; called again on the same database it is a restart. */
@@ -197,7 +197,7 @@ export async function world(random = chance(1), doom?: Doom) {
   let service: Service, running: Promise<Service>;
   const born = async (): Promise<Service> => {
     for (;;) {
-      const life = doom && new Life(db, doom, networkOf), ready = start(life);
+      const life = doom && new Life(db, doom, networks), ready = start(life);
       const next = life ? await Promise.race([ready, life.death.then(() => null)]) : await ready;
       if (next) { void life?.death.then(() => { running = life.gone().then(born); }); return service = next; }
       await life!.gone();

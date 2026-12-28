@@ -214,10 +214,10 @@ test('every alert code and halt kind has a title and advice without placeholders
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched', 'writeoff-auto'] });
   // The service that ended by itself: what hung, that nothing is sent twice, and only when it goes on that somebody is needed.
   const again = (code: ChainAlertCode, params: Record<string, string | number>) => chainAlertText(alert(code, params), '', money);
-  assert.deepEqual(again('service-restarted', { ending: 'repair', parts: 'payouts,sweeps', times: 1 }), { title: 'Касса зависла и перезапустилась сама.',
-    advice: 'Делать ничего не нужно. Зависло: выводы, сбор. Начатые переводы продолжаются с того же места, второй раз ничего не отправляется.' });
+  assert.deepEqual(again('service-restarted', { ending: 'repair', parts: 'payouts,sweeps', times: 1 }), { title: 'Касса перестала работать и перезапустилась сама.',
+    advice: 'Делать ничего не нужно. Не работало: выводы, сбор. Начатые переводы продолжаются с того же места, второй раз ничего не отправляется.' });
   assert.equal(again('service-restarted', { ending: 'lost', parts: '', times: 1 }).title, 'Касса неожиданно остановилась и сразу запустилась снова.');
-  assert.equal(again('service-failing', { ending: 'repair', parts: 'events', times: 3 }).title, 'Касса зависает раз за разом: за сутки 3.');
+  assert.equal(again('service-failing', { ending: 'repair', parts: 'events', times: 3 }).title, 'Касса останавливается раз за разом: за сутки 3.');
   assert.match(again('service-failing', { ending: 'lost', parts: '', times: 4 }).advice, /^Перезапуск помогает ненадолго, нужен разработчик/);
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.
   const given = (params: Record<string, string>) => chainAlertText(alert('balance-credit', { player: 'p-1', units: '25000000', ...params }), '', money);
