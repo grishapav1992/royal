@@ -20,6 +20,7 @@ import { createSupportTab,QUIET } from './support';
 import { createSupportSettings } from './supportSettings';
 import { limitsView } from './limits';
 import { createCasinoTab,WATCH } from './casino';
+import { bindWallets,walletsView } from './wallets';
 
 type Tab='home'|'support'|'support-settings'|'players'|'operations'|'deposits'|'withdrawals'|'casino'|'games'|'promo'|'limits'|'gateway'|'access'|'audit';
 type SectionId='home'|'support'|'players'|'money'|'games'|'promo'|'settings';
@@ -287,6 +288,7 @@ async function load(){
       if(scrollTo&&tab==='gateway')content.querySelector(`[data-network="${CSS.escape(scrollTo)}"]`)?.scrollIntoView({block:'start'});scrollTo=undefined;
     }else{
       if(fresh||!content.querySelector('#results')){content.innerHTML=listFrame();bindTools(content);}
+      if(tab==='withdrawals')void status.then(()=>{if(now())drawWallets();});
       const html=tab==='audit'?await auditList():tab==='players'?await playerList():await operationsList();
       if(now())redraw($('#results'),html);
     }
@@ -303,6 +305,11 @@ async function loadHome(content:HTMLElement,status:Promise<void>,now:()=>boolean
   redraw(content,decisions+(fault?failure((fault.reason as Error).message)
     :homeView((all as PromiseFulfilledResult<FinanceReport>).value,(part as PromiseFulfilledResult<FinanceReport|undefined>).value??(all as PromiseFulfilledResult<FinanceReport>).value,RANGES[ranges.home][1],casinoView)));
   bindChain(content);if(!fault)await loadFree();
+}
+/** The wallets the withdrawals are paid from. The list below does not wait for them. */
+function drawWallets(){
+  const el=document.querySelector<HTMLElement>('#wallets');if(!el)return;
+  redraw(el,walletsView(gateway,gatewayFault));bindWallets(el,notice);
 }
 /** What the casino may take now. The networks answer slowly, so the page does not wait for it. */
 async function loadFree(){
@@ -338,7 +345,7 @@ function listFrame(){
   const search=`<input type="search" id="search" aria-label="Игрок" placeholder="Имя, почта или номер игрока" maxlength="254" autocomplete="off" value="${h(searches[searchKey()])}">`;
   if(tab==='players')return`<section class="panel"><div class="tools-row">${search}</div><div id="results">${loadingView}</div></section>`;
   if(tab==='audit')return`<section class="panel"><form id="audit-tools" class="tools-row">${search}${dateField('from','Дата от',auditDates.from)}${dateField('to','Дата до',auditDates.to)}</form><div id="results">${loadingView}</div></section>`;
-  return`<div class="free-strip" id="free-figure">${freeFigure(casinoView)}</div><section class="panel"><div class="tools-row">${search}<div class="tools-buttons"><button class="secondary" id="toggle-filters" aria-expanded="${filtersOpen}"></button><button class="secondary" id="export">Скачать</button></div></div>
+  return`<div class="free-strip" id="free-figure">${freeFigure(casinoView)}</div>${tab==='withdrawals'?`<div id="wallets"><section class="panel">${loadingView}</section></div>`:''}<section class="panel"><div class="tools-row">${search}<div class="tools-buttons"><button class="secondary" id="toggle-filters" aria-expanded="${filtersOpen}"></button><button class="secondary" id="export">Скачать</button></div></div>
     <form id="filters" class="filters" ${filtersOpen?'':'hidden'}>${filterFields()}</form><div id="results">${loadingView}</div></section>`;
 }
 const filterButton=()=>{const b=document.querySelector<HTMLElement>('#toggle-filters');if(b)b.textContent=filtersOpen?'Скрыть фильтры':'Фильтры'+(filterCount()?` (${filterCount()})`:'');};
