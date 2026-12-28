@@ -117,7 +117,7 @@ test('the field, the controls and the result stay inside the window at every siz
  test.setTimeout(240000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await enter(page,roomPath);await topup(page);
  for(const language of ['ru','en']){
-  if(language==='en'){await close(page);await page.evaluate(()=>localStorage.setItem('royal-language','en'));await page.reload();await selectEntryMode(page);await expect.poll(async()=>(await state(page)).online,{timeout:30000}).toBe(true);}
+  if(language==='en'){await close(page);await page.evaluate(()=>localStorage.setItem('royal-language-choice','en'));await page.reload();await selectEntryMode(page);await expect.poll(async()=>(await state(page)).online,{timeout:30000}).toBe(true);}
   await page.setViewportSize({width:1440,height:900});await open(page);
   for(const [width,height] of SIZES){await page.setViewportSize({width,height});await layout(page,`${language}-ready-${width}`);}
   await page.setViewportSize({width:1440,height:900});const board=await page.locator('.ct-board').boundingBox();

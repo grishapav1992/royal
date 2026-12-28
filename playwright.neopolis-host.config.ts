@@ -1,7 +1,7 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 const port = process.env.NEOPOLIS_WEB_PORT || '5276';
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'neopolis-host.spec.ts', workers: 1, timeout: 90000,
   outputDir: 'test-results/neopolis-host',
   use: { baseURL: 'http://127.0.0.1:' + port, channel: 'chrome', viewport: { width: 1440, height: 1000 }, screenshot: 'only-on-failure' },

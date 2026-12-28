@@ -1,8 +1,8 @@
-import {defineConfig} from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 const api='http://127.0.0.1:2596',web='http://127.0.0.1:5196';
 process.env.TEST_BASE_URL=api;
-export default defineConfig({
+export default russianPages({
   testDir:'./tests',testMatch:'piano-position.spec.ts',workers:1,
   outputDir:'artifacts/work/piano-position/browser-results',reporter:'list',
   use:{baseURL:web,channel:'chrome',viewport:{width:1440,height:1000},trace:'retain-on-failure'},

@@ -2,15 +2,26 @@ import { english } from './en';
 import { plainMoney } from './plainMoney';
 
 export type Language = 'ru' | 'en';
-export const LANGUAGE_KEY = 'royal-language';
+/** The former key 'royal-language' was written on every visit, so its value says nothing about a choice of the player. */
+export const LANGUAGE_KEY = 'royal-language-choice';
 
 export function resolveLanguage(url: string, saved?: string | null): Language {
   const requested = new URL(url).searchParams.get('lang');
-  return requested === 'en' || requested === 'ru' ? requested : saved === 'en' ? 'en' : 'ru';
+  return requested === 'en' || requested === 'ru' ? requested : saved === 'ru' ? 'ru' : 'en';
+}
+
+/** A page written in one language names it itself; neither the choice of the player nor the address changes it. */
+function fixedLanguage(): Language | undefined {
+  const value = typeof document === 'undefined' ? undefined : document.documentElement.dataset.language;
+  return value === 'ru' || value === 'en' ? value : undefined;
 }
 
 function initialLanguage(): Language {
+  // The server writes its own texts in Russian and the client translates them.
   if (typeof window === 'undefined') return 'ru';
+  // The cabinet of the administrators is written in Russian only: <html data-language="ru"> in admin.html.
+  const fixed = fixedLanguage();
+  if (fixed) return fixed;
   let saved: string | null = null;
   try { saved = localStorage.getItem(LANGUAGE_KEY); } catch { /* URL selection also works without storage. */ }
   return resolveLanguage(location.href, saved);
@@ -130,11 +141,14 @@ export function installLanguageSwitcher(host: HTMLElement): void {
   label.append(caption, select); host.append(label);
 }
 
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && !fixedLanguage()) {
   document.documentElement.lang = language;
   document.title = language === 'en' ? 'Royal • Arcade Club' : 'Рояль • Аркадный клуб';
   document.querySelector('meta[name="description"]')?.setAttribute('content', language === 'en'
     ? 'Royal: a social arcade club. Explore the floors, meet other players and discover the games.'
     : 'Рояль: аркадный клуб. Исследуй этажи, знакомься с игроками и открывай игры.');
-  try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* Storage is optional. */ }
+  // Only a choice is remembered: the switcher, or a link that names the language.
+  if (new URL(location.href).searchParams.get('lang') === language) {
+    try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* Storage is optional. */ }
+  }
 }

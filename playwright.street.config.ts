@@ -1,8 +1,8 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const webPort=Number(process.env.STREET_TEST_WEB_PORT||5191),apiPort=Number(process.env.STREET_TEST_API_PORT||2591);
 const web=`http://127.0.0.1:${webPort}`,api=`http://127.0.0.1:${apiPort}`;
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: ['street.spec.ts', 'street-camera.spec.ts', 'rooftop.spec.ts','front-windows.spec.ts','stair-simple.spec.ts'], timeout: 180000, workers: 1,
   use: { baseURL: web, channel: 'chrome', trace: 'off' },
   projects: [

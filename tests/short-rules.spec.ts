@@ -96,7 +96,7 @@ for (let group = 0; group < GROUPS; group++) {
   test.setTimeout(240000);
   await enterGameHall(page, roomPath);
   if (english) {
-   await page.evaluate(() => localStorage.setItem('royal-language', 'en')); await page.reload(); await selectEntryMode(page);
+   await page.evaluate(() => localStorage.setItem('royal-language-choice', 'en')); await page.reload(); await selectEntryMode(page);
    await expect.poll(() => page.evaluate(() => { try { return (window as any).royalDemo.getState().online; } catch { return false; } }), {timeout: 60000}).toBe(true);
    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
    await expect(async () => { if (!await page.locator('#mini-dialog').isVisible()) { await page.locator('#games-tab').click({timeout: 3000}); if (!await page.locator('#mini-dialog').isVisible()) await page.locator('[data-cabinet="studio-cosmic-escape"]').click({timeout: 3000}); } await expect(page.locator('.royal-platform')).toBeVisible({timeout: 2000}); }).toPass({timeout: 60000});

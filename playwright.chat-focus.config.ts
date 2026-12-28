@@ -1,10 +1,10 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 const api = 'http://127.0.0.1:2589';
 const web = 'http://127.0.0.1:5189';
 // Run under scripts/database-test.ts so the real backend only sees a temporary database.
 // TEST_BASE_URL points the check at a stand that is already running.
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'chat-focus.spec.ts', timeout: 90000, workers: 1, reporter: 'list',
   outputDir: 'artifacts/work/chat-focus/results',
   use: { baseURL: process.env.TEST_BASE_URL || web, channel: 'chrome', serviceWorkers: 'block' },

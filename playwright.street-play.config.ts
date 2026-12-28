@@ -1,9 +1,9 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const webPort=Number(process.env.STREET_TEST_WEB_PORT||5196),apiPort=Number(process.env.STREET_TEST_API_PORT||2596);
 const web=`http://127.0.0.1:${webPort}`,api=`http://127.0.0.1:${apiPort}`;
 
 // Street play only: snowballs, snowmen, benches, kiosk, postcard and evening in the connected host.
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: ['street-play.spec.ts','roof-play.spec.ts','toilet-play.spec.ts','floors-play.spec.ts','floors-life.spec.ts'], timeout: 240000, workers: 1,
   use: { baseURL: web, channel: 'chrome', trace: 'off' },
   projects: [

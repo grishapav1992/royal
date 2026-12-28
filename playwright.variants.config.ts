@@ -1,9 +1,9 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 import { resolve } from 'node:path';
 
 const sourceDirectory = process.env.ROYAL_VARIANTS_SOURCE_DIR ? resolve(process.env.ROYAL_VARIANTS_SOURCE_DIR) : undefined;
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'casino-variants.spec.ts', timeout: 240000, workers: 1,
   outputDir: 'artifacts/casino-variants/test-results',
   use: {
