@@ -1,0 +1,139 @@
+{
+  "release": "promo-chests-20261228-v1",
+  "releasedAt": "2026-12-28T17:04:49Z",
+  "sourceCommit": "d04d0ca15ff92a805876ca7fad2a79e8dfa144e4",
+  "baseCommit": "8add154e5ce9bb4d45047dd5790026dcdaf0637e",
+  "mergeCommits": {
+    "172": "4e5f7b465a4e17ea943d461ec78c84c8a436a19b",
+    "188": "331217fa8dbfd8397898b364566415b7ea3bb916",
+    "193": "5f7e299a"
+  },
+  "githubActions": {
+    "pullRequests": [
+      172,
+      188,
+      193
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "backend",
+  "image": "sha256:5bc21e9d0f5899574bf0d626ff4acc90602752f8969e941ae94b82d86e6c6bb4",
+  "rollbackImage": "sha256:1308538a95d7042c20f1b6c37bf2d8704934b17ecd414dd122bc66aa3437e820",
+  "rollbackTag": "royal-game:before-promo-chests-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/promo-chests-20261228-v1",
+  "sha256": {
+    "releaseManifest": "d02c131169c57589fc9ba8ea34f53d078f00165725c6b52d05ed6c0d69647335",
+    "installManifest": "e3fdf18f0543bc137a6b2fb16ae53de4a2165906fffeb341b570c737ba701dee",
+    "backendProjection": "b61708029f8d0dcf043b05dff4b35878f55e95c624c16907865b6e7cf645b11d",
+    "distServer": {
+      "index.js": "a51b3e49b3d56d820c506304e591db2d4b00b0a7b5053bc3fd395c77e80bc7c4"
+    },
+    "financialBackup": "644a8f96e8230c233048e26ba19596104b6ad59b13519a29236e0f161b039161"
+  },
+  "sources": {
+    "server/admin/store.ts": "79a6474677c714ada14efdc96c961525301e7711f22ed0bebfa4bc8f0dde8d0f",
+    "server/cash/routes.ts": "1e6b2511c10a5213ad58581d12b498a5859b5f55d0f0cb805720e1fe27d0bc77",
+    "server/index.ts": "e0de23df0bd726f63dd8eb7bf09877d8d9a1e7cb3b920ffcbe186c7b5bde6de0",
+    "server/promo/recipients.ts": "8398e293a9c9d078d203e3283c363bc0dbd347cca608205a43d3f0749291b27f",
+    "server/promo/routes.ts": "30963aae95b841539c87dc96e716e76ff68685d6bba5ecf1f92587f8182b193e",
+    "server/promo/store.ts": "575eaf8e9ac6cd3188e778e46a501ef6b905f0f955c968561df2b48198ecdc78",
+    "src/shared/floorDecor.ts": "4dbca7652b9767a16516e564e3fc4677fb2d5f0a98fe9017745a53fc4a35f6eb",
+    "src/shared/promoContract.ts": "efe8990ba483a0557178efef45f8b67c437f1bfad9b9d0299477c70b59e1726d",
+    "src/shared/riskLimits.ts": "22b4ff10e2c0786a9951c95be127103e0ab08ca9af57363072281162b8ac2b73"
+  },
+  "migrations": [
+    "royal_game: promo-daily-chests-v1"
+  ],
+  "changedSettings": [],
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "commit": "d04d0ca15ff92a805876ca7fad2a79e8dfa144e4",
+    "base": "38bfe86768a93f33da5841e8fe7e09347eeaa0f6",
+    "run": 52343791950,
+    "mainScript": "main-DMM-6B47.js",
+    "note": "published from the branch release/promo-chests-20261228; the block of casino wallets (PR 192) stays out, the owner has not released it yet"
+  },
+  "tests": {
+    "promoAndFoyer": "24 of 24",
+    "cashGames": "72 of 72",
+    "wallet": "19 of 19",
+    "financeAdmin": "19 of 20, the known failure of the old Nile projection",
+    "productionSources": "the promo tests on the sources of this release: 15 of 18, the other three check the consent to letters, which is not released; the HTTP test passes without its consent steps; wallet 19 of 19",
+    "builtServer": "the server of before equals the running bytes; before, new, before, new on one local database: one opening a day out of three at once, one package of spins, the code opened in the chest is redeemed by the server of before",
+    "club": "the built server with the client of the release, chat connected: 1440x1000 in English (open, apply, open again) and 390x844 in Russian (no code, the attempt is kept)",
+    "rtpProofs": "verified by hash"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "cashier": "ok",
+    "chestWithoutSession": 401,
+    "previewWithoutSession": 401,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "retention": "completed",
+    "freeBytes": 16257101824
+  },
+  "notVerified": [
+    "an opening of a chest by a player in production: no player had a promo code at the release",
+    "the preview by level after the owner signs in to the cabinet",
+    "real phones"
+  ]
+}
