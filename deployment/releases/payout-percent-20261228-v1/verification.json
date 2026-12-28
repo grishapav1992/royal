@@ -1,0 +1,87 @@
+{
+  "release": "payout-percent-20261228-v1",
+  "releasedAt": "2026-12-28T19:35:35Z",
+  "sourceCommit": "f1bfd49f95a3448f5a74818debb34a9399186a82",
+  "mergeCommits": {
+    "195": "9568e6c779346a7f21fc5255b0f42257d0ea3d23"
+  },
+  "githubActions": {
+    "pullRequests": [
+      195,
+      199,
+      201
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "payment service",
+  "image": "sha256:546425903258e1046dbacefad38138991594cfce9c7373cd9fdef0c6dc4e1b3f",
+  "rollbackImage": "sha256:fa9d1087d47c175100f45fc3ee728540b0ee98045e5b70a46a072a6a8edc88e9",
+  "rollbackTag": "royal-payments:before-payout-percent-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/payout-percent-20261228-v1",
+  "sources": {
+    "server/chain-gateway/config.ts": "c9b27b451bdbb99ab8985e6090bd3d33d80d64f2167aca3761a12f7c8abd1dd0",
+    "server/chain-gateway/deposits.ts": "b774d64526b2030070eafbf4ad7b930a5b58f63a3cf5d934cbe4395e7e1b3b6f",
+    "server/chain-gateway/limits-schema.ts": "c34ecc306d56b1e57708fd93bc0ab38e20ebd2b69b98d53958cc9f9d34d782e9",
+    "server/chain-gateway/limits.ts": "a5a50f7fcd344ca9e6f8cc62a4eebde24e0c0015bd2d0701a6f7e00effa360d1",
+    "server/chain-gateway/payouts.ts": "8bf1d334c421accaeed136fd3d4b82ee6e8d7fe14613da39ff4873aa79976359",
+    "server/chain-gateway/safe.ts": "d97ea995bd48a7608c7444a806d78c0a7c10d94b21cadbfefff559bc5bcf49bf",
+    "server/chain-gateway/tron-code.ts": "c037fff4584ca1149b87c9ba654d61247a2bf28c04110c785466080daed3f472",
+    "server/chain-gateway/vault.ts": "96ffb0bcbca489fc8e06a2f63edd972c31cc545b30e87212bdd994da36952e18"
+  },
+  "migrations": [
+    "chain-gateway-limits-share-v28"
+  ],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "3006d1e017f66c1d318c604d63743ec2d70ff24694f2d62f4d4ae08073880ebf",
+    "paymentsProjection": "e8a79dee710eaab68defa4e213f3b484c24249a54b0e8f01b288e3cb982241b9",
+    "sourceBackup": "d9aef113362382a35072329881b32248e2338e5c1b9dd781f336f348179a7d01",
+    "paymentBackup": "9f2e1400ab097c5e89c3baa78f25130917af4639abae855b1fbe862e46d00d31"
+  },
+  "tests": {
+    "installer": "13 of 13",
+    "projection": "3 of 3",
+    "cashier": "1038 on the share over the published version of before the cash club: 1036 passed, 2 in payout-evm.test.ts failed under load while a temporary schema was made and passed when repeated (14 of 14)",
+    "moneyOnTheCombinedCode": "191 of 191: cash games, limits, payment service, common wallet",
+    "cabinetInTheBrowser": "21 of 21 on main, 19 of 19 on the release branch",
+    "programs": "the program of before, the new one with a share set, the program of before and the new one on one local database: all limits held"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "linesInLog": 0,
+    "loops": {
+      "ok": true,
+      "silent": [],
+      "mute": false
+    },
+    "cashier": "ok",
+    "constraints": "casino-share accepted, at most 100 %",
+    "acceptedSettings": {
+      "environment": "test",
+      "networks": [
+        "base-sepolia"
+      ],
+      "payoutsOnMainNetworks": false
+    }
+  },
+  "mirror": {
+    "run": 52370106328,
+    "ref": "main",
+    "sourceCommit": "440016187a754a852b5969fa97fbd7ecd490cb13",
+    "before": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+    "difference": "only the six client files of the share"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 94.35,
+    "removedEntries": 26,
+    "freeBytes": 16158527488,
+    "timer": "enabled and active"
+  },
+  "notVerified": [
+    "the limit in the cabinet after the owner signs in",
+    "a refusal of a withdrawal above the share on the server",
+    "the new contracts on a public network"
+  ]
+}

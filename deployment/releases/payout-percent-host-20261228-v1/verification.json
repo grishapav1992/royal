@@ -1,0 +1,66 @@
+{
+  "release": "payout-percent-host-20261228-v1",
+  "releasedAt": "2026-12-28T19:26:57Z",
+  "sourceCommit": "9344bd1e4505f4eaeff768de5f5acfcd92fa7c9f",
+  "baseCommit": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+  "mergeCommits": {
+    "195": "9568e6c779346a7f21fc5255b0f42257d0ea3d23"
+  },
+  "githubActions": {
+    "pullRequests": [
+      195,
+      199,
+      201
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "backend",
+  "image": "sha256:19f28907b0acc1883842624da3ead7fa664d22f9234716fa0bcf3c5f6ef1e6ac",
+  "rollbackImage": "sha256:2e204d643f36e6bec26085b8b4c62a2ca746f41b29ecd158b90f1e3395128bbf",
+  "rollbackTag": "royal-game:before-payout-percent-host-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/payout-percent-host-20261228-v1",
+  "sha256": {
+    "releaseManifest": "8f97f3e4da28b4861b7b90db7fe1c837bd140c8f1c58be33af8238e4068f3bd3",
+    "installManifest": "4559580e5558dec8a0f19ffcf113e898f88a065cbc15c6a8e07ce159a2e08ce5",
+    "backendProjection": "29d4c45e58eb638dab678ff23fe83e4072e7e653802878d7d48442556732d9e4",
+    "distServer": {
+      "index.js": "6d46569f0729f7fa61d516cd9001f58bdfd344157ac9ff26941a48bee07a7c37"
+    },
+    "financialBackup": "5c5ae1131e568da267be6fcbdaa1883a2491ac901ffc44c84a4e97e7051f1df4"
+  },
+  "sources": {
+    "src/shared/chainGatewayAdmin.ts": "3e199208911b615bee52c8d12c0b7c14c6a5f03ba03ed0c290a4a83d9017b2f3",
+    "src/shared/chainLimits.ts": "8393f0a4a48b1c8366d34db238e9398792f4ddb210e5b97a22d6526eafba120d"
+  },
+  "migrations": [],
+  "changedSettings": [],
+  "catalogue": {
+    "games": 23,
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "modulePackages": "the same bytes before and after"
+  },
+  "comparison": "the running server and the new one differ only in the names and the texts of the limits",
+  "mirror": {
+    "run": 52370106328,
+    "ref": "main",
+    "sourceCommit": "440016187a754a852b5969fa97fbd7ecd490cb13",
+    "before": "2bb0fbc2ee8feee33847729d9193df51fba8c7ed",
+    "difference": "only the six client files of the share"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 94.35,
+    "removedEntries": 26,
+    "freeBytes": 16158527488,
+    "timer": "enabled and active"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "adminWithoutSession": 401,
+    "foreignOrigin": 403
+  }
+}
