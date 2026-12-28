@@ -302,6 +302,8 @@ describe('TRON vault', () => {
     assert.deepEqual(q.slice(0, 7), [1n, 80n, 80n, 100n, 80n, 100n, 300n].map(v => v * USD));
     assert.equal((await chain.call(PAYER, vault, payData(0, 1, 1, player(1), 80n * USD + 1n, chain.time))).value, NO);
     assert.equal((await chain.call(PAYER, vault, payData(1, 1, 1, player(1), 80n * USD, chain.time))).value, YES);
+    // A quarter of the 400 of the day, however it is split: 20 are left of it, though the vault holds 320 now.
+    assert.deepEqual((await quote(chain, vault, 2, 2)).slice(1, 7), [80n, 80n, 100n, 80n, 20n, 220n].map(v => v * USD));
     const low = await vaultChain({ limits: { ...LIMITS, singleBps: 10_000, playerBps: 10_000, casinoBps: 10_000 } }, 110n * USD);
     assert.equal((await low.chain.call(PAYER, low.vault, payData(0, 1, 1, player(1), 10n * USD + 1n, low.chain.time))).value, NO);
     assert.equal((await low.chain.call(PAYER, low.vault, payData(1, 1, 1, player(1), 10n * USD, low.chain.time))).value, YES);

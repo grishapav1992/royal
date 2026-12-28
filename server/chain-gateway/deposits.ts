@@ -16,7 +16,7 @@ import { ADDRESS_VERSION_MIGRATION } from './address-schema';
 import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { SANCTIONS_MIGRATION } from './sanctions-schema';
-import { LIMITS_MIGRATION } from './limits-schema';
+import { LIMITS_MIGRATION, LIMITS_SHARE_MIGRATION } from './limits-schema';
 import { AUTO_WRITE_OFF_MIGRATION, LOST_NEARBY_SQL, WRITE_OFF_MIGRATION } from './writeoff-schema';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, CHAIN_AUTO_ACTOR, type AutoWriteOffLeft } from '../../src/shared/chainWriteOff';
 import { RETURN_MIGRATION } from './return-schema';
@@ -364,6 +364,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, PAYOUT_ADDRESS_MIGRATION))
       // The starts and ends of the payment service (life-schema.ts).
       .then(() => applySchemaMigration(wallet.db, LIFE_MIGRATION))
+      // What all players withdraw in 24 hours as a share of the money of the network (limits-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, LIMITS_SHARE_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))

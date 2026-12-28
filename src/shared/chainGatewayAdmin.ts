@@ -342,10 +342,12 @@ export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: bool
       cancelRequestedAt: number | null; payout: ChainPayoutRow } | null };
   /**
    * Ledger units; the limits are test values until the owner approves them. casinoUsedUnits: requested in rolling 24 hours, money not
-   * returned; casinoSentUnits: signed in rolling 24 hours (the daily limit at signing counts these).
+   * returned; casinoSentUnits: signed in rolling 24 hours (the daily limit at signing counts these). casinoShareUnits: the owner's share of the
+   * day in percent (chainLimits.ts), null without a Safe; casinoDayUnits: what all players may withdraw in 24 hours by it and by every ceiling
+   * now, null until the wallet was read. Both absent in an older report.
    */
   limits: { minUnits: string; maxUnits: string; playerDailyUnits: string; casinoDailyUnits: string; autoApproveUnits: string; riskReviewScore: number;
-    casinoUsedUnits: string; casinoSentUnits: string } | null;
+    casinoUsedUnits: string; casinoSentUnits: string; casinoShareUnits?: string | null; casinoDayUnits?: string | null } | null;
   /** Safe mode (absent in an older report). */
   safe?: ChainPayoutSafeStatus | null };
 /** The owner's list file: addresses loaded, its modification time and when it was read; error: why it cannot be used now. */
@@ -1495,7 +1497,11 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'payout-found': return { title: `Сеть ${name}: в сети найден перевод вывода ${payout} на ${amount}, которого нет в базе.`,
       advice: 'Вывод не отправляется заново и деньги игроку сами не вернутся. Скорее всего база восстановлена из старой копии. Сверь перевод в '
         + 'обозревателе блоков и отметь вывод выплаченным с его хешем.' };
-    case 'payout-limit': return text('scope') === 'casino'
+    case 'payout-limit': return text('scope') === 'share'
+      ? { title: `Сеть ${name}: вывод ${payout} на ${money(text('units') || '0')} USD ждёт, он не помещается в процент на сутки.`,
+        advice: `Сейчас все игроки вместе могут вывести за 24 часа ${money(text('day') || '0')} USD. Вывод уйдёт сам, когда предел освободится или вырастет. `
+          + 'Быстрее: подними процент в «Настройках», вкладка «Лимиты», или пополни кошелёк казино.' }
+      : text('scope') === 'casino'
       ? { title: `Сеть ${name}: суточный лимит отправленных выводов исчерпан.`,
         advice: 'Выводы ждут в очереди и уйдут сами, когда за последние сутки будет отправлено меньше лимита. Если лимит мал, измени casinoDailyUnits в блоке payout.' }
       : { title: `Сеть ${name}: вывод ${payout} ждёт, суточный лимит отправленных выводов игрока исчерпан.`,

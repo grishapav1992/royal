@@ -35,13 +35,13 @@ test('the example of the documents: refused while a place is empty, accepted fil
   // The numbers of the trial, as the owner approved them: 50 USDC a day at worst, payouts from 1 to 20 USDC, 100 USDC never leave.
   const keys = newKeys(), trial = launchSettings(filled(keys, undefined, true));
   assert.deepEqual([trial.limits, trial.delay], [{ minimum: USD, maximum: 50n * USD, playerDay: 50n * USD, casinoDay: 50n * USD, reserve: 100n * USD, withdrawals: 1,
-    singleBps: 2000, playerBps: 2000, casinoBps: 2500 }, 86_400]);
+    singleBps: 5000, playerBps: 5000, casinoBps: 5000 }, 86_400]);
   const cashier = (JSON.parse(EXAMPLE) as File).gateway.networks[0].payout;
   assert.deepEqual([cashier.minUnits, cashier.maxUnits, cashier.playerDailyUnits, cashier.casinoDailyUnits], ['1000000', '20000000', '20000000', '50000000']);
   // The numbers of the start.
   const s = launchSettings(filled(keys));
   assert.deepEqual(s.limits, { minimum: USD, maximum: 2000n * USD, playerDay: 2000n * USD, casinoDay: 2000n * USD, reserve: 100n * USD, withdrawals: 1,
-    singleBps: 2000, playerBps: 2000, casinoBps: 2500 });
+    singleBps: 5000, playerBps: 5000, casinoBps: 5000 });
   assert.deepEqual([s.delay, s.payer, s.payerIs, s.reserve, s.gasPayer], [86_400, keys.payer.address, 'turnkey', keys.reserve.address, keys.gas.address]);
   // The reserve server pays instead of Turnkey: it is then the payer of the module.
   const reserve = launchSettings(filled(keys, f => { f.gateway.payoutSigner = 'server'; }));
@@ -75,7 +75,7 @@ test('a settings file that would cost money is refused before the chain is asked
   for (const [change, error] of [
     [{ minimum: '0' }, /minimum должен быть больше нуля/], [{ minimum: '3000' }, /не больше maximum/], [{ maximum: '3000' }, /maximum не может быть больше playerDay/],
     [{ playerDay: '3000' }, /playerDay не может быть больше casinoDay/], [{ reserve: '0' }, /reserve должен быть больше нуля/], [{ singlePercent: '0' }, /singlePercent должен быть больше нуля/],
-    [{ singlePercent: '21' }, /не больше playerPercent/], [{ playerPercent: '26' }, /playerPercent не может быть больше casinoPercent/], [{ casinoPercent: '101' }, /а тот больше 100/],
+    [{ singlePercent: '51' }, /не больше playerPercent/], [{ playerPercent: '51' }, /playerPercent не может быть больше casinoPercent/], [{ casinoPercent: '101' }, /а тот больше 100/],
     [{ maximum: 2000 }, /module\.maximum: нужно число в кавычках/], [{ maximum: '2 000' }, /module\.maximum/], [{ maximum: '2000,5' }, /module\.maximum/], [{ withdrawals: 0 }, /module\.withdrawals/],
     [{ delayHours: 0 }, /module\.delayHours: нужно целое число от 1 до 720/], [{ delayHours: 1.5 }, /module\.delayHours/], [{ spare: '1' }, /раздел module: лишнее spare/],
   ] as const) refused(f => { Object.assign(f.module, change); }, error, keys);
@@ -108,7 +108,7 @@ test('from the look to the settings: nothing is sent without the code, three con
   const f = await fixture(t), { at } = f.plan;
   assert.equal(await f.run(), 'deploy');
   assert.deepEqual([f.node.sent.length, f.signers.loaded, f.files()], [0, 0, []], 'a look sends nothing, opens no key and writes nothing');
-  for (const line of ['Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 2 000 USDC',
+  for (const line of ['Один вывод: от 1 USDC до 2 000 USDC, не больше 50% денег Safe', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 2 000 USDC',
     `Модуль вывода: ${checksumAddress(at.module)}, ещё нет`, 'Код этого файла: ' + f.plan.code]) assert.ok(f.said().includes(line), line + '\n' + f.said());
 
   assert.equal(await f.run(f.plan.code), 'enable');

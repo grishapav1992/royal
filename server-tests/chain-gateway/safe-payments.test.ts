@@ -608,12 +608,14 @@ test('custom two-payment policy: until finality a mined payment takes exactly on
   assert.equal((await remaining()).withdrawalsLeft, 1);
   await f.node.mine();
   assert.equal((await f.row(id)).state, 'sending');
-  assert.equal((await remaining()).leftUnits, String(189n * USD));
+  // The tenth of the day is of the 1 990 left and the 10 paid: a payout does not make it smaller.
+  assert.equal((await remaining()).leftUnits, String(190n * USD));
   assert.equal((await remaining()).withdrawalsLeft, 1);
   await f.drive();
   assert.equal((await f.row(id)).state, 'paid');
   assert.equal((await remaining()).withdrawalsLeft, 1);
-  assert.equal((await remaining()).leftUnits, String(189n * USD));
+  // The tenth of the day is of the 1 990 left and the 10 paid: a payout does not make it smaller.
+  assert.equal((await remaining()).leftUnits, String(190n * USD));
 });
 
 test('custom two-payment policy: open holds from all players reduce the surplus and a lower amount can still go through', async t => {
@@ -674,6 +676,8 @@ test('custom two-payment policy: two 100 USDC requests fit initially but only 90
   await f.wallet.creditChainDeposit(f.player, randomUUID(), 'local:0x' + '3'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
   const first = await f.request(100n * USD);
   const second = await f.request(100n * USD);
+  // The owner lowers the player's day in the Safe after both were accepted.
+  assert.ok(await relimit(f, TWO_PAYOUT_LIMITS.map((value, i) => i === 1 || i === 2 ? 190n * USD : value) as typeof TEST_LIMITS));
   await f.approve(first.command);
   await f.drive();
   assert.equal((await f.row(first.id)).state, 'paid');
@@ -685,7 +689,7 @@ test('custom two-payment policy: two 100 USDC requests fit initially but only 90
   assert.deepEqual(await f.balance(), { available: 0n, reserved: 100n * USD });
   await f.payouts.cancel(f.player, second.id);
   const room = (await f.payouts.player(f.player)).networks[0];
-  assert.equal(room.maxUnits, String(95n * USD));
+  assert.equal(room.maxUnits, String(100n * USD));
   assert.equal(room.leftUnits, String(90n * USD));
   assert.equal(room.withdrawalsLeft, 1);
   await assert.rejects(f.request(90n * USD + 1n), /лимит/i);
@@ -696,6 +700,57 @@ test('custom two-payment policy: two 100 USDC requests fit initially but only 90
   assert.equal(await f.node.tokenBalance(f.node.usdc, f.safe), 1810n * USD);
   assert.deepEqual(await f.balance(), { available: 10n * USD, reserved: 0n });
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+/** The owner names another share of the day in the cabinet. */
+const share = (f: Harness, from: number, to: number) => f.payouts.setLimit(randomUUID(), { commandId: randomUUID(), name: 'casino-share', network: 'local',
+  fromUnits: String(BigInt(from) * USD), units: String(BigInt(to) * USD), reason: '' });
+
+test('the share of the cabinet: all players together withdraw that part of the money of the day, and a deposit raises it at once', async t => {
+  const f = await safePayments(undefined, TWO_PAYOUT_LIMITS);
+  t.after(f.close);
+  const other = randomUUID();
+  await f.wallet.db.prepare('INSERT INTO accounts VALUES (?)').run(other);
+  await f.wallet.creditChainDeposit(other, randomUUID(), 'local:0x' + '2'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
+  const room = async (player: string) => { const n = (await f.payouts.player(player)).networks[0]; return [n.maxUnits, n.dailyUnits, n.leftUnits].map(v => Number(BigInt(v) / USD)); };
+  await f.drive();
+  await share(f, 30, 4);
+  // 4 % of 2 000 is 80, below the 100 of one payout and the 200 of a player in the module.
+  assert.deepEqual(await room(f.player), [80, 80, 80]);
+  const limits = async () => (await f.card()).limits!;
+  assert.deepEqual([(await limits()).casinoShareUnits, (await limits()).casinoDayUnits], [String(4n * USD), String(80n * USD)]);
+  await assert.rejects(f.request(80n * USD + 1n), /Максимальная сумма одного вывода 80,00 USD/);
+  const first = await f.request(50n * USD);
+  assert.deepEqual(await room(other), [80, 80, 30], 'the request of one player leaves less to another');
+  await f.approve(first.command);
+  await f.drive();
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.deepEqual(await room(other), [80, 80, 30], 'the money of the day is the same after the payout');
+  await f.mint(1000n * USD);
+  assert.deepEqual(await room(other), [120, 120, 70]);
+  await assert.rejects(f.payouts.create(other, { id: randomUUID(), network: 'local', token: 'USDC', address: DESTINATION, amountUnits: String(71n * USD) }), /лимит|больше/i);
+  await f.payouts.create(other, { id: randomUUID(), network: 'local', token: 'USDC', address: DESTINATION, amountUnits: String(70n * USD) });
+  assert.deepEqual((await room(f.player))[2], 0);
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('a share lowered after a request was accepted: the payout waits unsigned, the owner is told once, and a raised share lets it go', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const { id, command } = await f.request(100n * USD);
+  await share(f, 30, 4);
+  await f.approve(command);
+  await f.drive();
+  assert.deepEqual([(await f.row(id)).state, (await f.txs(id)).length, (await f.card()).wait?.reason], ['queued', 0, 'limit']);
+  const told = f.alerts.filter(a => a.code === 'payout-limit');
+  assert.equal(told.length, 1);
+  const text = chainAlertText(told[0] as never, 'Local', units => String(Number(units) / 1e6));
+  assert.match(text.title, /ждёт, он не помещается в процент на сутки/);
+  assert.match(text.advice, /могут вывести за 24 часа 80 USD/);
+  await share(f, 4, 5);
+  await f.drive(10);
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  assert.deepEqual(await f.balance(), { available: 0n, reserved: 0n });
 });
 
 test('the default dollar payout takes the only slot until 24 hours after execution, not after request', async t => {

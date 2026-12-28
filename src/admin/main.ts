@@ -5,7 +5,7 @@ import { hashBeside,inNetworkWords,shownHash } from '../shared/chainTron';
 import { CHAIN_ROLLBACK_RETURN_TEXT,CHAIN_HALT_TEXT,CHAIN_WRITE_OFF_TEXT,chainDepositCreditText,chainDepositFreezeText,chainPayoutBlockText,chainPayoutStopText,chainRollbackCloseText,chainRollbackText,type ChainGatewayStatus,type ChainRollbackRow } from '../shared/chainGatewayAdmin';
 import { CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView } from '../shared/chainWriteOff';
 import type { ChainCasinoView } from '../shared/chainCasino';
-import { CHAIN_LIMIT_EFFECT,CHAIN_LIMIT_HINT,CHAIN_LIMIT_TITLE,chainLimitChangeText,chainLimitFault,chainLimitRange,type ChainLimitName } from '../shared/chainLimits';
+import { CHAIN_LIMIT_EFFECT,CHAIN_LIMIT_HINT,CHAIN_LIMIT_TITLE,chainLimitAmount,chainLimitChangeText,chainLimitFault,chainLimitRange,type ChainLimitName } from '../shared/chainLimits';
 import { gameNames } from './gameNames';
 import { confirmByCode,mountCodeForm,type SentCode } from './codeForm';
 import { confirmByKey,createAccessTab,mountEntry } from './access';
@@ -780,8 +780,8 @@ function limitModal(data:Record<string,any>){
   const existing=!!data.id;
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const {lowest,highest,...fields}=data,op:Record<string,any>=existing?fields:{id:crypto.randomUUID(),action:'chain-limit-set',...fields,units:'',reason:''};
-  const name=op.name as ChainLimitName,range=lowest&&highest?inNetworkWords(op.network??'',chainLimitRange({lowest,highest},u=>money(u))):'';
-  const el=modal(`<h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
+  const name=op.name as ChainLimitName,range=lowest&&highest?inNetworkWords(op.network??'',chainLimitRange({name,lowest,highest},u=>money(u))):'';
+  const el=modal(`<h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${chainLimitAmount(name,op.fromUnits,u=>money(u))}</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>${name==='casino-share'?'Новый процент':'Новая сумма, USD'}<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#limit-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{
@@ -794,7 +794,7 @@ function limitModal(data:Record<string,any>){
     try{
       if(!submitted){
         op.units=units(String(values.get('units')));op.reason=String(values.get('reason')).trim();
-        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(inNetworkWords(op.network??'',fault));
+        const fault=chainLimitFault({name,units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(inNetworkWords(op.network??'',fault));
         if(op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Комментарий до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();

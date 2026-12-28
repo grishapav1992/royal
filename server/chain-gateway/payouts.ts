@@ -18,6 +18,7 @@ import { chainGatewayAvailable, isMainnetPayout, isOpStack, isTestNetwork, payou
 import type { ChainDepositStore } from './deposits';
 import { counterOn, depositAddressOn, factoryBuildOn, forwarderLogicOn, isTron, priceText, showAddress, typedAddress } from './family';
 import type { ChainPayoutLimits } from './limits';
+import { chainShareDay } from '../../src/shared/chainLimits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { DEPOSITED_SQL, HOME_NETWORKS_SQL, ONLY_SENDER_SQL } from './sender-schema';
 import { RiskError, type RiskScorer, type SanctionsLookup } from './payout-checks';
@@ -66,7 +67,7 @@ import {
 // Console lines name the network, payout, nonce and attempt only: never the key, signatures, raw transactions, providers or MistTrack URLs.
 //
 // Safe mode (payout.safe, owner decision of 17.12.2026; the only mode on Base itself): the money sits in a Safe 1.5.0 (the treasury) and each payout is
-// a call of the Safe payout module v3 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
+// a call of the Safe payout module v4 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
 // the gas and owns the nonces; the module pays from the Safe within its own limits. The payout key holds no money and no right in the
 // Safe; the owner approves every payout in the cabinet and administers the module from the Safe (pause, limits, a new payer). Before
 // anything is signed the module, the Safe and the key are read on chain from both providers (checkSafe): a mismatch holds new signatures
@@ -312,7 +313,8 @@ const PLAYER_STATE: Record<ChainPayoutState, ChainPayoutPlayerState> = {
   cancelled: 'cancelled', failed: 'failed',
 };
 
-type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number };
+/** balance: what the casino wallet holds; paid: what it paid in the last 24 hours, the payout in flight with it once its block is in. */
+type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number; balance: bigint; paid: bigint };
 const safeUnavailable = 'Не удалось проверить лимиты вывода. Попробуй через минуту.';
 
 /** A payout as its chain was searched: the signing round and the evidence it had then. */
@@ -509,13 +511,18 @@ export class ChainPayouts {
     if (!safe) return null;
     const since = this.now() - DAY;
     const before = await this.db.prepare(`SELECT max(id) FILTER (WHERE state IN ('sending','sent')) AS active,
-      count(*) FILTER (WHERE state='paid' AND ended_at>?) AS completed FROM chain_payouts WHERE network=?`).get(since, network.id);
+      coalesce(max(amount_units) FILTER (WHERE state IN ('sending','sent')),0)::text AS active_units,
+      coalesce(sum(amount_units) FILTER (WHERE state='paid' AND ended_at>?),0)::text AS completed_units,
+      count(*) FILTER (WHERE state='paid' AND ended_at>?) AS completed FROM chain_payouts WHERE network=?`).get(since, since, network.id);
     const inFlight = before?.active ? String(before.active) : undefined;
-    const rpc = this.rpc(network), data = safeQuoteCall(accountId, inFlight);
+    const rpc = this.rpc(network), data = safeQuoteCall(accountId, inFlight), token = payoutTokens(network)[0], treasury = network.payout!.treasury;
     try {
-      const [a, b] = await Promise.all(ROLES.map(role => rpc[role].call(safe.module, data)));
-      if (a !== b) return fail(503, safeUnavailable);
-      return { ...readSafeQuote(a, payoutTokens(network)[0].decimals), inFlight, since, completed: Number(before?.completed) };
+      // The balance after the quote: a payout whose block comes between the two is missing from both, so the day comes out smaller, never larger.
+      const [a, b] = await Promise.all(ROLES.map(async role => [await rpc[role].call(safe.module, data), await rpc[role].call(token.contract, balanceOfCall(treasury))]));
+      if (a[0] !== b[0] || a[1] !== b[1]) return fail(503, safeUnavailable);
+      const q = readSafeQuote(a[0], token.decimals), units = (value: unknown) => BigInt(String(value ?? '0'));
+      return { ...q, inFlight, since, completed: Number(before?.completed), balance: this.units(word256(a[1]), token.decimals),
+        paid: units(before?.completed_units) + (q.included ? units(before?.active_units) : 0n) };
     } catch { return fail(503, safeUnavailable); }
   }
 
@@ -530,10 +537,27 @@ export class ChainPayouts {
       FROM chain_payouts WHERE network=? AND state IN ('checking','approval','queued','sending','sent','paid')
         AND (state='paid' OR id<>?)`).get(q.since, accountId, accountId, network.id, q.included ? q.inFlight : '');
     if (!holds || Number(holds.completed) !== q.completed) return fail(503, safeUnavailable);
-    const slots = max(0n, q.slots - BigInt(holds.slots));
-    const casino = min(q.casinoLeft, q.surplus) - BigInt(holds.total), remaining = min(q.playerLeft - BigInt(holds.personal), casino);
-    const minimum = max(limits.minUnits, q.minimum), maximum = min(limits.maxUnits, q.maximum);
-    return { minimum, maximum, casino, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
+    const slots = max(0n, q.slots - BigInt(holds.slots)), { day, left } = this.shareRoom(q, limits);
+    const casino = min(q.casinoLeft, q.surplus, left) - BigInt(holds.total), remaining = min(q.playerLeft - BigInt(holds.personal), casino);
+    const minimum = max(limits.minUnits, q.minimum), maximum = min(limits.maxUnits, q.maximum, day);
+    return { minimum, maximum, casino, day, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
+  }
+
+  /** What the share of the cabinet lets all players withdraw in 24 hours, and what is left of it. */
+  private shareRoom(q: SafeSnapshot, limits: ChainPayoutLimits) {
+    const day = chainShareDay(limits.casinoShare!, q.balance, q.paid);
+    return { day, left: max(0n, day - q.paid) };
+  }
+
+  /** What all players may withdraw in 24 hours now, for the owner's report: the share and every ceiling above it, by the last read of the wallet. */
+  private casinoDay(network: ChainNetwork, limits: ChainPayoutLimits, balances: Record<string, unknown>, paid: bigint) {
+    const settings = network.payout!, held = Object.values(balances);
+    if (limits.casinoShare === null) return String(settings.casinoDailyUnits);
+    const left = this.state(network).safe.view?.left;
+    if (!held.length || !left) return null;
+    // The module knows a payout from its block on, the service from its last confirmation on.
+    const day = chainShareDay(limits.casinoShare, held.reduce<bigint>((sum, units) => sum + BigInt(String(units)), 0n), max(paid, left.casinoDay - left.casinoLeft));
+    return String(min(day, settings.casinoDailyUnits, left.casinoDay));
   }
 
   /** The module's limits as the owner's card last showed them (ChainLimits): null before the first read, undefined without a Safe. */
@@ -655,7 +679,7 @@ export class ChainPayouts {
       const left = withdrawalsLeft ? min(limits.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? limits.playerDailyUnits) : 0n;
       const sender = (await this.db.prepare(ONLY_SENDER_SQL).get(accountId, network.id, network.id))?.sender;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? limits.minUnits),
-        maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay) : limits.playerDailyUnits),
+        maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay, room?.day ?? q.playerDay) : limits.playerDailyUnits),
         leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft,
         ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), ...(sender ? { depositSender: showAddress(network.id, String(sender)) } : {}),
         ...(offered(network) ? {} : { offered: false as const }) });
@@ -1331,6 +1355,7 @@ export class ChainPayouts {
         AND state NOT IN ('rejected','cancelled','failed') GROUP BY network`).all(now - DAY),
       sent: await db.prepare(`SELECT network,coalesce(sum(amount_units),0)::text AS units FROM chain_payouts WHERE signed_at>?
         AND state IN ('sending','sent','paid') GROUP BY network`).all(now - DAY),
+      paid: await db.prepare("SELECT network,sum(amount_units)::text AS units FROM chain_payouts WHERE state='paid' AND ended_at>? GROUP BY network").all(now - DAY),
       approvals: await db.prepare(`SELECT p.*,${DEPOSITED_SQL} AS deposited FROM chain_payouts p WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
       approvalTotal: await db.prepare("SELECT count(*) AS n FROM chain_payouts WHERE state='approval'").get(),
       recent: await db.prepare(`SELECT * FROM chain_payouts ORDER BY created_at DESC,id LIMIT ${ROWS}`).all(),
@@ -1340,6 +1365,7 @@ export class ChainPayouts {
     const waiting = new Set(data.depositWait.map(r => String(r.id)));
     const open = new Set([...data.queue, ...data.inflight].map(r => String(r.network)));
     const saved = new Map(data.networks.map(r => [String(r.network), r])), used = new Map(data.used.map(r => [String(r.network), String(r.units)]));
+    const paid = new Map(data.paid.map(r => [String(r.network), BigInt(String(r.units))]));
     const sent = new Map(data.sent.map(r => [String(r.network), String(r.units)]));
     const limits = new Map<string, ChainPayoutLimits>();
     for (const n of this.config.networks) if (n.payout) limits.set(n.id, await this.store.limits.payout(n));
@@ -1374,7 +1400,8 @@ export class ChainPayouts {
           depositWait: data.depositWait.filter(r => r.network === network.id).length },
         limits: settings && held ? { minUnits: String(held.minUnits), maxUnits: String(held.maxUnits), playerDailyUnits: String(held.playerDailyUnits),
           casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(this.autoLimit(network)), riskReviewScore: settings.riskReviewScore,
-          casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,
+          casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0',
+          casinoShareUnits: held.casinoShare === null ? null : String(held.casinoShare), casinoDayUnits: this.casinoDay(network, held, balances, paid.get(network.id) ?? 0n) } : null,
         safe: this.safeStatus(network),
       };
     });
@@ -1742,7 +1769,7 @@ export class ChainPayouts {
 
   /**
    * What does not fit, read from both providers, which must give the same answers (a provider error or a disagreement throws
-   * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v3
+   * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v4
    * artifact with this Safe, this token and its delay as immutables, its safe() and token(), its delay against payout.safe.delay, and code
    * at the Safe. Then, always: the Safe has enabled the module, the module's payer is the sending account, that account is no owner of
    * the Safe, the module's casino day is not above payout.casinoDailyUnits, the module is not paused.
@@ -2416,6 +2443,16 @@ export class ChainPayouts {
       const units = BigInt(String(row.amount_units));
       if (!q || !q.slots || units < q.minimum || units > min(q.maximum, q.playerLeft, q.casinoLeft, q.surplus)) {
         this.wait(network, 'limit', PAYOUT_FUNDS_WAIT_MS);
+        return;
+      }
+      // The owner's share too: it may have been lowered since the request, or the money of the wallet taken out.
+      const share = this.shareRoom(q, await this.store.limits.payout(network));
+      if (units > share.left) {
+        this.wait(network, 'limit', PAYOUT_FUNDS_WAIT_MS);
+        if (this.onceToday(network, 'payout-limit', 'share')) {
+          this.alert(network, 'payout-limit', { payout: id, scope: 'share', units: String(units), day: String(share.day) },
+            `Chain gateway payout ${id} on ${network.id}: more than what is left of the owner's share of the day; it waits`, false, 'share');
+        }
         return;
       }
     }

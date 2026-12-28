@@ -4,7 +4,7 @@ import { normalizeAddress } from './address';
 import { rlpDecode, type RlpDecoded } from './rlp';
 import { codeMatches, word } from './transaction';
 
-// The Safe payout module v3 (contracts/crypto-gateway/RoyalSafePayoutModule.sol, owner decisions of 17.12 and 25.12.2026) as the gateway calls
+// The Safe payout module v4 (contracts/crypto-gateway/RoyalSafePayoutModule.sol, owner decisions of 17.12, 25.12 and 28.12.2026) as the gateway calls
 // and checks it: the payout call, the quote of the limits, the answers of its views and the code check of a deployed module. No library, as in
 // transaction.ts; server-tests/chain-gateway/safe-module.test.ts runs every call against the compiled module and a real Safe 1.5.0.
 // Identifiers never go on chain: a payout and a player are keccak256 hashes of their ids with a fixed prefix (payoutKey, playerKey).
@@ -17,12 +17,24 @@ const selector = (signature: string) => hash(signature).slice(0, 10);
  * Keccak of the module's deployed code with its immutables (safe, token, delay) replaced by zero words, as in
  * contracts/crypto-gateway/artifacts.json; server-tests/chain-gateway/transaction.test.ts compares it with a fresh compilation.
  */
-export const MODULE_CODE_HASH = '0x7c7418bb0ef39727982bcdb307b908d9c207c19bd82dfb35dd57f439c9e416f6';
+export const MODULE_CODE_HASH = '0xff7d290c8e6faf38ff1f61b5503a6fb20be6fe1dfcf8f5f13051951d5f0d6a5c';
 /** Byte offsets of every immutable of the module's deployed code, as solc reports them (evm.deployedBytecode.immutableReferences). */
 export const MODULE_IMMUTABLES = {
-  safe: [340, 1177, 1376, 2046, 2186, 2465, 2635, 2781, 3077, 3123, 3307, 3891, 4358, 4712],
-  token: [1100, 1223, 1985, 3156, 3933, 4245, 4405, 4754, 4966],
+  safe: [340, 1177, 1376, 2046, 2186, 2465, 2635, 2781, 3077, 3123, 3307, 3905, 4372, 4726],
+  token: [1100, 1223, 1985, 3156, 3947, 4259, 4419, 4768, 4980],
   delay: [607, 2918],
+} as const;
+/**
+ * Version 3 of the module (25.12 to 28.12.2026): the same calls, but the shares of its limits are taken of the balance left after the payouts of
+ * the day, so many small ones reached a limit before one large one did. The test networks run on it. Accepted on test chain ids only.
+ */
+export const MODULE_V3 = {
+  hash: '0x7c7418bb0ef39727982bcdb307b908d9c207c19bd82dfb35dd57f439c9e416f6',
+  immutables: {
+    safe: [340, 1177, 1376, 2046, 2186, 2465, 2635, 2781, 3077, 3123, 3307, 3891, 4358, 4712],
+    token: [1100, 1223, 1985, 3156, 3933, 4245, 4405, 4754, 4966],
+    delay: [607, 2918],
+  },
 } as const;
 /**
  * Version 2 of the module: USDC only, and its view of the token is usdc(). Two builds of it stand on Base Sepolia (17.12 and 21.12.2026, the
@@ -183,14 +195,15 @@ export async function safeOwnersWithCode(read: SafeCheckReader, safe: string): P
 }
 
 /**
- * True when `code` is the verified module v3 with exactly this Safe, this token and this delay as its immutables. test: a test chain id, where
- * version 2 is accepted too.
+ * True when `code` is the verified module v4 with exactly this Safe, this token and this delay as its immutables. test: a test chain id, where
+ * versions 2 and 3 are accepted too.
  */
 export function moduleMatches(code: string, safe: string, token: string, delay: bigint, test: boolean): boolean {
   if (delay <= 0n || delay >= 1n << 64n) return false;
   const matches = (hash: string, at: { safe: readonly number[]; token: readonly number[]; delay: readonly number[] }) => codeMatches(code, hash, [
     { word: word(normalizeAddress(safe)), offsets: at.safe }, { word: word(normalizeAddress(token)), offsets: at.token }, { word: word(delay), offsets: at.delay }]);
-  return matches(MODULE_CODE_HASH, MODULE_IMMUTABLES) || (test && MODULE_V2.hashes.some(hash => matches(hash, MODULE_V2.immutables)));
+  return matches(MODULE_CODE_HASH, MODULE_IMMUTABLES)
+    || (test && (matches(MODULE_V3.hash, MODULE_V3.immutables) || MODULE_V2.hashes.some(hash => matches(hash, MODULE_V2.immutables))));
 }
 
 /**
@@ -207,7 +220,7 @@ export interface SafeCheckTarget { module: string; safe: string; token: { contra
 
 /**
  * What does not fit, as payouts.ts (checkSafe) and the test network setup (scripts/crypto-gateway/safe-setup.ts) read it. `full` also reads
- * what never changes once deployed: the module's code against the v3 artifact with this Safe, this token and its delay as immutables, its
+ * what never changes once deployed: the module's code against the v4 artifact with this Safe, this token and its delay as immutables, its
  * safe() and token(), its delay against the settings, and code at the Safe. Then, always: the Safe has enabled the module, the module's
  * payer is the sending account, that account is no owner of the Safe, the module lets out no more a day than the settings say (a thief
  * with the payout key is stopped by the module alone, so a looser limit there is an owner's mistake), the module is not paused.

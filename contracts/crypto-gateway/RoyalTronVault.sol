@@ -341,7 +341,7 @@ contract RoyalTronVault {
     }
 
     function capAt(uint256 balance, uint16 bps, uint128 ceiling) private pure returns (uint256) {
-        // Split before multiplying so that even a uint256 balance cannot overflow.
+        // Split before multiplying so that no amount can overflow here.
         uint256 scaled = balance / 10_000 * bps + (balance % 10_000) * bps / 10_000;
         return scaled < ceiling ? scaled : ceiling;
     }
@@ -349,10 +349,12 @@ contract RoyalTronVault {
     function capacity(Desk memory d, bytes32 player, bytes32 id, uint256 balance) private view returns (Capacity memory q) {
         Limits memory policy = limits;
         Tally memory t = tally(d.cursor, tag(player), tag(id));
+        // The shares are of the money of the day, as in RoyalSafePayoutModule: what the vault holds and what it paid within 24 hours.
+        uint256 base = balance + t.casino;
         q.minimum = policy.minimum;
-        q.maximum = capAt(balance, policy.singleBps, policy.maximum);
-        q.playerDay = capAt(balance, policy.playerBps, policy.playerDay);
-        q.casinoDay = capAt(balance, policy.casinoBps, policy.casinoDay);
+        q.maximum = capAt(base, policy.singleBps, policy.maximum);
+        q.playerDay = capAt(base, policy.playerBps, policy.playerDay);
+        q.casinoDay = capAt(base, policy.casinoBps, policy.casinoDay);
         q.playerLeft = remaining(q.playerDay, t.player);
         q.casinoLeft = remaining(q.casinoDay, t.casino);
         // Paid money has already left the vault. Subtract the reserve only from the current balance.

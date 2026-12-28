@@ -76,7 +76,7 @@ async function launched(t: TestContext, o: { rehearsal?: boolean; trial?: boolea
   return { ...f, before, payerPauses, direct, deposits, op, sign, does, later, pays, view, lines, said, sent, phoneSent };
 }
 const limitsOf = (change: Partial<Record<'maximum' | 'playerDay' | 'casinoDay', bigint>> = {}): Limits =>
-  [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 100n * USD, 1n, 2000n, 2000n, 2500n];
+  [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 100n * USD, 1n, 5000n, 5000n, 5000n];
 
 test('bnb: new limits in a coin of 18 digits are asked, read back and applied as typed, and the fees are named in BNB', async t => {
   const f = await fixture(t, { usdt: 'bnb' }), { keys, node, plan, service } = f, lines: string[] = [], raw = 10n ** 18n;
@@ -111,7 +111,7 @@ test('pause, resume and apply: the phone only signs, the one-time key sends, and
   const f = await launched(t), { module, safe } = f.plan.at, before = f.sent();
   assert.equal(await f.pays(), true);
   assert.equal(await f.op('status'), 'status');
-  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Собирает пополнения: 0x\w+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 20% денег Safe/);
+  assert.match(f.said(), /Модуль работает\n +Ключ выводов: 0x.+\n +Собирает пополнения: 0x\w+\n +Один вывод: от 1 USDC до 2 000 USDC, не больше 50% денег Safe/);
   assert.doesNotMatch(f.said(), /ВНИМАНИЕ|Запланировано/);
   // Asked for: a file and the steps for the phone, nothing sent, even with the key at hand.
   assert.equal(await f.op('pause', [], f.keys.deployer), 'sign');
@@ -161,9 +161,9 @@ test('pause, resume and apply: the phone only signs, the one-time key sends, and
 
 test('limits: what changes is said number by number, a bigger common limit asks for the server first, a scheduled change is replaced or cancelled', async t => {
   const f = await launched(t);
-  assert.equal(await f.op('limits', ['casinoDay=3000', 'playerPercent=22.5']), 'sign');
-  assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 100n * USD, 1n, 2000n, 2250n, 2500n]), 1n));
-  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 3 000 USDC.',
+  assert.equal(await f.op('limits', ['casinoDay=3000', 'casinoPercent=62.5']), 'sign');
+  assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 100n * USD, 1n, 5000n, 5000n, 6250n]), 1n));
+  for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на всех за 24 часа: было 50%, станет 62,5%', 'Если ключ выводов украдут, за 24 часа из этого Safe уйдёт не больше 3 000 USDC.',
     'поставь на сервере в файле сетей payout.casinoDailyUnits "3000000000"']) assert.ok(f.said().includes(line), line + '\n' + f.said());
   assert.equal(f.lines.filter(l => l.includes(': было ')).length, 2);
   assert.equal(await f.op('limits', ['maximum=1500']), 'sign');
@@ -199,7 +199,7 @@ test('limits: what changes is said number by number, a bigger common limit asks 
   assert.equal(await f.view(MODULE_SELECTORS.limits), '0x' + limitsOf({ maximum: 1500n * USD, casinoDay: 3000n * USD }).map(pad).join(''));
 });
 
-test('from the trial to the start: the command of the documents, and a fifth of the Safe goes out in a day, without money of the casino', async t => {
+test('from the trial to the start: the command of the documents, and at most half of the money of the day goes out, without money of the casino', async t => {
   const f = await launched(t, { trial: true, money: 250n }), pays = (amount: bigint) => f.pays(f.keys.payer, amount);
   assert.deepEqual([await pays(20n), await pays(20n), await pays(20n)], [true, true, false], 'no more than 50 USDC a day');
   const command = /safe-operation\.ts ~\/royal-launch\/launch\.json (limits [^\n]+)/.exec(readFileSync('docs/crypto-gateway-mainnet-limits.md', 'utf8'))![1];
@@ -209,13 +209,11 @@ test('from the trial to the start: the command of the documents, and a fifth of 
   await f.later(DAY);
   await f.does('apply');
   assert.equal(await f.view(MODULE_SELECTORS.limits), '0x' + limitsOf().map(pad).join(''));
-  // 210 USDC of deposits: the smallest payout of 50 waits until the Safe holds 250.
-  assert.equal(await pays(50n), false);
-  await f.deposits(40n);
-  assert.deepEqual([await pays(50n), await pays(50n)], [true, false]);
+  // 210 USDC of deposits: half of them, however it is split. 100 USDC never leave.
+  assert.deepEqual([await pays(106n), await pays(50n), await pays(55n), await pays(1n)], [false, true, true, false]);
   await f.later(DAY);
-  await f.deposits(800n);
-  assert.deepEqual([await pays(201n), await pays(200n), await pays(50n)], [false, true, false], '1 000 USDC in the Safe');
+  await f.deposits(895n);
+  assert.deepEqual([await pays(501n), await pays(200n), await pays(300n), await pays(1n)], [false, true, true, false], '1 000 USDC in the Safe');
 });
 
 test('a paused module: new limits leave it paused, resume takes them along, a pause drops what was scheduled', async t => {
@@ -439,7 +437,7 @@ test('a plain resume over a scheduled reduction says what is lost and how to kee
   assert.doesNotMatch(f.said(), /пропадут/);
   // Only what is not named again is lost.
   assert.equal(await f.op('resume', ['casinoDay=600', 'playerDay=500', 'maximum=499.5', 'withdrawals=2']), 'sign');
-  assert.match(f.said(), /пропадут:\n +все игроки за 24 часа: было 2 000 USDC, станет 500 USDC\n +доля денег Safe на один вывод: было 20%, станет 12,25%\n/);
+  assert.match(f.said(), /пропадут:\n +все игроки за 24 часа: было 2 000 USDC, станет 500 USDC\n +доля денег Safe на один вывод: было 50%, станет 12,25%\n/);
 });
 
 test('a provider that fails for a moment, or does not say the price, does not stop a pause', async t => {
@@ -546,7 +544,7 @@ test('the limits as typed: names of the settings file, one number each, nothing 
 test('limits the module would refuse are refused before the phone is asked', async t => {
   const f = await launched(t), asked = f.service.asked.length;
   for (const [change, error] of [['maximum=3000', /maximum не может быть больше playerDay/], ['minimum=2001', /не больше maximum/], ['casinoDay=1999', /playerDay не может быть больше casinoDay/],
-    ['singlePercent=21', /не больше playerPercent/], ['casinoPercent=101', /а тот больше 100/], ['reserve=0', /reserve должен быть больше нуля/]] as const) {
+    ['singlePercent=51', /не больше playerPercent/], ['casinoPercent=101', /а тот больше 100/], ['reserve=0', /reserve должен быть больше нуля/]] as const) {
     await assert.rejects(f.op('limits', [change]), (e: unknown) => e instanceof UsageError && error.test((e as Error).message) && /Ничего не подписывай/.test((e as Error).message));
   }
   assert.equal(f.service.asked.length, asked);
