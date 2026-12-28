@@ -618,10 +618,10 @@
       "sha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
     },
     "src/shared/cashBalance.ts": {
-      "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
+      "commit": "18f3f3e04850880e1def64889784cf4f60ff11d9",
       "path": "src/shared/cashBalance.ts",
-      "baseSha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb",
-      "sha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb"
+      "baseSha256": "28d823c78eeb14c1402be43382eae9663fcb702a19ca8a7694d17cee3f618a51",
+      "sha256": "28d823c78eeb14c1402be43382eae9663fcb702a19ca8a7694d17cee3f618a51"
     },
     "src/shared/casinoSessions.ts": {
       "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
