@@ -37,6 +37,8 @@ const num = (value: unknown) => value === null || value === undefined ? null : N
 /** Players whose games use the money of the cashier: they get free spins, but never a percent of a deposit on top of real money. */
 export type PromoCash = { active(accountId: string): boolean; deposits(accountId: string, since: number): Promise<{ id: string; cents: number; at: number }[]> };
 const PERCENT_CLOSED = 'Этот промокод добавляет процент к пополнению. На деньги кассы такие бонусы не начисляются.';
+/** Why a code of a percent ended before its time: the first deposit through the cashier moved the player to real money. */
+const CASH_BALANCE = 'cash_balance';
 
 export type PromoMessage = { promo: PlayerPromo; email: string; name: string; unsubscribeToken: string };
 
@@ -104,11 +106,14 @@ export class PromoStore {
       freeSpinCount: num(row.free_spin_count), freeSpinStakeUnits: row.free_spin_stake_units ?? null, bonusPercent: num(row.bonus_percent),
       maxBonusCents: num(row.max_bonus_cents), minDepositCents: Number(row.min_deposit_cents), maxDepositCents: num(row.max_deposit_cents),
       depositWindowHours: num(row.deposit_window_hours), validUntil: Number(row.expires_at), activatedAt: num(row.activated_at),
-      depositDeadline: num(row.deposit_deadline), rewardedAt: num(row.rewarded_at), rewardGrantId: row.reward_grant_id ?? null, bonusCents: num(row.bonus_cents) };
+      depositDeadline: num(row.deposit_deadline), rewardedAt: num(row.rewarded_at), rewardGrantId: row.reward_grant_id ?? null, bonusCents: num(row.bonus_cents),
+      ...(row.closed_reason === CASH_BALANCE ? { cashClosedAt: Number(row.updated_at) } : {}) };
   }
   private select(where: string) {
     return `SELECT p.*,c.title,c.description,c.free_spin_count,c.free_spin_stake_units,c.bonus_percent,c.max_bonus_cents,c.min_deposit_cents,
-      c.max_deposit_cents,c.deposit_window_hours,c.state AS campaign_state FROM promo_codes p JOIN promo_campaigns c ON c.id=p.campaign_id WHERE ${where}`;
+      c.max_deposit_cents,c.deposit_window_hours,c.state AS campaign_state,
+      CASE WHEN p.status='expired' THEN (SELECT e.details->>'reason' FROM promo_code_events e WHERE e.promo_code_id=p.id AND e.event='expired' ORDER BY e.seq DESC LIMIT 1) END AS closed_reason
+      FROM promo_codes p JOIN promo_campaigns c ON c.id=p.campaign_id WHERE ${where}`;
   }
 
   // ---- Administration ----
@@ -342,6 +347,7 @@ export class PromoStore {
       if (row.status === 'activated') return { promo: this.playerPromo(row), outcome: 'already_activated' as const };
       if (row.status === 'rewarded' && 'token' in selector) return { promo: this.playerPromo(row), outcome: 'rewarded' as const };
       if (row.status === 'rewarded') fail(409, 'Этот промокод уже использован.');
+      if (row.closed_reason === CASH_BALANCE) fail(409, PERCENT_CLOSED);
       if (row.status === 'expired') fail(410, 'Срок этого промокода истёк.');
       // The expiry sweep records the event; a failed request rolls its own writes back.
       if (Number(row.expires_at) <= now) fail(410, 'Срок этого промокода истёк.');
@@ -410,7 +416,11 @@ export class PromoStore {
       if (d.at > until || !enough(d.cents) || await this.db.prepare('SELECT 1 FROM promo_codes WHERE deposit_operation_id=?').get(d.id)) continue;
       deposit = { operation_id: d.id, amount: d.cents, at: d.at }; break;
     }
-    if (!deposit) return false;
+    if (!deposit) {
+      // No deposit of this player can earn the percent any more, so the code says so at once instead of waiting for its window to close.
+      if (row.type === 'deposit_bonus' && this.options.cash?.active(row.account_id)) await this.move(row as any, ['activated'], 'expired', 'expired', { reason: CASH_BALANCE });
+      return false;
+    }
     const amount = Number(deposit.amount);
     if (row.type === 'freespin_after_dep') {
       await this.grantSpins(row, { depositOperationId: deposit.operation_id, depositCents: amount }, ',deposit_operation_id=?', [deposit.operation_id]);

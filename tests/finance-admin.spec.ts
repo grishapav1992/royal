@@ -1380,6 +1380,8 @@ test('owner previews a level range and confirms only the selected players, inclu
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await button('Выдать 2 игрокам').click();
   await expect(dialog).toContainText('Всего фриспинов100');
+  await expect(dialog).toContainText('выигрыш настоящий, его можно вывести: до 50 $ в сутки на всех вместе');
+  await expect(dialog).not.toContainText('Только для тестового баланса');
   await expect(dialog).toContainText('10,00 USDT');
   await button('Назад к списку').click();
   await expect(first).toBeChecked(); await to.fill('38');

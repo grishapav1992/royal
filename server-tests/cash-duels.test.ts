@@ -154,6 +154,43 @@ scenario('a player who pays in between an agreement and its start is refused wit
   assert.deepEqual([await f.test(f.b), await f.money(f.b)], [100, 20]);
 });
 
+scenario('an offer made on the test balance never becomes a stake of the money that arrived later', { cash: { a: 0, b: 50 }, play: { a: 100, b: 100 } }, async f => {
+  const service = virtualPvpCommand(f.duels.pvp, f.duels), sync = () => service(f.a, 'pvp-sync', { roomId: ROOM, people: f.people });
+  const table = () => f.duels.command(f.aa, { id: randomUUID(), action: 'invite', gameId: 'durak', targetId: null, stakeUnits: units(10) }, f.now());
+  const untouched = async (cash: number) => assert.deepEqual([await f.money(f.a), await f.test(f.a), await f.money(f.b), await f.test(f.b)], [cash, 100, 50, 100]);
+  const offer = (await table()).active!;
+  await f.deposit(f.a, 20);
+  // Both use the money of the cashier now, and the hall has not looked yet.
+  await assert.rejects(f.answer(offer.id), refused(/Баланс для игр сменился у одного из игроков/));
+  assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active!.status, 'open', 'a refusal changes nothing');
+  assert.equal((await sync()).value.matches.length, 0);
+  const seen = (await f.duels.pvp.snapshot(f.aa, f.now())).active!; assert.deepEqual([seen.id, seen.status, seen.reason], [offer.id, 'cancelled', 'cancel']);
+  await untouched(20);
+  // The next offer is for the new balance and is played with it.
+  const next = (await table()).active!; await sync(); await f.answer(next.id); await f.ready(next.id, f.aa);
+  assert.equal((await f.ready(next.id, f.bb)).active!.status, 'playing'); assert.deepEqual([await f.money(f.a), await f.test(f.a), await f.money(f.b)], [10, 100, 40]);
+  await sync(); assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active!.status, 'playing', 'a match with its stakes goes on');
+});
+
+scenario('two players who agreed on the test balance and were ready are not charged after their first deposits', { play: { a: 100, b: 100 } }, async f => {
+  const agreed = (await f.ask(10)).active!.id; await f.answer(agreed); await f.ready(agreed, f.aa);
+  await f.deposit(f.a, 20); await f.deposit(f.b, 20);
+  await assert.rejects(f.ready(agreed, f.bb), refused(/Баланс для игр сменился/));
+  await f.duels.dropChanged(ROOM, f.now());
+  assert.equal((await f.duels.pvp.snapshot(f.bb, f.now())).active!.status, 'cancelled');
+  assert.deepEqual([await f.money(f.a), await f.money(f.b), await f.test(f.a), await f.test(f.b)], [20, 20, 100, 100]);
+  // The invited player alone has moved: the one who waits is told at once.
+  const third = await f.ask(5); await f.duels.dropChanged(ROOM, f.now()); assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active!.id, third.active!.id, 'an offer on the same balance stays');
+  assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active!.status, 'open');
+});
+
+scenario('an offer from a page that still shows the other balance is refused', { cash: { a: 50, b: 50 } }, async f => {
+  const offer = (shown?: 'cash' | 'play') => f.duels.command(f.aa, { id: randomUUID(), action: 'invite', gameId: 'durak', targetId: null, stakeUnits: units(10) }, f.now(), undefined, shown);
+  await assert.rejects(offer('play'), refused(/Баланс для игр сменился/));
+  assert.equal((await f.game.prepare('SELECT 1 FROM pvp_matches').all()).length, 0); assert.equal((await f.game.prepare('SELECT 1 FROM cash_pvp_offers').all()).length, 0);
+  assert.equal((await offer('cash')).active!.status, 'open');
+});
+
 scenario('a stake is at most 50 $', { cash: { a: 300, b: 300 } }, async f => {
   await assert.rejects(f.ask(50.1), refused(/до 50 \$/));
   assert.equal((await f.duels.pvp.snapshot(f.aa, f.now())).active, null);

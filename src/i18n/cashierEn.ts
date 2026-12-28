@@ -266,6 +266,7 @@ export const cashierEnglish: Record<string, string> = {
   'Вывод не создан. Деньги на балансе, попробуй ещё раз.': 'The withdrawal was not created. The money is on your balance, try again.',
   'Касса не ответила. Проверь статус чуть позже.': 'The cashier did not answer. Check the status a little later.',
   'Не удалось подтвердить операцию. Повтори запрос.': 'The operation could not be confirmed. Repeat the request.',
+  'Баланс для игр сменился. Проверь ставку и подтверди готовность ещё раз.': 'The balance for games has changed. Check the stake and confirm that you are ready again.',
   'Баланс для игр сменился. Обнови страницу. Ставка не принята.': 'The balance for games has changed. Refresh the page. The bet was not accepted.',
   'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.': 'This bet was already made on the previous balance. Your cashier money was not touched, make a new bet.',
   'Баланс сменился. Штраф не оплачен, деньги не списаны. Проверь баланс и оплати ещё раз.': 'Your balance changed. The fine was not paid and nothing was charged. Check your balance and pay again.',

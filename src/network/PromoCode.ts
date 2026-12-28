@@ -58,6 +58,8 @@ export async function redeemPromoSurely(accountId: string, code: string): Promis
 
 export function promoAnswer({ promo, outcome }: PromoRedeemResult) {
   if (outcome === 'rewarded') return promo.freeSpinCount ? tr`Готово: ${promo.freeSpinCount} спинов ждут в «Моих наградах».` : t('Готово: награда начислена.');
+  if (promo.type === 'deposit_bonus') return outcome === 'already_activated' ? t('Этот код уже активирован. Пополнение через кассу для него не считается.')
+    : tr`Код принят. Процент начислится, если пополнить тестовый баланс до ${promoDate(promo.depositDeadline!)}. Пополнение через кассу не считается.`;
   return outcome === 'already_activated' ? t('Этот код уже активирован и ждёт пополнения.')
     : tr`Код принят. Пополни игровой баланс до ${promoDate(promo.depositDeadline!)}, и награда начислится автоматически.`;
 }

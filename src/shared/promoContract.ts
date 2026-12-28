@@ -56,6 +56,8 @@ export type PlayerPromo = PromoTerms & {
   rewardedAt: number | null;
   rewardGrantId: string | null;
   bonusCents: number | null;
+  /** A code of a percent that ended because the player's money comes from the cashier now, and when. */
+  cashClosedAt?: number;
 };
 /** grantCodes maps every promo spin package of the player to its word, including packages of promos no longer listed. */
 export type PlayerPromoList = { promos: PlayerPromo[]; grantCodes: Record<string, string> };
@@ -126,6 +128,7 @@ export function validPlayerPromo(value: unknown): value is PlayerPromo {
     && (PROMO_TYPES as readonly unknown[]).includes(value.type) && (PROMO_STATUSES as readonly unknown[]).includes(value.status)
     && typeof value.title === 'string' && typeof value.description === 'string' && Number.isSafeInteger(value.validUntil)
     && (value.fromChest === undefined || typeof value.fromChest === 'boolean')
+    && (value.cashClosedAt === undefined || Number.isSafeInteger(value.cashClosedAt))
     && (value.rewardGrantId === null || promoUuid(value.rewardGrantId));
 }
 export function validDailyChest(value: unknown): value is DailyChest {
