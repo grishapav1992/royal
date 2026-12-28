@@ -19,7 +19,7 @@
 
 Не проверено на бою: сам лимит в кабинете после входа владельца, отказ игроку сверх процента, новые контракты в общей сети.
 
-Откат: сначала зеркало из `2bb0fbc2ee8feee33847729d9193df51fba8c7ed`, затем `python3 deploy.py rollback` в `/opt/royal-releases/payout-percent-host-20261228-v1` и `python3 install.py rollback` в `/opt/royal-releases/payout-percent-20261228-v1`. Базу не восстанавливать: прежняя касса работает рядом с новым лимитом, но не считает его. Проверки: [касса](releases/payout-percent-20261228-v1/verification.json), [игровой сервер](releases/payout-percent-host-20261228-v1/verification.json).
+Откат: сначала зеркало из `2bb0fbc2ee8feee33847729d9193df51fba8c7ed`, затем касса (`python3 install.py rollback` в `/opt/royal-releases/payout-percent-20261228-v1`), затем игровой сервер (`python3 deploy.py rollback` в `/opt/royal-releases/payout-percent-host-20261228-v1`): касса поставлена последней и сверяет исходники на сервере. Базу не восстанавливать: прежняя касса работает рядом с новым лимитом, но не считает его. Проверки: [касса](releases/payout-percent-20261228-v1/verification.json), [игровой сервер](releases/payout-percent-host-20261228-v1/verification.json).
 
 ## Игры с соперником, подарки, опыт и штраф на деньги кассы, 28 декабря 2026
 
