@@ -15,7 +15,7 @@ await page.locator('#login-button').click();
  // A host from before the mode screen asks for the mode only after sign-in.
  await expect.poll(async()=>{
   if(await character.isVisible())return true;
-  const adult=page.locator('#entry-adult-yes');if(await adult.isVisible()&&await adult.isEnabled())await adult.click();
+  const adult=page.locator('#entry-adult-yes');if(await adult.isVisible()&&await adult.isEnabled({timeout:500}).catch(()=>false))await adult.click(); // the card can close between the two looks
   if(await club.isVisible()&&await club.isEnabled()&&await club.getAttribute('aria-pressed')!=='true')await club.click();
   return false;
  },{timeout:30000}).toBe(true);

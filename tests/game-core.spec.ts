@@ -36,7 +36,7 @@ test('changing a slot theme preserves symbol identities, the settled balance and
   await page.locator('#coins-theme').selectOption('classic');
   await expect(page.locator('.coins-reels span')).toHaveText(symbolIds.map(id => COINS_THEMES[0].symbols[id]));
   await expect(page.locator('#coins-balance')).toHaveText(result.wallet.balance.toLocaleString('ru-RU'));
-  await expect(page.locator('.coins-rules')).toContainText('Оформление не меняет правила и выплаты');
+  await expect(page.locator('.coins-rules')).toContainText('Три одинаковых: ×12. Два одинаковых: ставка вернётся.');
   expect(requests).toBe(1);
 });
 

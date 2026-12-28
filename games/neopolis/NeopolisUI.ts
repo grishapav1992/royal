@@ -1,5 +1,5 @@
+import {shortRulesHtml} from '../../src/ui/shortRules';
 import {syncStakeSelect} from '../../src/ui/stakeSelection';
-import {stakeRulesHtml} from '../../src/ui/stakeRules';
 import {confirmedPayout} from '../../src/shared/roundPrecision';
 import {ROYAL_GAME_BETS as NEOPOLIS_BETS, gameBetCents} from '../../src/shared/gameStakes';
 import { readGameHost } from '../../src/modules/GameHostContract';
@@ -602,9 +602,11 @@ export class NeopolisUI {
     this.stopAuto(); this.toggleAuto(false); this.dialog.dataset.view = 'rules'; this.placeCover();
     const c = this.copy, pay = (value: number) => value.toLocaleString(this.services.i18n.locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
     this.find('dialog-body').innerHTML = '<span class="np-dialog-kicker">ROYAL ORIGINALS / NEOPOLIS</span><h2>' + c.rules + '</h2>'
-      + stakeRulesHtml() + [c.rulesBase,c.rulesTeam,c.rulesHeroes,this.legacy ? c.rulesLegacy : c.rulesBoss,c.rulesMoney,c.autoHelp].map(text => '<p>' + text + '</p>').join('') + '<p class="np-credits">' + c.audioCredits + '</p>'
-      + '<h3>' + (this.stakeLocked ? c.bonusPayouts : c.payouts) + '</h3><table><thead><tr><th>' + c.symbol + '</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>'
-      + neopolisPaytable(this.session?.state === 'active' ? this.view!.version : 4, this.session?.state === 'active' ? this.view!.origin : this.team).map((pays, index) => '<tr><th>' + symbolArt(index) + c[('symbol' + index) as keyof typeof c] + '</th>' + pays.map(value => '<td>×' + pay(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+      + shortRulesHtml({ steps: [c.rulesBase, c.rulesTeam, c.rulesPowers, c.rulesBoss].map(line => [line, line] as const),
+        tableHtml: '<h3>' + (this.stakeLocked ? c.bonusPayouts : c.payouts) + '</h3><table><thead><tr><th>' + c.symbol + '</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>'
+      + neopolisPaytable(this.session?.state === 'active' ? this.view!.version : 4, this.session?.state === 'active' ? this.view!.origin : this.team).map((pays, index) => '<tr><th>' + symbolArt(index) + c[('symbol' + index) as keyof typeof c] + '</th>' + pays.map(value => '<td>×' + pay(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table>',
+        more: [c.rulesHeroes, this.legacy ? c.rulesLegacy : c.rulesFight, c.rulesProgress, c.rulesMoney].map(line => [line, line] as const),
+        moreHtml: '<p class="np-credits">' + c.audioCredits + '</p>' });
     if (!this.dialog.open) this.dialog.showModal(); this.updatePause(); this.controls();
   }
   pause() { this.paused = true; this.updatePause(); this.controls(); }
