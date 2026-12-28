@@ -1,6 +1,6 @@
-import {defineConfig} from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const origin='http://localhost:5227';
-export default defineConfig({
+export default russianPages({
   testDir:'./tests',testMatch:'temple-layout.spec.ts',workers:1,timeout:90000,
   outputDir:'artifacts/work/temple-layout/browser',
   use:{baseURL:origin,channel:'chrome',viewport:{width:1440,height:1000},screenshot:'only-on-failure'},

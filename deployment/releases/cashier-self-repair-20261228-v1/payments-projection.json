@@ -1,0 +1,695 @@
+{
+  "format": 1,
+  "productionCommit": "d88a9b840d32a007a1ee660bc5e6f7017d18530f",
+  "entries": [
+    "server/payments/index.ts"
+  ],
+  "files": {
+    "package.json": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "package.json",
+      "baseSha256": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+      "sha256": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17"
+    },
+    "server/admin/nileGamesReport.ts": {
+      "commit": "e72dc4a461a446410a8530cc7a929ebc4227aff7",
+      "path": "server/admin/nileGamesReport.ts",
+      "baseSha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7",
+      "sha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7"
+    },
+    "server/admin/paymentFinance.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/admin/paymentFinance.ts",
+      "baseSha256": "69c262254a27d69027d87d0f3f9d5ebaccfbcfdf4904378cc0cfee8e3f99a918",
+      "sha256": "69c262254a27d69027d87d0f3f9d5ebaccfbcfdf4904378cc0cfee8e3f99a918"
+    },
+    "server/admin/report.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/admin/report.ts",
+      "baseSha256": "4e8544fc4d9d3a6bfe7aaaa3d1667aca4906997e5c890bae81f6aa5d320d9ead",
+      "sha256": "4e8544fc4d9d3a6bfe7aaaa3d1667aca4906997e5c890bae81f6aa5d320d9ead"
+    },
+    "server/admin/validation.ts": {
+      "commit": "3e7bbc766b34a1a70b39b3cf091753c54851c179",
+      "path": "server/admin/validation.ts",
+      "baseSha256": "2cbc99ca7cad6993f1203fc2375b202025ebf9561a05770f995f2760fdb9c71d",
+      "sha256": "2cbc99ca7cad6993f1203fc2375b202025ebf9561a05770f995f2760fdb9c71d"
+    },
+    "server/chain-gateway/address-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/address-schema.ts",
+      "baseSha256": "3eb6f638d1884e1cf621bab202abc08ae2eb758bcb666792a53b50ccb42e8bc1",
+      "sha256": "3eb6f638d1884e1cf621bab202abc08ae2eb758bcb666792a53b50ccb42e8bc1"
+    },
+    "server/chain-gateway/address.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/address.ts",
+      "baseSha256": "4bd3f14eba9f0b1cb9eb40fe9a81a09d5956a7b5c215b960595bba452b61b083",
+      "sha256": "4bd3f14eba9f0b1cb9eb40fe9a81a09d5956a7b5c215b960595bba452b61b083"
+    },
+    "server/chain-gateway/alert-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/alert-schema.ts",
+      "baseSha256": "60b0ed435bf33a6ca6fe68fdee68657480af757dc7b0d4a6bdd464a1e8173ec2",
+      "sha256": "60b0ed435bf33a6ca6fe68fdee68657480af757dc7b0d4a6bdd464a1e8173ec2"
+    },
+    "server/chain-gateway/casino-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/casino-schema.ts",
+      "baseSha256": "4ab379e4f4a1855e0b6a3044f720aa8b3249a0e4d2a7f0a638efa706eded4692",
+      "sha256": "4ab379e4f4a1855e0b6a3044f720aa8b3249a0e4d2a7f0a638efa706eded4692"
+    },
+    "server/chain-gateway/casino.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/casino.ts",
+      "baseSha256": "30cbb3f5701cdd2c5e617966db1a2d9eb25ea85c864321e1d9b853ddd9a81671",
+      "sha256": "30cbb3f5701cdd2c5e617966db1a2d9eb25ea85c864321e1d9b853ddd9a81671"
+    },
+    "server/chain-gateway/config.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/config.ts",
+      "baseSha256": "9e9a727ee3dc786f5e60ab0d57fa56bea43f998fef9af80fe10a268f1cf85167",
+      "sha256": "9e9a727ee3dc786f5e60ab0d57fa56bea43f998fef9af80fe10a268f1cf85167"
+    },
+    "server/chain-gateway/deposit-risk-schema.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/deposit-risk-schema.ts",
+      "baseSha256": "f0b954d22d0d6dff52a388080c19d0a97481790db85b0a2ce5f2d9b7f78c954a",
+      "sha256": "f0b954d22d0d6dff52a388080c19d0a97481790db85b0a2ce5f2d9b7f78c954a"
+    },
+    "server/chain-gateway/deposits.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/chain-gateway/deposits.ts",
+      "baseSha256": "18f7c99b3ca030d0331d187da2a4eefd2f697a302b797574ece3f52bc25b0215",
+      "sha256": "18f7c99b3ca030d0331d187da2a4eefd2f697a302b797574ece3f52bc25b0215"
+    },
+    "server/chain-gateway/family.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/family.ts",
+      "baseSha256": "9547b137623d83b8b83a00db61b6b78a2ed31fd45442de4e3f355960b3b4eb8b",
+      "sha256": "9547b137623d83b8b83a00db61b6b78a2ed31fd45442de4e3f355960b3b4eb8b"
+    },
+    "server/chain-gateway/finality-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/finality-schema.ts",
+      "baseSha256": "5362813c32192c9ce86b2f20b638fc352eb299177e904670d6997f437fb3c72c",
+      "sha256": "5362813c32192c9ce86b2f20b638fc352eb299177e904670d6997f437fb3c72c"
+    },
+    "server/chain-gateway/hold-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/hold-schema.ts",
+      "baseSha256": "7ed5dfeb96727972bfd770350d70683c16439d5c729bcb756a1dfe7b86828608",
+      "sha256": "7ed5dfeb96727972bfd770350d70683c16439d5c729bcb756a1dfe7b86828608"
+    },
+    "server/chain-gateway/keccak.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/keccak.ts",
+      "baseSha256": "756af8bd0ce1c2fe428376cdff4c6a18d19268c3a35c43b5a8bf288211f38b22",
+      "sha256": "756af8bd0ce1c2fe428376cdff4c6a18d19268c3a35c43b5a8bf288211f38b22"
+    },
+    "server/chain-gateway/ledger-environment.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/ledger-environment.ts",
+      "baseSha256": "95cdadd21959af59343d1860a184a14d1808caacbfabfb69bd05ae62ab856671",
+      "sha256": "95cdadd21959af59343d1860a184a14d1808caacbfabfb69bd05ae62ab856671"
+    },
+    "server/chain-gateway/life-schema.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/chain-gateway/life-schema.ts",
+      "baseSha256": "4ec82481db8933c972c940c5937d041b4e06706b015ba59f7c564caa3d82e8aa",
+      "sha256": "4ec82481db8933c972c940c5937d041b4e06706b015ba59f7c564caa3d82e8aa"
+    },
+    "server/chain-gateway/limits-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/limits-schema.ts",
+      "baseSha256": "9cb621056987b129b17ab41fa075c9db83e6198d305043c8afbf9a619da1e329",
+      "sha256": "9cb621056987b129b17ab41fa075c9db83e6198d305043c8afbf9a619da1e329"
+    },
+    "server/chain-gateway/limits.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/limits.ts",
+      "baseSha256": "19b2799a518f03ede0ded3384c917b652e99e00d0ff5440443074db6cebde013",
+      "sha256": "19b2799a518f03ede0ded3384c917b652e99e00d0ff5440443074db6cebde013"
+    },
+    "server/chain-gateway/notices.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/notices.ts",
+      "baseSha256": "eeb5819a1aeadea4d12002d5a5db0e05e5dcce7f0c5293c4a43471aee13911a9",
+      "sha256": "eeb5819a1aeadea4d12002d5a5db0e05e5dcce7f0c5293c4a43471aee13911a9"
+    },
+    "server/chain-gateway/payout-address-schema.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/payout-address-schema.ts",
+      "baseSha256": "56fb6c30bbacdf54ede40ce7a7276e9280722e5356076459a500517d7031d00a",
+      "sha256": "56fb6c30bbacdf54ede40ce7a7276e9280722e5356076459a500517d7031d00a"
+    },
+    "server/chain-gateway/payout-checks.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/payout-checks.ts",
+      "baseSha256": "5ea55e9e2cc40dca0983a417019f6d622de74ed01157d4a53ae9a6084ec8f029",
+      "sha256": "5ea55e9e2cc40dca0983a417019f6d622de74ed01157d4a53ae9a6084ec8f029"
+    },
+    "server/chain-gateway/payout-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/payout-schema.ts",
+      "baseSha256": "f8cf82b5b6c75ef755305063a98fac6983fe4031dcf797ed9f99e1d9930fcd68",
+      "sha256": "f8cf82b5b6c75ef755305063a98fac6983fe4031dcf797ed9f99e1d9930fcd68"
+    },
+    "server/chain-gateway/payouts.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/payouts.ts",
+      "baseSha256": "c67d3261eeb3e6978bb17f8467e83540b40ea83b7559a8583cacfcd1570131b1",
+      "sha256": "c67d3261eeb3e6978bb17f8467e83540b40ea83b7559a8583cacfcd1570131b1"
+    },
+    "server/chain-gateway/providers.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/providers.ts",
+      "baseSha256": "cb27f405f747748688016d4055d7c5dedc90e18d34f43f5b7356c1e4d705abd8",
+      "sha256": "cb27f405f747748688016d4055d7c5dedc90e18d34f43f5b7356c1e4d705abd8"
+    },
+    "server/chain-gateway/reserve.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/chain-gateway/reserve.ts",
+      "baseSha256": "1240b8879c64ff34613493e6256399b1d859b3771b4b8c9c330436d8cc46b330",
+      "sha256": "1240b8879c64ff34613493e6256399b1d859b3771b4b8c9c330436d8cc46b330"
+    },
+    "server/chain-gateway/return-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/return-schema.ts",
+      "baseSha256": "5d233317956c17677722a71245941ad8bf33f3fff9d8c108cdf5ad2f131e82e9",
+      "sha256": "5d233317956c17677722a71245941ad8bf33f3fff9d8c108cdf5ad2f131e82e9"
+    },
+    "server/chain-gateway/rlp.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/rlp.ts",
+      "baseSha256": "c6cd8b65354654eea491e70d2aaf9dc95525839abbc00b3dd5eda00e9bd28f22",
+      "sha256": "c6cd8b65354654eea491e70d2aaf9dc95525839abbc00b3dd5eda00e9bd28f22"
+    },
+    "server/chain-gateway/rpc.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/rpc.ts",
+      "baseSha256": "e7e1b3737dbd18f464224fd457396315c0f2574d16cbb583e5290901682e3efd",
+      "sha256": "e7e1b3737dbd18f464224fd457396315c0f2574d16cbb583e5290901682e3efd"
+    },
+    "server/chain-gateway/safe-owner.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/safe-owner.ts",
+      "baseSha256": "6edb054ad9dc5d8612f0c19cc56c48e77fcb73c5856d23ebc8f96ff965ca9274",
+      "sha256": "6edb054ad9dc5d8612f0c19cc56c48e77fcb73c5856d23ebc8f96ff965ca9274"
+    },
+    "server/chain-gateway/safe.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/safe.ts",
+      "baseSha256": "bad0f3baf693b87e4c174e9ea1d0fcc93ed7bf2d6a141eba25677292a7343e94",
+      "sha256": "bad0f3baf693b87e4c174e9ea1d0fcc93ed7bf2d6a141eba25677292a7343e94"
+    },
+    "server/chain-gateway/sanctions-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sanctions-schema.ts",
+      "baseSha256": "9ea19d485c2fbf30feeef87b16920ca404db762324ce80e731693493c95630d9",
+      "sha256": "9ea19d485c2fbf30feeef87b16920ca404db762324ce80e731693493c95630d9"
+    },
+    "server/chain-gateway/sanctions.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/sanctions.ts",
+      "baseSha256": "c5d135eb04fa32abea7bfafa76bd48380c1e959afa87e83e90de3d464537a602",
+      "sha256": "c5d135eb04fa32abea7bfafa76bd48380c1e959afa87e83e90de3d464537a602"
+    },
+    "server/chain-gateway/sender-schema.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/sender-schema.ts",
+      "baseSha256": "7fd032ec7becc982bc9b8984234dfa2c6337183582ff842fed50e37c1a5e6cf9",
+      "sha256": "7fd032ec7becc982bc9b8984234dfa2c6337183582ff842fed50e37c1a5e6cf9"
+    },
+    "server/chain-gateway/signer.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/signer.ts",
+      "baseSha256": "526aa8a0bb6190ed5333916b5b8683f13198c7cf540e0ce1e7835917e0b80930",
+      "sha256": "526aa8a0bb6190ed5333916b5b8683f13198c7cf540e0ce1e7835917e0b80930"
+    },
+    "server/chain-gateway/signing-server.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/signing-server.ts",
+      "baseSha256": "20481a13e16a7e9e2a2d1279bf28fc8e47bdd024885d7f753d45ce7e92954425",
+      "sha256": "20481a13e16a7e9e2a2d1279bf28fc8e47bdd024885d7f753d45ce7e92954425"
+    },
+    "server/chain-gateway/sweep-rpc.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/sweep-rpc.ts",
+      "baseSha256": "6ff87f08de744a48dcf9c938ad423b84db368111266fc3dbd0db81d6640b9c1c",
+      "sha256": "6ff87f08de744a48dcf9c938ad423b84db368111266fc3dbd0db81d6640b9c1c"
+    },
+    "server/chain-gateway/sweep-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sweep-schema.ts",
+      "baseSha256": "a2741c88be92e5adb2920560adc71367c416920dc47851bc8e40d5a08f63c528",
+      "sha256": "a2741c88be92e5adb2920560adc71367c416920dc47851bc8e40d5a08f63c528"
+    },
+    "server/chain-gateway/sweeps.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/sweeps.ts",
+      "baseSha256": "32a8a8bbb14a9469129ed2a9a934235dcb9ffdb2be24fd03d115d6adef0dda4e",
+      "sha256": "32a8a8bbb14a9469129ed2a9a934235dcb9ffdb2be24fd03d115d6adef0dda4e"
+    },
+    "server/chain-gateway/telegram.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/chain-gateway/telegram.ts",
+      "baseSha256": "c3db488a49f8de89b7eb98b8b3222330a0ccd8c908f9784bf6f085c73ded6531",
+      "sha256": "c3db488a49f8de89b7eb98b8b3222330a0ccd8c908f9784bf6f085c73ded6531"
+    },
+    "server/chain-gateway/transaction.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/transaction.ts",
+      "baseSha256": "67ab49c7ab18f8b46d10bb1bafc968af874878918c322b045baf990f73a52694",
+      "sha256": "67ab49c7ab18f8b46d10bb1bafc968af874878918c322b045baf990f73a52694"
+    },
+    "server/chain-gateway/tron-code.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/tron-code.ts",
+      "baseSha256": "38e79fd4e8fc9b305101b249da773dbf64706ed4b39f7be5e50356e609e0cbf8",
+      "sha256": "38e79fd4e8fc9b305101b249da773dbf64706ed4b39f7be5e50356e609e0cbf8"
+    },
+    "server/chain-gateway/tron-rpc.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/tron-rpc.ts",
+      "baseSha256": "af3bc7815e30bd883a27c4ac1497b3618c2dd6ed1177afb4e3b8ad9c17b99076",
+      "sha256": "af3bc7815e30bd883a27c4ac1497b3618c2dd6ed1177afb4e3b8ad9c17b99076"
+    },
+    "server/chain-gateway/tron-schema.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/tron-schema.ts",
+      "baseSha256": "10f2e312bb49e90835eedffdf7e5bab34b70401171bf073e61c7fc2fb989bb7b",
+      "sha256": "10f2e312bb49e90835eedffdf7e5bab34b70401171bf073e61c7fc2fb989bb7b"
+    },
+    "server/chain-gateway/tron.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/tron.ts",
+      "baseSha256": "57f74992324240512e10f2a97671dfabe0a1b778d0a766d6e849b82c7d1750b7",
+      "sha256": "57f74992324240512e10f2a97671dfabe0a1b778d0a766d6e849b82c7d1750b7"
+    },
+    "server/chain-gateway/turnkey.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/turnkey.ts",
+      "baseSha256": "99c19073361563bf90d3b1cf1484c67fb32cd2503cbaf1f5e606ae7958721c4a",
+      "sha256": "99c19073361563bf90d3b1cf1484c67fb32cd2503cbaf1f5e606ae7958721c4a"
+    },
+    "server/chain-gateway/usage-schema.ts": {
+      "commit": "90e4f6f71d840e22bd5d0bcf5c812ff287e7458f",
+      "path": "server/chain-gateway/usage-schema.ts",
+      "baseSha256": "8b087a9f0cd7c1f78a699706c2a1741996e42151f9cac6645c65475db9356c0c",
+      "sha256": "8b087a9f0cd7c1f78a699706c2a1741996e42151f9cac6645c65475db9356c0c"
+    },
+    "server/chain-gateway/vault-owner.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/vault-owner.ts",
+      "baseSha256": "de975eb988cc091bd5979ca9e03f069b102960e0fe14d080da44593d50f0b3cc",
+      "sha256": "de975eb988cc091bd5979ca9e03f069b102960e0fe14d080da44593d50f0b3cc"
+    },
+    "server/chain-gateway/vault.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/chain-gateway/vault.ts",
+      "baseSha256": "86471784bdf9883279963d4b75bc09d257af0b0c909773005f2927a6f2ffab14",
+      "sha256": "86471784bdf9883279963d4b75bc09d257af0b0c909773005f2927a6f2ffab14"
+    },
+    "server/chain-gateway/watch-schema.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/chain-gateway/watch-schema.ts",
+      "baseSha256": "4e63fc38ff478117fa2952bfbc7b9cc122a5e0930298b9ed153f1886a6f22430",
+      "sha256": "4e63fc38ff478117fa2952bfbc7b9cc122a5e0930298b9ed153f1886a6f22430"
+    },
+    "server/chain-gateway/writeoff-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/writeoff-schema.ts",
+      "baseSha256": "b8ad7ca436100fbdb31c526850c123969424001f06daee8d729a38bb229c9ff3",
+      "sha256": "b8ad7ca436100fbdb31c526850c123969424001f06daee8d729a38bb229c9ff3"
+    },
+    "server/chain-gateway/writeoff.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/writeoff.ts",
+      "baseSha256": "21653f19faaf9dc2297c76001c2796fadba6d72dd89a9d85d392df4d1c22c93a",
+      "sha256": "21653f19faaf9dc2297c76001c2796fadba6d72dd89a9d85d392df4d1c22c93a"
+    },
+    "server/crypto/amounts.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/crypto/amounts.ts",
+      "baseSha256": "39f818376ec1226cb5ffa8cef5d07ebd746c1e3329547b55504389b7495ebf9a",
+      "sha256": "39f818376ec1226cb5ffa8cef5d07ebd746c1e3329547b55504389b7495ebf9a"
+    },
+    "server/crypto/config.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/crypto/config.ts",
+      "baseSha256": "2c727623f6fcf3495fc45d2cc2b34a87e014026c4bed03f25a2efedb5971bba8",
+      "sha256": "2c727623f6fcf3495fc45d2cc2b34a87e014026c4bed03f25a2efedb5971bba8"
+    },
+    "server/crypto/store.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/crypto/store.ts",
+      "baseSha256": "56002bf648028164aca08fa7e26b7630e55fea40ae6ec171f2e0cd870809e117",
+      "sha256": "56002bf648028164aca08fa7e26b7630e55fea40ae6ec171f2e0cd870809e117"
+    },
+    "server/database-migrations.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/database-migrations.ts",
+      "baseSha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4",
+      "sha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4"
+    },
+    "server/database.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/database.ts",
+      "baseSha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
+      "sha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8"
+    },
+    "server/finance/pg-ledger-schema.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/finance/pg-ledger-schema.ts",
+      "baseSha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90",
+      "sha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90"
+    },
+    "server/listenHost.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/listenHost.ts",
+      "baseSha256": "0c21ee85e5d168ee46aee537f16b9ca359bf7b792fe7d078f32e4ff13842eab9",
+      "sha256": "0c21ee85e5d168ee46aee537f16b9ca359bf7b792fe7d078f32e4ff13842eab9"
+    },
+    "server/payments/app.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/payments/app.ts",
+      "baseSha256": "79a85cc5312a877bd5875130acf75d20a4dc7fed00b76ff59f94f76543a155cb",
+      "sha256": "eaffbf4e9a6476fa6f580a14a3d2b9c799545c8369724870ee9baeac871a25db",
+      "patches": [
+        {
+          "from": "import { installCors } from '../cors';\n",
+          "to": ""
+        },
+        {
+          "from": "  // The browser reaches the payment service through the API domain, so the same origin contract applies.\n  installCors(app);\n",
+          "to": ""
+        }
+      ]
+    },
+    "server/payments/check-settings.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "server/payments/check-settings.ts",
+      "baseSha256": "4fa77a6aad41fd484704dfc971c6a051c12c7fedd982278809289436cbaa3e36",
+      "sha256": "4fa77a6aad41fd484704dfc971c6a051c12c7fedd982278809289436cbaa3e36"
+    },
+    "server/payments/index.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/payments/index.ts",
+      "baseSha256": "ecaff9082ee43557c974dccee5d94c1a82b1f3d2252c47ac4b629dcc98fe3730",
+      "sha256": "ecaff9082ee43557c974dccee5d94c1a82b1f3d2252c47ac4b629dcc98fe3730"
+    },
+    "server/payments/outbox.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "server/payments/outbox.ts",
+      "baseSha256": "0e69149acca8d719933ca10dab41e059d1f5fc2792c7ca4d94ff97dea6334d6a",
+      "sha256": "0e69149acca8d719933ca10dab41e059d1f5fc2792c7ca4d94ff97dea6334d6a"
+    },
+    "server/payments/protocol.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/payments/protocol.ts",
+      "baseSha256": "7adc9a2bdacee27ed8b7c33b593e46ced92b7da6e163c22b677ad81643b89bb8",
+      "sha256": "102ac4b0dfba044b7b76a4bbb1ca91306f5765b1e40dd92d8e72bd8b1bb3b843",
+      "patches": [
+        {
+          "from": "\nexport type PaymentEvent = { event_id: string; user_id: string; payment_id: string; kind: 'deposit' | 'reserve' | 'paid' | 'refund' | 'adjustment';\n  currency: 'USDT'; scale: 6; deposit_amount: string; available_delta_units: string; reserved_delta_units: string; created_at: number };\n",
+          "to": "\nexport type PaymentEvent = { event_id: string; user_id: string; payment_id: string; kind: 'deposit' | 'reserve' | 'paid' | 'refund' | 'adjustment' | 'to-games' | 'from-games';\n  currency: 'USDT'; scale: 6; deposit_amount: string; available_delta_units: string; reserved_delta_units: string; created_at: number };\n"
+        },
+        {
+          "from": "  if (row.kind === 'refund') return available > 0n && reserved === -available;\n  return row.kind === 'paid' && available === 0n && reserved < 0n;\n",
+          "to": "  if (row.kind === 'refund') return available > 0n && reserved === -available;\n  // Money moved between the cashier and the games (server/cash): always whole cents, the only unit the games count in.\n  if (row.kind === 'to-games') return available < 0n && reserved === 0n && available % 10000n === 0n;\n  if (row.kind === 'from-games') return available > 0n && reserved === 0n && available % 10000n === 0n;\n  return row.kind === 'paid' && available === 0n && reserved < 0n;\n"
+        },
+        {
+          "from": "}\nexport function serviceSignature(secret: string, purpose: 'request' | 'event', timestamp: string, method: string, path: string, body: string) {\n  return createHmac('sha256', validateServiceSecret(secret)).update([purpose, timestamp, method, path, body].join('\\n')).digest('hex');\n}\nexport function verifyServiceSignature(secret: string, purpose: 'request' | 'event', timestamp: unknown, signature: unknown,\n  method: string, path: string, body: string, now = Date.now()) {\n",
+          "to": "}\n/** request: the game to the payment service; event: back; sign: the payment service to the own signing server (a secret of its own). */\nexport type ServicePurpose = 'request' | 'event' | 'sign';\nexport function serviceSignature(secret: string, purpose: ServicePurpose, timestamp: string, method: string, path: string, body: string) {\n  return createHmac('sha256', validateServiceSecret(secret)).update([purpose, timestamp, method, path, body].join('\\n')).digest('hex');\n}\nexport function verifyServiceSignature(secret: string, purpose: ServicePurpose, timestamp: unknown, signature: unknown,\n  method: string, path: string, body: string, now = Date.now()) {\n"
+        }
+      ]
+    },
+    "server/payments/pulse.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/payments/pulse.ts",
+      "baseSha256": "15d9948313e79eb0834ccb1f5e82efcf3ba33501f73976c49420425c746d5561",
+      "sha256": "15d9948313e79eb0834ccb1f5e82efcf3ba33501f73976c49420425c746d5561"
+    },
+    "server/payments/repair.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/payments/repair.ts",
+      "baseSha256": "8ad645963f7bbd489f5a53f82ee17b47123606e44616d8f7b7904f43d376bab3",
+      "sha256": "8ad645963f7bbd489f5a53f82ee17b47123606e44616d8f7b7904f43d376bab3"
+    },
+    "server/payments/runtime.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "server/payments/runtime.ts",
+      "baseSha256": "c0e07fcc69081cac291dc7cebd715e06af1c035b477ddfcedd0a4c3544805c4a",
+      "sha256": "c0e07fcc69081cac291dc7cebd715e06af1c035b477ddfcedd0a4c3544805c4a"
+    },
+    "server/payments/workers.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "server/payments/workers.ts",
+      "baseSha256": "c27fd926aeecfdc69de6766df30f5f874b989cbeee86d18052101ed1cd745d2c",
+      "sha256": "c27fd926aeecfdc69de6766df30f5f874b989cbeee86d18052101ed1cd745d2c"
+    },
+    "server/payout-signer/wire.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payout-signer/wire.ts",
+      "baseSha256": "dcf6dd7f7e23dd2691598adcf18f655f521bb6bdc10474950e0f95a7ad5ed42e",
+      "sha256": "dcf6dd7f7e23dd2691598adcf18f655f521bb6bdc10474950e0f95a7ad5ed42e"
+    },
+    "src/i18n/en.ts": {
+      "commit": "e6b432e3efe8a8d07144ef9dd76eddcc4ab2456f",
+      "path": "src/i18n/en.ts",
+      "baseSha256": "be57560fa5537b6d21f4e90fd917312c03e3b6f30a4643aa71bdd3773a4127d3",
+      "sha256": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+      "patches": [
+        {
+          "from": "  \"\u0411\u0410\u0420\u0425\u0410\u0422\u041d\u0410\u042f \u041a\u041e\u0420\u041e\u041d\u0410 \u00b7 14 \u041b\u0418\u041d\u0418\u0419\": \"VELVET CROWN \u00b7 14 LINES\",\n  \"\u041f\u0420\u0415\u041c\u042c\u0415\u0420\u0410 \u00b7 14 \u041b\u0418\u041d\u0418\u0419 \u00b7 \u0414\u041e 10 000\u00d7\": \"PREMIERE \u00b7 14 LINES \u00b7 UP TO 10,000\u00d7\",\n  \"\u041f\u041e\u041a\u0423\u041f\u041a\u0410 \u0411\u041e\u041d\u0423\u0421\u0410\": \"BONUS BUY\",\n  \"\u041f\u043e\u043a\u0443\u043f\u043a\u0430 \u0431\u043e\u043d\u0443\u0441\u0430 \u0438 \u0442\u0440\u0443\u043f\u043f\u0430\": \"Bonus buy and cast\",\n  \"\u041a\u0423\u041f\u0418\u0422\u042c\": \"BUY\",\n  \"\u0441\u0442\u0430\u0432\u043a\u0438\": \"stake\",\n  \"\u0417\u0432\u0451\u0437\u0434\u044b \u0432\u044b\u0445\u043e\u0434\u044f\u0442 \u0432 \u0431\u043e\u043d\u0443\u0441\u0435 \u0438 \u0434\u0435\u0440\u0436\u0430\u0442 \u0441\u0432\u043e\u0439 \u0431\u0430\u0440\u0430\u0431\u0430\u043d \u043a\u0430\u043a WILD\": \"Stars appear in the bonus and hold their reel as WILD\",\n  \"\u0417\u0432\u0435\u0437\u0434\u0430 \u0432\u0435\u0447\u0435\u0440\u0430\": \"Star of the evening\",\n  \"\u0417\u0412\u0415\u0417\u0414\u0410 \u0412\u0415\u0427\u0415\u0420\u0410\": \"STAR OF THE EVENING\",\n  \"\u041f\u042f\u0422\u042c \u0417\u0412\u0401\u0417\u0414 \u00b7 \u041e\u0414\u041d\u0410 \u0421\u0426\u0415\u041d\u0410\": \"FIVE STARS \u00b7 ONE STAGE\",\n  \"\u041a\u0443\u043f\u0438\u0442\u044c Spotlight\": \"Buy Spotlight\",\n  \"\u0420\u0435\u0436\u0438\u043c \u0441\u0442\u0430\u0432\u043a\u0438\": \"Stake mode\",\n  \"\u0417\u0412\u0401\u0417\u0414\u042b\": \"STARS\",\n  \"\u041d\u0410 \u0421\u0426\u0415\u041d\u0415\": \"ON STAGE\",\n  \"{0} / 5 \u0417\u0412\u0401\u0417\u0414\": \"{0} / 5 STARS\",\n  \"\u0420\u0435\u0436\u0438\u043c\u044b \u0438 \u0431\u043e\u043d\u0443\u0441\u044b\": \"Modes and bonuses\",\n  \"3 \u0441\u0430\u043c\u043e\u0446\u0432\u0435\u0442\u0430: 10 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"3 gems: 10 free spins\",\n  \"4 \u0441\u0430\u043c\u043e\u0446\u0432\u0435\u0442\u0430: Super Encore \u0441\u043e \u0437\u0432\u0435\u0437\u0434\u043e\u0439 \u043d\u0430 \u0441\u0442\u0430\u0440\u0442\u0435\": \"4 gems: Super Encore with a starting star\",\n  \"\u041f\u0443\u0442\u044c \u0434\u0440\u0430\u043a\u043e\u043d\u0430\": \"Dragon Path\",\n  \"\u0412\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0435 \u0441\u0442\u0430\u0432\u043a\u0438\": \"Virtual stakes\",\n  \"\u041e\u0433\u0440\u0430\u0431\u043b\u0435\u043d\u0438\u044f \u00b7 \u0411\u0430\u043d\u0434\u0430 2 \u0438\u0437 4 \u00b7 \u0420\u043e\u0437\u044b\u0441\u043a \u0434\u043e \u00d78\": \"Heists \u00b7 Crew of 2 \u00b7 Wanted up to \u00d78\",\n  \"243 \u043f\u0443\u0442\u0438 \u00b7 \u0428\u0435\u0439\u043a\u0435\u0440 \u00b7 \u0421\u043c\u0435\u043d\u0430 \u041c\u0438\u0440\u044b\": \"243 ways \u00b7 Shaker \u00b7 Mira's Shift\",\n  \"\u0412\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0439 \u0431\u0430\u043b\u0430\u043d\u0441\": \"Virtual balance\",\n  \"\u0412\u043e\u0437\u0432\u0440\u0430\u0442\": \"Return\",\n  \"\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0432\u044b\u0431\u043e\u0440 \u0441\u0442\u0430\u0432\u043a\u0438\": \"Quick stakes\",\n  \"\u0421\u0442\u0430\u0432\u043a\u0430 \u043e\u0442 0.10 \u0434\u043e 50.00\": \"Enter a stake from 0.10 to 50.00 with up to two decimal places\",\n  \"0,10\u2013100,00, \u0448\u0430\u0433 0,01\": \"0.10\u2013100.00, step 0.01\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e\": \"Free\",\n  \"\u0424\u0440\u0438\u0441\u043f\u0438\u043d\": \"Free spin\",\n  \"\u0421\u043a\u0440\u044b\u0442\u044c \u0433\u0435\u0440\u043e\u044f\": \"Hide character\",\n  \"\u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u0433\u0435\u0440\u043e\u044f\": \"Show character\",\n  \"\u041f\u0435\u0440\u0441\u043e\u043d\u0430\u0436\": \"Character\",\n  \"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u043d\u0434\u0430 \u0441 \u043f\u043e\u0441\u043e\u0445\u043e\u043c\": \"Panda master with a staff\",\n  \"\u041a\u0440\u0443\u0442\u0438 \u0431\u0430\u0440\u0430\u0431\u0430\u043d\u044b!\": \"Spin the reels!\",\n  \"\u0425\u0438-\u044f!\": \"Hi-yah!\",\n  \"\u0427\u0430\u0441\u0442\u0438\u0447\u043d\u044b\u0439 \u0432\u043e\u0437\u0432\u0440\u0430\u0442\": \"Partial return\",\n  \"\u0412\u043e\u0437\u0432\u0440\u0430\u0442 \u0441\u0442\u0430\u0432\u043a\u0438\": \"Stake returned\",\n  \"\u041e\u0442\u043b\u0438\u0447\u043d\u044b\u0439 \u0443\u0434\u0430\u0440!\": \"Great strike!\",\n  \"\u0411\u043e\u043d\u0443\u0441!\": \"Bonus!\",\n  \"\u0411\u043e\u043d\u0443\u0441 \u00d73!\": \"Bonus \u00d73!\",\n  \"\u0412\u044b\u0431\u0435\u0440\u0438 \u0442\u0430\u043b\u0438\u0441\u043c\u0430\u043d \u0440\u0430\u0443\u043d\u0434\u0430\": \"Choose the round talisman\",\n  \"\u041f\u0435\u0447\u0430\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440\u0430 \u043d\u0430 \u0440\u0430\u0443\u043d\u0434\": \"The master's seal on the round\",\n  \"\u0424\u0440\u0438\u0441\u043f\u0438\u043d \u00d7{0}: \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u043d\u044b\u0445 \u043b\u0438\u043d\u0438\u0439 {1}\": \"Free spin \u00d7{0}: {1} winning lines\",\n  \"{0}: \u0431\u0435\u0440\u0443!\": \"{0}: I'll take it!\",\n  \"\u0421\u0432\u044f\u0437\u044c \u043f\u0440\u0435\u0440\u0432\u0430\u043b\u0430\u0441\u044c\": \"Connection interrupted\",\n  \"\u0414\u043e\u0436\u0434\u0438\u0442\u0435\u0441\u044c \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0434\u0440\u0443\u0433\u043e\u0439 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u0438.\": \"Wait for the other operation to finish.\",\n  \"\u0412\u043e\u0439\u0434\u0438\u0442\u0435 \u0432 \u043a\u043b\u0443\u0431, \u0447\u0442\u043e\u0431\u044b \u0438\u0433\u0440\u0430\u0442\u044c.\": \"Sign in to the club to play.\",\n  \"\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 \u0438\u0433\u0440\u044b.\": \"Refresh the game state.\",\n  \"\u0414\u043b\u044f \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u0433\u043e \u0440\u0430\u0443\u043d\u0434\u0430 \u043d\u0443\u0436\u043d\u0430 \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f \u0438\u0433\u0440\u044b.\": \"This saved round requires a compatible game version.\",\n  \"\u0425\u043e\u0434 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435.\": \"Action not confirmed. Check the game state.\",\n  \"\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u0445\u043e\u0434\u2026\": \"Checking the action\u2026\",\n  \"\u041e\u0431\u043d\u043e\u0432\u043b\u044f\u0435\u043c \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435\u2026\": \"Syncing game state\u2026\",\n  \"\u0411\u043e\u043d\u0443\u0441\u043d\u043e\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u00d7{0}\": \"Bonus spin \u00d7{0}\",\n  \"\u0418\u0442\u043e\u0433 \u0431\u043e\u043d\u0443\u0441\u0430\": \"Bonus result\",\n  \"\u041b\u0438\u043d\u0438\u0438 \u0432\u044b\u043f\u043b\u0430\u0442\": \"Paylines\",\n  \"\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0430\u0432\u0442\u043e\u0438\u0433\u0440\u0443\": \"Start autoplay\",\n  \"\u041a\u043e\u044d\u0444\u0444\u0438\u0446\u0438\u0435\u043d\u0442\u044b \u0443\u043a\u0430\u0437\u0430\u043d\u044b \u043e\u0442 \u043f\u043e\u043b\u043d\u043e\u0439 \u0441\u0442\u0430\u0432\u043a\u0438. \u0412\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u0438 \u043e\u043f\u043b\u0430\u0447\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e, \u0431\u0435\u0437 \u043f\u043e\u0434\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438.\": \"Multipliers apply to the full stake. Vertical wins pay separately, without wild substitution.\",\n  \"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u043c \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u2026\": \"Confirming the result\u2026\",\n  \"\u041e\u0431 \u0438\u0433\u0440\u0435\": \"About the game\",\n  \"\u0422\u0435\u043a\u0443\u0449\u0438\u0439 \u0440\u0430\u0443\u043d\u0434\": \"Current round\",\n  \"\u0417\u0435\u043b\u0451\u043d\u044b\u0439 \u043f\u043e\u044f\u0441\": \"Green belt\",\n  \"\u0421\u0438\u043d\u0438\u0439 \u043f\u043e\u044f\u0441\": \"Blue belt\",\n  \"\u041a\u0440\u0430\u0441\u043d\u044b\u0439 \u043f\u043e\u044f\u0441\": \"Red belt\",\n  \"\u0427\u0451\u0440\u043d\u044b\u0439 \u043f\u043e\u044f\u0441\": \"Black belt\",\n  \"\u0414\u043e \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0433\u043e \u043f\u043e\u044f\u0441\u0430: {0}\": \"Rounds to next belt: {0}\",\n  \"\u041d\u043e\u0432\u044b\u0439 \u043f\u043e\u044f\u0441: {0}\": \"New belt: {0}\",\n  \"\u0421\u0432\u0438\u0442\u043a\u0438\": \"Scrolls\",\n  \"\u0421\u0432\u0438\u0442\u043a\u0438: {0} \u0438\u0437 {1}\": \"Scrolls: {0} of {1}\",\n  \"\u041c\u0430\u0441\u0442\u0435\u0440 \u043e\u0442\u043c\u0435\u0447\u0430\u0435\u0442 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u043d\u044b\u0435 \u043b\u0438\u043d\u0438\u0438 \u0443\u0434\u0430\u0440\u043e\u043c \u043f\u043e\u0441\u043e\u0445\u0430: \u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u043b\u0438\u043d\u0438\u0438, \u0437\u0430\u0442\u0435\u043c \u0432\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u0438. \u0421\u0447\u0451\u0442\u0447\u0438\u043a \u0441\u0432\u0438\u0442\u043a\u043e\u0432 \u0432 \u0443\u0433\u043b\u0443 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0437\u043d\u0430\u043a\u043e\u0432 \u043d\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u0434\u043e \u0431\u043e\u043d\u0443\u0441\u0430.\": \"The master marks winning lines with a staff strike: lines first, then verticals. The scroll counter in the corner shows how many signs are left before the bonus.\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u0443\u043c\u043d\u043e\u0436\u0430\u0435\u0442 \u0432\u044b\u0438\u0433\u0440\u044b\u0448 \u044d\u0442\u043e\u0433\u043e \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u043d\u0430 \u0442\u0440\u0438. \u0422\u0430\u043b\u0438\u0441\u043c\u0430\u043d \u0440\u0430\u0443\u043d\u0434\u0430 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442 \u043d\u0430 \u0432\u044b\u043f\u043b\u0430\u0442\u0443: \u044d\u0442\u043e \u043f\u0435\u0447\u0430\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440\u0430 \u043d\u0430 \u0440\u0430\u0443\u043d\u0434.\": \"The free spin multiplies the win of that spin by three. The round talisman does not change the payout: it is the master's seal on the round.\",\n  \"\u041f\u043e\u0441\u043b\u0435 \u0444\u0440\u0438\u0441\u043f\u0438\u043d\u0430 \u043c\u0430\u0441\u0442\u0435\u0440 \u043f\u0440\u043e\u0442\u044f\u0433\u0438\u0432\u0430\u0435\u0442 \u043b\u0430\u043f\u0443 \u0437\u0430 \u0442\u0430\u043b\u0438\u0441\u043c\u0430\u043d\u043e\u043c, \u0430 \u0432\u044b\u0438\u0433\u0440\u044b\u0448 \u0440\u0430\u0443\u043d\u0434\u0430 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u0441\u0447\u0451\u0442\u0447\u0438\u043a\u043e\u043c.\": \"After the free spin the master reaches for the talisman, and the round win is counted up on screen.\",\n  \"\u041f\u043e\u044f\u0441 \u043c\u0430\u0441\u0442\u0435\u0440\u0430 \u0440\u0430\u0441\u0442\u0451\u0442 \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u0441\u044b\u0433\u0440\u0430\u043d\u043d\u044b\u043c\u0438 \u0440\u0430\u0443\u043d\u0434\u0430\u043c\u0438: \u0437\u0435\u043b\u0451\u043d\u044b\u0439, \u0441\u0438\u043d\u0438\u0439, \u043a\u0440\u0430\u0441\u043d\u044b\u0439 \u0438 \u0447\u0451\u0440\u043d\u044b\u0439. \u041d\u043e\u0432\u044b\u0439 \u043f\u043e\u044f\u0441 \u043c\u0435\u043d\u044f\u0435\u0442 \u043e\u0431\u043b\u0438\u043a \u043c\u0430\u0441\u0442\u0435\u0440\u0430 \u0438 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0443\u044e \u0441\u0442\u0443\u043f\u0435\u043d\u044c \u043f\u0443\u0442\u0438.\": \"The master's belt grows with played rounds: green, blue, red and black. A new belt changes the master's look and opens the next step of the path.\",\n  \"\u0417\u0430\u043c\u0430\u0445!\": \"Wind-up!\",\n  \"\u0420\u0430\u0437\u0440\u0435\u0437!\": \"Slash!\",\n  \"\u0422\u043e\u0447\u043d\u043e \u0432 \u0446\u0435\u043b\u044c!\": \"Right on target!\",\n  \"\u041b\u0438\u043d\u0438\u044f {0} \u00b7 \u0443\u0434\u0430\u0440 {1} \u0438\u0437 {2}\": \"Line {0} \u00b7 strike {1} of {2}\",\n  \"\u0412\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c {0} \u00b7 \u0443\u0434\u0430\u0440 {1} \u0438\u0437 {2}\": \"Vertical {0} \u00b7 strike {1} of {2}\",\n  \"\u041d\u0435\u0442 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u043e\u0433\u043e \u0440\u0430\u0443\u043d\u0434\u0430.\": \"No confirmed round yet.\",\n  \"\u0411\u043e\u043d\u0443\u0441 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d\": \"Bonus in progress\",\n  \"\u041f\u043e\u043b\u0435 5\u00d75, {0} \u043b\u0438\u043d\u0438\u0439 \u0441\u043b\u0435\u0432\u0430 \u043d\u0430\u043f\u0440\u0430\u0432\u043e. \u0412\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c: \u043f\u044f\u0442\u044c \u043e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u044b\u0445 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432 \u0432 \u0441\u0442\u043e\u043b\u0431\u0446\u0435. \u0422\u0440\u0438 \u0421\u0432\u0438\u0442\u043a\u0430 \u0414\u0440\u0430\u043a\u043e\u043d\u0430 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u044e\u0442 \u0431\u043e\u043d\u0443\u0441.\": \"A 5\u00d75 board with {0} left-to-right lines. A vertical match is five identical symbols in one column. Three Dragon Scrolls trigger the bonus.\",\n  \"\u041e\u0434\u043d\u0430 \u0441\u0442\u0430\u0432\u043a\u0430 \u043f\u043e\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0432\u0435\u0441\u044c \u0440\u0430\u0443\u043d\u0434. \u0411\u043e\u043d\u0443\u0441\u043d\u044b\u0435 \u0445\u043e\u0434\u044b \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b.\": \"One stake covers the entire round. Bonus moves are free.\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 \u0443\u043c\u043d\u043e\u0436\u0430\u0435\u0442 \u0432\u044b\u0438\u0433\u0440\u044b\u0448 \u044d\u0442\u043e\u0433\u043e \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u043d\u0430 \u0442\u0440\u0438. \u0412\u044b\u0431\u043e\u0440 \u043d\u0430\u0433\u0440\u0430\u0434\u044b \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442 \u043d\u0430 \u0432\u044b\u043f\u043b\u0430\u0442\u0443.\": \"The free spin triples its own win. Your reward choice does not affect the payout.\",\n  \"\u0418\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442\u0441\u044f \u043e\u0431\u0449\u0438\u0439 \u0432\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0439 \u0431\u0430\u043b\u0430\u043d\u0441 Royal. \u0420\u0435\u0430\u043b\u044c\u043d\u044b\u0445 \u0434\u0435\u043d\u0435\u0433 \u0438 \u0432\u044b\u0432\u043e\u0434\u0430 \u043d\u0435\u0442.\": \"Uses Royal's shared virtual balance. No real money or withdrawals.\",\n  \"\u041e\u0431\u043d\u043e\u0432\u0438 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0434\u043b\u044f \u0438\u0433\u0440\u044b \u00ab\u041f\u0443\u0442\u044c \u0434\u0440\u0430\u043a\u043e\u043d\u0430\u00bb. \u0421\u0442\u0430\u0432\u043a\u0430 \u043d\u0435 \u0441\u043f\u0438\u0441\u0430\u043d\u0430.\": \"Refresh the page to play Dragon Path. Your stake was not debited.\",\n  \"\u0421\u0432\u0438\u0442\u043e\u043a \u0414\u0440\u0430\u043a\u043e\u043d\u0430\": \"Dragon Scroll\",\n  \"\u0421\u043a\u0430\u0442\u0442\u0435\u0440 \u2013 3 \u0441\u0432\u0438\u0442\u043a\u0430 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u044e\u0442 \u0431\u043e\u043d\u0443\u0441\": \"Scatter: 3 scrolls trigger the bonus\",\n  \"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u043d\u0434\u0430\": \"Panda Master\",\n  \"\u0414\u0438\u043a\u0438\u0439 \u0441\u0438\u043c\u0432\u043e\u043b\": \"Wild symbol\",\n  \"\u041f\u0435\u0440\u0441\u0438\u043a \u041c\u0443\u0434\u0440\u043e\u0441\u0442\u0438\": \"Peach of Wisdom\",\n  \"\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438 \u041c\u0430\u0441\u0442\u0435\u0440\u0430\": \"Master's Dumplings\",\n  \"\u041f\u0435\u043b\u044c\u043c\u0435\u043d\u0438\": \"Dumplings\",\n  \"\u0412\u044b\u0441\u043e\u043a\u0438\u0439 \u0441\u0438\u043c\u0432\u043e\u043b\": \"High-value symbol\",\n  \"\u0421\u0440\u0435\u0434\u043d\u0438\u0439 \u0441\u0438\u043c\u0432\u043e\u043b\": \"Medium-value symbol\",\n  \"\u041d\u0438\u0437\u043a\u0438\u0439 \u0441\u0438\u043c\u0432\u043e\u043b\": \"Low-value symbol\",\n  \"\u041c\u0430\u0441\u0442\u0435\u0440 \u0422\u0438\u0433\u0440\": \"Master Tiger\",\n  \"\u0416\u0443\u0440\u0430\u0432\u043b\u044c\": \"Crane\",\n  \"\u041e\u0431\u0435\u0437\u044c\u044f\u043d\u0430\": \"Monkey\",\n  \"\u0411\u043e\u0433\u043e\u043c\u043e\u043b\": \"Mantis\",\n  \"\u0417\u043c\u0435\u044f\": \"Snake\",\n  \"\u0422\u0440\u0438 \u0421\u0432\u0438\u0442\u043a\u0430 \u0414\u0440\u0430\u043a\u043e\u043d\u0430 \u043e\u0442\u043a\u0440\u044b\u043b\u0438 \u0431\u043e\u043d\u0443\u0441\": \"Three Dragon Scrolls triggered the bonus\",\n  \"\u041e\u0441\u0442\u0430\u043b\u0441\u044f 1 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u0441\u043f\u0438\u043d\": \"1 free spin remaining\",\n  \"\u041c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u00d73\": \"\u00d73 multiplier\",\n  \"\u0411\u043e\u043d\u0443\u0441 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d\": \"Bonus complete\",\n",
+          "to": "  '\u0413\u0430\u043b\u0430\u043a\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0440\u0435\u0430\u043a\u0442\u043e\u0440':'Star Spin',\n"
+        },
+        {
+          "from": "  \"GitHub-\u0438\u0433\u0440\u044b\": \"GitHub games\",\n  \"\u0418\u0433\u0440\u0430 \u043f\u043e\u0441\u0442\u0430\u0432\u0449\u0438\u043a\u0430\": \"Provider game\",\n",
+          "to": "  \"GitHub-\u0438\u0433\u0440\u044b\": \"GitHub games\",\n  \"\u0411\u0430\u0448\u043d\u044f\": \"Tower\",\n  \"\u0418\u0433\u0440\u0430 \u043f\u043e\u0441\u0442\u0430\u0432\u0449\u0438\u043a\u0430\": \"Provider game\",\n"
+        },
+        {
+          "from": "  \"\u041d\u041e\u0427\u041d\u041e\u0419 \u0417\u0410\u0415\u0417\u0414\": \"NIGHT RACE\",\n  \"\u041a\u0410\u0421\u041a\u0410\u0414\u042b \u00b7 20 \u041b\u0418\u041d\u0418\u0419 \u00b7 \u0414\u041e \u00d75\": \"CASCADES \u00b7 20 LINES \u00b7 UP TO \u00d75\",\n  \"\u0417\u0432\u0443\u043a\u0438\": \"Sound effects\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u041c\u0438\u0441\u0441\u0438\u044e \u043e\u0442\u043a\u0440\u044b\u043b\u0438 \u043f\u043e\u0440\u0442\u0430\u043b\u044b: {0} \u0438\u0437 5\": \"The mission was opened by {0} of 5 portals\",\n  \"\u0412\u044b\u0438\u0433\u0440\u044b\u0448 \u0431\u043e\u043d\u0443\u0441\u0430\": \"Bonus win\",\n  \"(\u0441 WILD)\": \"(with WILD)\",\n  \"\u00b7 \u0437\u0430\u0447\u0438\u0441\u043b\u0435\u043d\u043e \u043d\u0430 \u0431\u0430\u043b\u0430\u043d\u0441\": \"\u00b7 credited to the balance\",\n  \"\u00b7 \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u043f\u043e\u0441\u043b\u0435 \u043c\u0438\u0441\u0441\u0438\u0438\": \"\u00b7 paid after the mission\",\n  \"\u042d\u041d\u0415\u0420\u0413.\": \"ENERGY\",\n  \"\u042d\u041d\": \"EN\",\n  \"\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c, \u0435\u0441\u043b\u0438 \u0431\u0430\u043b\u0430\u043d\u0441 \u0443\u043c\u0435\u043d\u044c\u0448\u0438\u0442\u0441\u044f \u043d\u0430\": \"Stop if the balance falls by\",\n  \"\u0421\u0442\u043e\u043f \u043f\u0440\u0438 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0435\": \"Stop on a win of\",\n  \"\u0410\u0432\u0442\u043e \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442 \u043a\u043e\u043d\u0435\u0447\u043d\u043e\u0435 \u0447\u0438\u0441\u043b\u043e \u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439: 10, 25, 50 \u0438\u043b\u0438 100. \u041c\u043e\u0436\u043d\u043e \u0437\u0430\u0434\u0430\u0442\u044c \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0443 \u043f\u0440\u0438 \u043f\u043e\u0442\u0435\u0440\u0435 \u0441\u0443\u043c\u043c\u044b \u0441 \u043d\u0430\u0447\u0430\u043b\u0430 \u0430\u0432\u0442\u043e\u0438\u0433\u0440\u044b \u0438 \u043f\u0440\u0438 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0435 \u0440\u0430\u0443\u043d\u0434\u0430 \u043e\u0442 \u0437\u0430\u0434\u0430\u043d\u043d\u043e\u0439 \u0441\u0443\u043c\u043c\u044b; \u043b\u0438\u043c\u0438\u0442\u044b \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u0440\u0430\u0443\u043d\u0434\u0430\u043c\u0438, \u043d\u0430\u0447\u0430\u0442\u044b\u0439 \u0440\u0430\u0443\u043d\u0434 \u0432\u0441\u0435\u0433\u0434\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442\u0441\u044f. \u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0430\u0432\u0442\u043e \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0440\u0438 \u0432\u0445\u043e\u0434\u0435 \u0432 \u0435\u0441\u0442\u0435\u0441\u0442\u0432\u0435\u043d\u043d\u0443\u044e \u043c\u0438\u0441\u0441\u0438\u044e. \u0421\u043a\u0440\u044b\u0442\u0438\u0435 \u043e\u043a\u043d\u0430, \u0432\u044b\u0445\u043e\u0434, \u0441\u043c\u0435\u043d\u0430 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 \u0438\u043b\u0438 \u043e\u0448\u0438\u0431\u043a\u0430 \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u044e\u0442 \u0430\u0432\u0442\u043e. \u041c\u0438\u0441\u0441\u0438\u044f \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u0438 \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0435\u0442\u0441\u044f \u0431\u0435\u0437 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e\u0439 \u0441\u0442\u0430\u0432\u043a\u0438.\": \"Autoplay runs a finite number of paid spins: 10, 25, 50 or 100. You can set a stop when the balance falls by a chosen amount since autoplay began and when a round wins at least a chosen amount; limits are checked between rounds and a started round always finishes. By default autoplay stops when a natural mission starts. Hiding the window, leaving, switching accounts or an error stops autoplay. The mission is saved on the server and continues without a new stake.\",\n  \"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438: \u043f\u0440\u0430\u0432\u0438\u043b\u0430, \u0438\u0441\u0442\u043e\u0440\u0438\u044f, \u0437\u0432\u0443\u043a \u0438 \u0433\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u044c\": \"Settings: rules, history, sound and volume\",\n  \"\u0422\u0443\u0440\u0431\u043e\": \"Turbo\",\n  \"\u0411\u044b\u0441\u0442\u0440\u043e\": \"Fast\",\n  \"\u041e\u0431\u044b\u0447\u043d\u043e\": \"Normal\",\n  \"\u041c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u0432\u0441\u0435\u0445 \u043b\u0438\u043d\u0438\u0439\": \"Multiplier for all lines\",\n  \"\u041c\u0438\u0441\u0441\u0438\u044f \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430 \u00b7 \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u0437\u0430\u0447\u0438\u0441\u043b\u0435\u043d\u0430\": \"Mission complete \u00b7 payout credited\",\n  \"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0438\u0433\u0440\u0430 \u00b7 20 \u043b\u0438\u043d\u0438\u0439\": \"Base game \u00b7 20 lines\",\n  \"\u041d\u0430 \u0441\u0447\u0451\u0442\u0435 \u043d\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 USDT (Nile) \u0434\u043b\u044f \u0441\u0442\u0430\u0432\u043a\u0438.\": \"Not enough USDT (Nile) in the account for this stake.\",\n  \"\u0414\u043b\u044f \u0438\u0433\u0440\u044b \u043d\u0443\u0436\u0435\u043d \u043e\u0431\u0449\u0438\u0439 \u0431\u0430\u043b\u0430\u043d\u0441 USDT.\": \"Playing requires the shared USDT balance.\",\n  \"\u0421\u0422\u041e\u041f\": \"STOP\",\n  \"\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0431\u0430\u0440\u0430\u0431\u0430\u043d\u044b \u0431\u044b\u0441\u0442\u0440\u0435\u0435\": \"Stop the reels sooner\",\n  \"\u0410\u0412\u0422\u041e\": \"AUTO\",\n  \"\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u0440\u0430\u0443\u043d\u0434\": \"Continue the round\",\n  \"\u0423\u043a\u0430\u0436\u0438 \u0441\u0443\u043c\u043c\u0443 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0443\u043b\u044f, \u043d\u0430\u043f\u0440\u0438\u043c\u0435\u0440 5,00, \u0438\u043b\u0438 \u043e\u0441\u0442\u0430\u0432\u044c \u043f\u043e\u043b\u0435 \u043f\u0443\u0441\u0442\u044b\u043c.\": \"Enter an amount above zero, for example 5.00, or leave the field empty.\",\n  \"\u0410\u0432\u0442\u043e\u0438\u0433\u0440\u0430 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430: \u0434\u043e\u0441\u0442\u0438\u0433\u043d\u0443\u0442 \u043b\u0438\u043c\u0438\u0442 \u043f\u043e\u0442\u0435\u0440\u0438\": \"Autoplay stopped: loss limit reached\",\n  \"\u0410\u0432\u0442\u043e\u0438\u0433\u0440\u0430 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430: \u0432\u044b\u0438\u0433\u0440\u044b\u0448 \u0434\u043e\u0441\u0442\u0438\u0433 \u043b\u0438\u043c\u0438\u0442\u0430\": \"Autoplay stopped: win reached the limit\",\n  \"\u041d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e USDT (Nile) \u0434\u043b\u044f \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0439 \u0441\u0442\u0430\u0432\u043a\u0438.\": \"Not enough USDT (Nile) for the selected stake.\",\n  \" \u00b7 \u042d\u0425\u041e, \u0412\u0422\u041e\u0420\u041e\u0419 \u042d\u0422\u0410\u041f\": \" \u00b7 ECHO, SECOND STAGE\",\n  \"\u042d\u0425\u041e \u00b7 \": \"ECHO \u00b7 \",\n  \"{0} \u043f\u043e\u0440\u0442\u0430\u043b\u0430\": \"{0} portals\",\n  \"{0} \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445\": \"{0} free spins\",\n  \"\u041f\u0440\u0430\u0432\u0438\u043b\u0430, \u0437\u0432\u0443\u043a \u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438\": \"Rules, sound and settings\",\n  \"\u041d\u0430\u0436\u043c\u0438 \u00ab\u0412\u0440\u0430\u0449\u0430\u0442\u044c\u00bb, \u0447\u0442\u043e\u0431\u044b \u043d\u0430\u0447\u0430\u0442\u044c \u043f\u0443\u0442\u0435\u0448\u0435\u0441\u0442\u0432\u0438\u0435\": \"Press Spin to start your journey\",\n  \"\u0412\u042b\u0418\u0413\u0420\u042b\u0428\": \"WIN\",\n  \"\u041f\u043e\u0440\u0442\u0430\u043b\u044b, \u044d\u043d\u0435\u0440\u0433\u0438\u044f \u0438 \u043c\u0438\u0441\u0441\u0438\u0438\": \"Portals, energy and missions\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u0437\u0430 \u043f\u043e\u0440\u0442\u0430\u043b\u044b\": \"Free spins for portals\",\n  \"\u042d\u041d\u0415\u0420\u0413\u0418\u042f\": \"ENERGY\",\n  \"\u043e\u0441\u0442\u0430\u043b\u043e\u0441\u044c\": \"left\",\n  \"\u041c\u0438\u0441\u0441\u0438\u0438\": \"Missions\",\n  \"\u0426\u0435\u043b\u0438 \u043d\u0430 10, 12 \u0438 15 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"Goals for 10, 12 and 15 spins\",\n  \"\u0421\u0422\u0410\u0412\u041a\u0410 \u00b7 \u0412\u0421\u0415 20 \u041b\u0418\u041d\u0418\u0419\": \"STAKE \u00b7 ALL 20 LINES\",\n  \"\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\": \"Spin speed\",\n  \"\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c\": \"Speed\",\n  \"\u0410\u0432\u0442\u043e\u0438\u0433\u0440\u0430\": \"Autoplay\",\n  \"\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u0430\u0432\u0442\u043e\u0438\u0433\u0440\u0443\": \"Close autoplay\",\n  \"\u041f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"Paid spins\",\n  \"\u0421\u0442\u0430\u0432\u043a\u0430 \u0437\u0430 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435\": \"Stake per spin\",\n  \"\u0421\u0443\u043c\u043c\u0430 \u0441\u0442\u0430\u0432\u043e\u043a \u0437\u0430 \u0441\u0435\u0440\u0438\u044e\": \"Total stakes for the series\",\n  \"\u0421\u0442\u0430\u0432\u043a\u0430 \u0441\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0435\u0440\u0435\u0434 \u043a\u0430\u0436\u0434\u044b\u043c \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435\u043c. \u041f\u0440\u0438 \u0431\u043e\u043d\u0443\u0441\u0435 \u0438\u043b\u0438 \u043d\u0435\u0445\u0432\u0430\u0442\u043a\u0435 \u0431\u0430\u043b\u0430\u043d\u0441\u0430 \u0441\u0435\u0440\u0438\u044f \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u0441\u044f.\": \"The stake is debited before each spin. The series stops when a bonus starts or the balance is insufficient.\",\n  \"\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"Number of spins\",\n  \"\u0421\u0442\u043e\u043f \u043f\u0440\u0438 \u043f\u043e\u0442\u0435\u0440\u0435\": \"Stop on loss of\",\n  \"\u0411\u0435\u0437 \u043b\u0438\u043c\u0438\u0442\u0430\": \"No limit\",\n  \"\u0421\u0442\u043e\u043f \u043f\u0440\u0438 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0435 \u043e\u0442\": \"Stop on a win of\",\n  \"\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u043f\u0440\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0435 \u0431\u043e\u043d\u0443\u0441\u0430\": \"Stop when a bonus starts\",\n  \"\u0418\u0441\u0442\u043e\u0440\u0438\u044f \u0440\u0430\u0443\u043d\u0434\u0430\": \"Round history\",\n  \"\u0421\u043e\u0431\u0441\u0442\u0432\u0435\u043d\u043d\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f Royal \u00b7 \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0435 \u0432\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0435 USDT\": \"Royal original version \u00b7 virtual test USDT\",\n  \"\u0411\u043e\u043d\u0443\u0441 \u00b7 {0} \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439 \u00b7 \u0441\u0442\u0430\u0432\u043a\u0430 {1}\": \"Bonus \u00b7 {0} free spins \u00b7 stake {1}\",\n  \"\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0430\u0432\u0442\u043e\u0438\u0433\u0440\u0443, \u043e\u0441\u0442\u0430\u043b\u043e\u0441\u044c {0}\": \"Stop autoplay, {0} left\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 {0} \u0438\u0437 {1}\": \"Free spin {0} of {1}\",\n  \"\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u0431\u043e\u043d\u0443\u0441, \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 {0} \u0438\u0437 {1}\": \"Continue the bonus, spin {0} of {1}\",\n  \"\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c: {0}. \u041d\u0430\u0436\u043c\u0438, \u0447\u0442\u043e\u0431\u044b \u0441\u043c\u0435\u043d\u0438\u0442\u044c\": \"Speed: {0}. Press to change\",\n  \"\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c {0} \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"Start {0} spins\",\n  \"\u041b\u0438\u043d\u0438\u044f {0} \u00b7 {1} \u00d7 {2}\": \"Line {0} \u00b7 {1} \u00d7 {2}\",\n  \"{0} \u00d7 {1}\": \"{0} \u00d7 {1}\",\n  \"\u0438 \u0435\u0449\u0451 {0} \u00b7\": \"and {0} more \u00b7\",\n  \"\u00d7{0} \u043e\u0442 \u0441\u0442\u0430\u0432\u043a\u0438\": \"\u00d7{0} the stake\",\n  \"\u041f\u043e\u0440\u0442\u0430\u043b\u043e\u0432 \u043d\u0430 \u043f\u043e\u043b\u0435: {0} \u0438\u0437 5\": \"Portals on the field: {0} of 5\",\n  \"\u0412\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0435 USDT \u00b7 \u0412\u0445\u043e\u0434 \u0431\u0435\u0437 \u0441\u0442\u0430\u0432\u043a\u0438\": \"Virtual USDT \u00b7 Entry without a stake\",\n  \"\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u00ab\u0411\u044b\u0441\u0442\u0440\u043e\u00bb \u0441\u043e\u043a\u0440\u0430\u0449\u0430\u0435\u0442 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044e. \u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u043e\u0442 \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u0438 \u043d\u0435 \u0437\u0430\u0432\u0438\u0441\u044f\u0442.\": \"Fast shortens the animation. Speed does not affect the result or payout.\",\n  \"\u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u00ab\u0411\u044b\u0441\u0442\u0440\u043e\u00bb \u0441\u043e\u043a\u0440\u0430\u0449\u0430\u0435\u0442 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044e, \u00ab\u0422\u0443\u0440\u0431\u043e\u00bb \u0441\u0440\u0430\u0437\u0443 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0438\u0442\u043e\u0433 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f. \u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u043e\u0442 \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u0438 \u043d\u0435 \u0437\u0430\u0432\u0438\u0441\u044f\u0442.\": \"Fast shortens the animation and Turbo shows the spin outcome at once. The result and payout do not depend on the speed.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438: \u0433\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u044c, \u043c\u0443\u0437\u044b\u043a\u0430, \u043c\u0435\u043d\u044c\u0448\u0435 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u0438\": \"Settings: volume, music, reduced animation\",\n  \"\u041d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e USDT (Nile) \u0434\u043b\u044f \u0441\u0442\u0430\u0432\u043a\u0438.\": \"Not enough USDT (Nile) for the stake.\",\n  \"\u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u043a\u0430\u0441\u043a\u0430\u0434\u044b \u0431\u044b\u0441\u0442\u0440\u0435\u0435\": \"Show the cascades faster\",\n  \"\u041f\u0430\u0443\u0437\u0430\": \"Pause\",\n  \"\u041d\u0430\u0436\u043c\u0438 \u00ab\u0412\u0440\u0430\u0449\u0430\u0442\u044c\u00bb, \u0447\u0442\u043e\u0431\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u044f\u0440\u043c\u0430\u0440\u043a\u0443\": \"Press Spin to open the fair\",\n  \"3 \u0431\u0438\u043b\u0435\u0442\u0430 \u043d\u0430 \u043f\u043e\u043b\u0435: \u0435\u0449\u0451 3 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\": \"3 tickets on the field: 3 more free spins\",\n  \"4 \u0431\u0438\u043b\u0435\u0442\u0430 \u043d\u0430 \u043f\u043e\u043b\u0435 \u043f\u043e\u0441\u043b\u0435 \u043a\u0430\u0441\u043a\u0430\u0434\u043e\u0432: 10 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"4 tickets on the field after the cascades: 10 free spins\",\n  \"\u041e\u0441\u043d\u043e\u0432\u043d\u0430\u044f \u0438\u0433\u0440\u0430 \u00b7 8+ \u0432 \u043b\u044e\u0431\u043e\u043c \u043c\u0435\u0441\u0442\u0435\": \"Base game \u00b7 8+ anywhere\",\n  \"\u0421\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u043c\u0438 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\u043c\u0438 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f\": \"Kept between the free festival spins\",\n  \"\u0421 \u043a\u0430\u0436\u0434\u043e\u0439 \u043d\u043e\u0432\u043e\u0439 \u0441\u0442\u0430\u0432\u043a\u0438 \u043d\u0430\u0447\u0438\u043d\u0430\u0435\u0442\u0441\u044f \u0441 \u00d71\": \"Every new stake starts at \u00d71\",\n  \"\u0412\u044b\u0438\u0433\u0440\u044b\u0448 \u0437\u0430\u0447\u0438\u0441\u043b\u0435\u043d\": \"Win credited\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0435\u0442\u0441\u044f\": \"The festival continues\",\n  \"\u041d\u043e\u0432\u044b\u0435 \u0441\u043b\u0430\u0434\u043e\u0441\u0442\u0438 \u0432 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u043c \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0438\": \"New sweets in the next spin\",\n  \"\u0411\u0418\u041b\u0415\u0422\u042b\": \"TICKETS\",\n  \"\u041a\u0410\u041a \u0418\u0413\u0420\u0410\u0422\u042c\": \"HOW TO PLAY\",\n  \"8+ \u043e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u044b\u0445 \u0432 \u043b\u044e\u0431\u043e\u043c \u043c\u0435\u0441\u0442\u0435. \u0421\u0432\u0435\u0440\u0445\u0443 \u043f\u0430\u0434\u0430\u044e\u0442 \u043d\u043e\u0432\u044b\u0435, \u0434\u043e 20 \u043a\u0430\u0441\u043a\u0430\u0434\u043e\u0432\": \"8+ of a kind anywhere. New ones fall from above, up to 20 cascades\",\n  \"\u0412\u043e\u043b\u0447\u043e\u043a +2\u2026+10 \u043d\u0430 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0435 \u043f\u043e\u0434\u043d\u0438\u043c\u0430\u0435\u0442 \u043c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u0434\u043e \u00d750\": \"A +2\u2026+10 spinning top on a win raises the multiplier up to \u00d750\",\n  \"4 \u0431\u0438\u043b\u0435\u0442\u0430 \u043f\u043e\u0441\u043b\u0435 \u043a\u0430\u0441\u043a\u0430\u0434\u043e\u0432: 10 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"4 tickets after the cascades: 10 free spins\",\n  \"\u0412\u0441\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u044b\": \"All rules and payouts\",\n  \"\u041f\u043e\u043b\u0435: \u0448\u0435\u0441\u0442\u044c \u0431\u0430\u0440\u0430\u0431\u0430\u043d\u043e\u0432, \u043f\u044f\u0442\u044c \u0440\u044f\u0434\u043e\u0432\": \"Field: six reels, five rows\",\n  \"\u041f\u0420\u041e\u0411\u0415\u041b\": \"SPACE\",\n  \"\u0412\u044b\u0438\u0433\u0440\u044b\u0448\": \"Win\",\n  \"\u042d\u043d\u0435\u0440\u0433\u0438\u044f \u0438 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\": \"Energy and festival\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\": \"Festival\",\n  \"10 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439, \u044d\u043d\u0435\u0440\u0433\u0438\u044f \u043a\u043e\u043f\u0438\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u043d\u0438\u043c\u0438\": \"10 free spins, energy builds up between them\",\n  \"35 \u0441\u0442\u0430\u0432\u043e\u043a\": \"35 stakes\",\n  \"\u041a\u0443\u043f\u0438\u0442\u044c \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\": \"Buy festival\",\n  \"\u0424\u0415\u0421\u0422\u0418\u0412\u0410\u041b\u042c \u0418\u0414\u0401\u0422\": \"FESTIVAL IN PROGRESS\",\n  \"3 \u0431\u0438\u043b\u0435\u0442\u0430 \u043d\u0430 \u043f\u043e\u043b\u0435 \u0434\u0430\u044e\u0442 \u0435\u0449\u0451 3 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f, \u0432\u0441\u0435\u0433\u043e \u0434\u043e 30\": \"3 tickets on the field give 3 more spins, up to 30 in total\",\n  \"\u0412\u044b\u0438\u0433\u0440\u044b\u0448 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f\": \"Festival win\",\n  \"\u0421\u0442\u0430\u0432\u043a\u0430 \u00b7 \u0437\u0430 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435\": \"Stake \u00b7 per spin\",\n  \"{0} \u0438\u0437 {1}\": \"{0} of {1}\",\n  \"\u041f\u043e\u043a\u0443\u043f\u043a\u0430 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f \u0441\u0442\u043e\u0438\u0442 35 \u0441\u0442\u0430\u0432\u043e\u043a, \u0441\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437. \u041c\u0430\u043a\u0441\u0438\u043c\u0430\u043b\u044c\u043d\u0430\u044f \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u0432\u0441\u0435\u0433\u043e \u0440\u0430\u0443\u043d\u0434\u0430 \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u043c\u0438 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\u043c\u0438: 5 000 \u0431\u0430\u0437\u043e\u0432\u044b\u0445 \u0441\u0442\u0430\u0432\u043e\u043a. \u041f\u0440\u0438 \u0434\u043e\u0441\u0442\u0438\u0436\u0435\u043d\u0438\u0438 \u043f\u0440\u0435\u0434\u0435\u043b\u0430 \u043e\u0441\u0442\u0430\u0432\u0448\u0438\u0435\u0441\u044f \u043a\u0430\u0441\u043a\u0430\u0434\u044b \u0438 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u044e\u0442\u0441\u044f. \u0412\u044b\u043f\u043b\u0430\u0442\u044b \u043e\u043a\u0440\u0443\u0433\u043b\u044f\u044e\u0442\u0441\u044f \u0432\u043d\u0438\u0437 \u0434\u043e 0,01 USDT.\": \"The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 USDT.\",\n  \"\u041d\u0430\u0436\u043c\u0438 \u00ab\u0412\u0440\u0430\u0449\u0430\u0442\u044c\u00bb, \u0447\u0442\u043e\u0431\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u043a\u043e\u0440\u043e\u0431\u043a\u0443\": \"Press Spin to open the box\",\n  \"\u041e\u0422\u041a\u0420\u042b\u0422\u042c \u041a\u041e\u0420\u041e\u0411\u041a\u0423\": \"OPEN THE BOX\",\n  \"8+ \u043e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u044b\u0445 \u0432 \u043b\u044e\u0431\u043e\u043c \u043c\u0435\u0441\u0442\u0435\": \"8+ of a kind anywhere\",\n  \"\u0411\u0438\u043b\u0435\u0442\u044b \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f\": \"Festival tickets\",\n  \"\u0411\u0438\u043b\u0435\u0442\u044b\": \"Tickets\",\n  \"\u042d\u043d\u0435\u0440\u0433\u0438\u044f \u0432\u043e\u043b\u0447\u043a\u0430\": \"Spinning top energy\",\n  \"\u042d\u043d\u0435\u0440\u0433\u0438\u044f\": \"Energy\",\n  \"\u0411\u0438\u043b\u0435\u0442\u044b, \u044d\u043d\u0435\u0440\u0433\u0438\u044f \u0438 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\": \"Tickets, energy and festival\",\n  \"3 \u0431\u0438\u043b\u0435\u0442\u0430 \u043d\u0430 \u043f\u043e\u043b\u0435: \u0435\u0449\u0451 3 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f, \u0432\u0441\u0435\u0433\u043e \u0434\u043e 30\": \"3 tickets on the field: 3 more spins, up to 30\",\n  \"\u0421\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f \u0434\u043e \u043a\u043e\u043d\u0446\u0430 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f\": \"Kept until the festival ends\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c, 10 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439\": \"Festival, 10 spins\",\n  \"\u041a\u0443\u043f\u0438\u0442\u044c\": \"Buy\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u0438\u0434\u0451\u0442\": \"Festival in progress\",\n  \"\u0421\u0442\u043e\u043f\": \"Stop\",\n  \"\u0423\u0441\u043a\u043e\u0440\u0438\u0442\u044c\": \"Speed up\",\n  \"\u0432\u043e\u043b\u0447\u043e\u043a +{0}\": \"spinning top +{0}\",\n  \"{0} \u0448\u0442. \u2192 {1}\": \"{0} pcs \u2192 {1}\",\n  \"\u00d7{0} + {1} = \u00d7{2}, \u0434\u043e \u0432\u044b\u043f\u043b\u0430\u0442\u044b \u043a\u0430\u0441\u043a\u0430\u0434\u0430\": \"\u00d7{0} + {1} = \u00d7{2}, before the cascade pays\",\n  \"\u041f\u0440\u0435\u0434\u0435\u043b \u044d\u043d\u0435\u0440\u0433\u0438\u0438 \u00d7{0}, \u0434\u043e \u0432\u044b\u043f\u043b\u0430\u0442\u044b \u043a\u0430\u0441\u043a\u0430\u0434\u0430\": \"Energy limit \u00d7{0}, before the cascade pays\",\n  \"\u041a\u0430\u0441\u043a\u0430\u0434 {0} \u00b7 \u00d7{1}\": \"Cascade {0} \u00b7 \u00d7{1}\",\n  \"\u041a\u0430\u0441\u043a\u0430\u0434 {0} \u0438\u0437 20, \u043c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u00d7{1}\": \"Cascade {0} of 20, multiplier \u00d7{1}\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u0438\u0434\u0451\u0442 \u0441\u0430\u043c, \u044d\u043d\u0435\u0440\u0433\u0438\u044f \u00d7{0} \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\u043c\u0438\": \"The festival plays itself, \u00d7{0} energy is kept between spins\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044f \u043d\u0435 \u0432\u0445\u043e\u0434\u044f\u0442 \u0432 \u0441\u0447\u0451\u0442. \u0421\u0435\u0440\u0438\u044e \u043c\u043e\u0436\u043d\u043e \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0432 \u043b\u044e\u0431\u043e\u0439 \u043c\u043e\u043c\u0435\u043d\u0442.\": \"Free festival spins are not counted. You can stop the series at any time.\",\n  \"\u0411\u0410\u041b\u0410\u041d\u0421 \u00b7 \u0414\u0415\u041c\u041e\": \"BALANCE \u00b7 DEMO\",\n  \"\u0421\u041a\u041e\u0420\u041e\u0421\u0422\u042c\": \"SPEED\",\n  \"\u041f\u041b\u0410\u0422\u041d\u042b\u0425 \u0412\u0420\u0410\u0429\u0415\u041d\u0418\u0419\": \"PAID SPINS\",\n  \"\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u043f\u0440\u0438 \u0432\u0445\u043e\u0434\u0435 \u0432 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\": \"Stop when the festival starts\",\n  \"\u041c\u0435\u043d\u044c\u0448\u0435 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u0438\": \"Reduce animation\",\n  \"\u041a\u0443\u043f\u0438\u0442\u044c \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u0437\u0430 {0} USDT\": \"Buy the festival for {0} USDT\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c, \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 {0} \u0438\u0437 {1}\": \"Festival, spin {0} of {1}\",\n  \"\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c, \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 {0} \u0438\u0437 {1}\": \"Continue the festival, spin {0} of {1}\",\n  \"\u0410\u0432\u0442\u043e \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0440\u0438 \u0441\u043a\u0440\u044b\u0442\u0438\u0438 \u043e\u043a\u043d\u0430, \u043e\u0448\u0438\u0431\u043a\u0435 \u0441\u0432\u044f\u0437\u0438 \u0438 \u043f\u043e \u043b\u0438\u043c\u0438\u0442\u0430\u043c \u0432\u044b\u0448\u0435. \u0421\u0442\u0430\u0432\u043a\u0430 \u0437\u0430 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435: {0} USDT.\": \"Autoplay stops when the window is hidden, on a connection error and at the limits above. Stake per spin: {0} USDT.\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u0438\u0434\u0451\u0442 \u0441\u0430\u043c \u00b7 \u043c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u00d7{0} \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f\u043c\u0438\": \"The festival plays itself \u00b7 the \u00d7{0} multiplier is kept between spins\",\n  \"+{0} \u0432\u043e\u043b\u0447\u043e\u043a\": \"+{0} spinning top\",\n  \"\u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u00b7 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0435 {0} \u0438\u0437 {1}\": \"Festival \u00b7 spin {0} of {1}\",\n  \"\u041a\u0430\u0441\u043a\u0430\u0434 {0} \u0438\u0437 20 \u00b7 \u043c\u043d\u043e\u0436\u0438\u0442\u0435\u043b\u044c \u00d7{1}\": \"Cascade {0} of 20 \u00b7 multiplier \u00d7{1}\",\n  \"\u0412\u043e\u043b\u0447\u043e\u043a +{0} \u0441\u0440\u0430\u0431\u043e\u0442\u0430\u043b \u0434\u043e \u0432\u044b\u043f\u043b\u0430\u0442\u044b \u043a\u0430\u0441\u043a\u0430\u0434\u0430: \u00d7{1} + {2} = \u00d7{3}\": \"Spinning top +{0} fired before the cascade paid: \u00d7{1} + {2} = \u00d7{3}\",\n  \"\u041a\u0410\u0421\u041a\u0410\u0414 {0} \u00b7 \u00d7{1}\": \"CASCADE {0} \u00b7 \u00d7{1}\",\n  \"\u0412\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0435 USDT \u00b7 \u0432\u0445\u043e\u0434 \u0431\u0435\u0437 \u0441\u0442\u0430\u0432\u043a\u0438\": \"Virtual USDT \u00b7 entry without a stake\",\n  \"\u041e\u0434\u043d\u0430 \u0441\u0442\u0430\u0432\u043a\u0430 \u0438 \u043e\u0434\u043d\u0430 \u0438\u0442\u043e\u0433\u043e\u0432\u0430\u044f \u0432\u044b\u043f\u043b\u0430\u0442\u0430. \u041f\u0440\u0438 \u043e\u0431\u0440\u044b\u0432\u0435 \u0441\u0432\u044f\u0437\u0438 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0442\u0441\u044f \u043f\u0440\u0435\u0436\u043d\u0438\u0439 UUID, \u043d\u043e\u0432\u0430\u044f \u0441\u0442\u0430\u0432\u043a\u0430 \u043d\u0435 \u043d\u0443\u0436\u043d\u0430. \u0417\u0430\u043a\u0440\u044b\u0442\u0438\u0435, \u0441\u043a\u0440\u044b\u0442\u0438\u0435 \u043e\u043a\u043d\u0430 \u0438 \u043e\u0448\u0438\u0431\u043a\u0430 \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u044e\u0442 \u0430\u0432\u0442\u043e. \u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u0438\u0437 \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u0433\u043e \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044f.\": \"One stake and one final payout. A lost connection confirms the previous UUID without a new stake. Closing or hiding the window and errors stop autoplay. The festival resumes from its saved state.\",\n  \"\u0410\u0432\u0442\u043e \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442 \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u044b\u0435 10, 25, 50 \u0438\u043b\u0438 100 \u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439. \u041c\u043e\u0436\u043d\u043e \u0437\u0430\u0434\u0430\u0442\u044c \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0443 \u043f\u0440\u0438 \u043f\u043e\u0442\u0435\u0440\u0435 \u0441\u0443\u043c\u043c\u044b \u0441 \u043d\u0430\u0447\u0430\u043b\u0430 \u0430\u0432\u0442\u043e\u0438\u0433\u0440\u044b \u0438 \u043f\u0440\u0438 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0435 \u0440\u0430\u0443\u043d\u0434\u0430 \u043e\u0442 \u0437\u0430\u0434\u0430\u043d\u043d\u043e\u0439 \u0441\u0443\u043c\u043c\u044b; \u043b\u0438\u043c\u0438\u0442\u044b \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e\u0442\u0441\u044f \u043c\u0435\u0436\u0434\u0443 \u0440\u0430\u0443\u043d\u0434\u0430\u043c\u0438, \u043d\u0430\u0447\u0430\u0442\u044b\u0439 \u0440\u0430\u0443\u043d\u0434 \u0432\u0441\u0435\u0433\u0434\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442\u0441\u044f. \u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0430\u0432\u0442\u043e \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0440\u0438 \u0432\u0445\u043e\u0434\u0435 \u0432 \u0444\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c. \u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u00ab\u0411\u044b\u0441\u0442\u0440\u043e\u00bb \u0441\u043e\u043a\u0440\u0430\u0449\u0430\u0435\u0442 \u0430\u043d\u0438\u043c\u0430\u0446\u0438\u044e, \u00ab\u0422\u0443\u0440\u0431\u043e\u00bb \u0441\u0440\u0430\u0437\u0443 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0438\u0442\u043e\u0433 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u044f. \u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u0430 \u043e\u0442 \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u0438 \u043d\u0435 \u0437\u0430\u0432\u0438\u0441\u044f\u0442.\": \"Autoplay runs the selected 10, 25, 50 or 100 paid spins. You can set a stop when the balance falls by a chosen amount since autoplay began and when a round wins at least a chosen amount; limits are checked between rounds and a started round always finishes. By default autoplay stops when the festival starts. Fast shortens the animation and Turbo shows the spin outcome at once. The result and payout do not depend on the speed.\",\n  \"\u0421\u043e\u0431\u0441\u0442\u0432\u0435\u043d\u043d\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f Royal: \u0441\u0432\u043e\u0438 \u0438\u043b\u043b\u044e\u0441\u0442\u0440\u0430\u0446\u0438\u0438, \u0437\u0432\u0443\u043a\u0438 \u0438 \u0432\u0435\u0440\u043e\u044f\u0442\u043d\u043e\u0441\u0442\u0438 \u0441\u043e\u0431\u044b\u0442\u0438\u0439. \u0414\u0435\u043c\u043e\u043d\u0441\u0442\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u0430\u044f \u0438\u0433\u0440\u0430 \u043d\u0430 \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0435 \u0432\u0438\u0440\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0435 USDT.\": \"Original Royal version: our own illustrations, sounds and event probabilities. A demo game with virtual test USDT.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0414\u043e\u0431\u0440\u044b\u0439 \u0432\u0435\u0447\u0435\u0440.\": \"Good evening.\",\n  \"\u0425\u043e\u0440\u043e\u0448\u0435\u0439 \u0438\u0433\u0440\u044b.\": \"Enjoy the game.\",\n  \"\u0412\u0441\u0451 \u0441\u043f\u043e\u043a\u043e\u0439\u043d\u043e, \u043e\u0442\u0434\u044b\u0445\u0430\u0439\u0442\u0435.\": \"All quiet, enjoy your evening.\",\n  \"\u0423\u0434\u0430\u0447\u0438 \u0437\u0430 \u0441\u0442\u043e\u043b\u0430\u043c\u0438.\": \"Good luck at the tables.\",\n  \"\u0410\u043a\u043a\u0443\u0440\u0430\u0442\u043d\u0435\u0435 \u043d\u0430 \u043f\u043e\u0432\u043e\u0440\u043e\u0442\u0430\u0445.\": \"Careful on the turns.\",\n  \"\u041c\u043e\u0436\u0435\u0442, \u0441\u0442\u0430\u043a\u0430\u043d \u0432\u043e\u0434\u044b?\": \"Maybe a glass of water?\",\n  \"\u0414\u0435\u0440\u0436\u0438\u0441\u044c \u0440\u043e\u0432\u043d\u0435\u0435, \u0433\u043e\u0441\u0442\u044c.\": \"Steady there, friend.\",\n  \"\u041f\u043e\u043b \u0431\u043b\u0435\u0441\u0442\u0438\u0442. \u0425\u043e\u0440\u043e\u0448\u0430\u044f \u0440\u0430\u0431\u043e\u0442\u0430.\": \"The floor is shining. Good work.\",\n  \"\u0423\u0431\u043e\u0440\u043a\u0430? \u041f\u0440\u043e\u0445\u043e\u0434\u0438.\": \"Cleaning? Go ahead.\",\n  \"\u0422\u0443\u0442 \u0443\u0436\u0435 \u0447\u0438\u0441\u0442\u043e, \u0441\u043f\u0430\u0441\u0438\u0431\u043e.\": \"It is already clean here, thanks.\",\n  \"\u041a\u0443\u0434\u0430 \u0434\u0435\u043b\u0441\u044f?\": \"Where did they go?\",\n  \"\u0413\u0434\u0435-\u0442\u043e \u0437\u0434\u0435\u0441\u044c \u0431\u044b\u043b\u2026\": \"They were around here somewhere\u2026\",\n  \"\u0412\u043e\u0442 \u0442\u044b \u0433\u0434\u0435!\": \"There you are!\",\n  \"\u0423\u0448\u0451\u043b. \u0415\u0449\u0451 \u0432\u0441\u0442\u0440\u0435\u0442\u0438\u043c\u0441\u044f.\": \"Gone. We will meet again.\",\n  \"\u0412\u044b\u0437\u044b\u0432\u0430\u044e \u043f\u043e\u0434\u043c\u043e\u0433\u0443.\": \"Calling for backup.\",\n  \"\u042d\u0439, \u0441\u0442\u043e\u044f\u0442\u044c!\": \"Hey, stop right there!\",\n  \"\u041d\u0443 \u0432\u043e\u0442, \u043e\u043f\u044f\u0442\u044c \u0431\u0435\u0437 \u0440\u0430\u0431\u043e\u0442\u044b\u2026\": \"There goes my job again\u2026\",\n  \"\u0418\u0433\u0440\u0430\u0439, \u043c\u0430\u044d\u0441\u0442\u0440\u043e. \u042f \u043f\u043e\u0434\u043e\u0436\u0434\u0443.\": \"Go on, maestro. I'll wait.\",\n  \"\u042d\u0445\u2026 \u0410 \u044f \u0442\u0430\u043a \u0445\u043e\u0440\u043e\u0448\u043e \u043d\u0430\u0447\u0430\u043b.\": \"Oh\u2026 and I was just getting started.\",\n  \"\u0423\u0444\u2026 \u0441\u0442\u043e\u0439\u2026\": \"Phew\u2026 stop\u2026\",\n  \"\u0418\u0434\u0443 \u043d\u0430 \u043f\u043e\u043c\u043e\u0449\u044c.\": \"Backup on the way.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0411\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0442\u043e\u043b\u043a\u0430\u0439\u0441\u044f.\": \"Stop shoving.\",\n  \"\u041f\u043e\u0440\u0430 \u043f\u0440\u043e\u0432\u0435\u0442\u0440\u0438\u0442\u044c\u0441\u044f.\": \"Time for some fresh air.\",\n",
+          "to": "  \"\u0411\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0442\u043e\u043b\u043a\u0430\u0439\u0441\u044f.\": \"Stop shoving.\",\n  \"\u041e\u0445\u0440\u0430\u043d\u0430 \u0432\u044b\u0432\u0435\u043b\u0430 \u0438\u0433\u0440\u043e\u043a\u0430 \u0437\u0430 \u0441\u043f\u0430\u043c \u0432 \u0447\u0430\u0442\u0435.\": \"Security removed the player for chat spam.\",\n  \"\u041f\u043e\u0440\u0430 \u043f\u0440\u043e\u0432\u0435\u0442\u0440\u0438\u0442\u044c\u0441\u044f.\": \"Time for some fresh air.\",\n"
+        },
+        {
+          "from": "  \"\u041d\u0435 \u0442\u043e\u043b\u043a\u0430\u0439\u0441\u044f.\": \"No pushing.\",\n  \"\u0421\u043e\u0431\u043b\u044e\u0434\u0430\u0439 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0447\u0430\u0442\u0430.\": \"Follow the chat rules.\",\n",
+          "to": "  \"\u041d\u0435 \u0442\u043e\u043b\u043a\u0430\u0439\u0441\u044f.\": \"No pushing.\",\n  \"\u041d\u0435 \u0437\u0430\u0441\u043e\u0440\u044f\u0439 \u0447\u0430\u0442. \u0425\u0432\u0430\u0442\u0438\u0442 \u0441\u043f\u0430\u043c\u0438\u0442\u044c.\": \"Stop flooding the chat. Enough spam.\",\n  \"\u0421\u043e\u0431\u043b\u044e\u0434\u0430\u0439 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0447\u0430\u0442\u0430.\": \"Follow the chat rules.\",\n"
+        },
+        {
+          "from": "  \"\u0412 \u0438\u0433\u0440\u043e\u0432\u043e\u043c \u0438\u043c\u0435\u043d\u0438 \u043d\u0435\u043b\u044c\u0437\u044f \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u0441\u0438\u043c\u0432\u043e\u043b\u044b < > \\\" ' `.\": \"A player name cannot contain the characters < > \\\" ' `.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043a\u043e\u0448\u0435\u043b\u0435\u043a USDT\": \"Close USDT wallet\",\n  \"USDT \u043d\u0430 \u0438\u0433\u0440\u043e\u0432\u043e\u043c \u0431\u0430\u043b\u0430\u043d\u0441\u0435\": \"USDT on game balance\",\n",
+          "to": "  \"\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043a\u043e\u0448\u0435\u043b\u0435\u043a USDT\": \"Close USDT wallet\",\n  \"\u041d\u0430\u0441\u0442\u043e\u044f\u0449\u0438\u0439 USDT. \u041f\u043e\u0441\u043b\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f \u043f\u0435\u0440\u0435\u0432\u043e\u0434\u0430 \u0431\u0430\u043b\u0430\u043d\u0441 \u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0434\u043b\u044f \u0441\u0442\u0430\u0432\u043e\u043a \u0432 Hi-Lo \u0438 Dragon Tower.\": \"Real USDT. After transfer confirmation, the balance is available for Hi-Lo and Dragon Tower bets.\",\n  \"USDT \u043d\u0430 \u0438\u0433\u0440\u043e\u0432\u043e\u043c \u0431\u0430\u043b\u0430\u043d\u0441\u0435\": \"USDT on game balance\",\n"
+        },
+        {
+          "from": "  \"\u0411\u0435\u0437 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0430. \u0421\u043f\u0438\u0441\u0430\u043d\u043e {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"\u041f\u0430\u043d\u0435\u043b\u0438 \u043a\u043b\u0443\u0431\u0430\": \"Club panels\",\n",
+          "to": "  \"\u0411\u0435\u0437 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u0430. \u0421\u043f\u0438\u0441\u0430\u043d\u043e {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"\u041f\u0410\u0423\u0417\u0410 \u041d\u0410 \u0412\u0425\u041e\u0414\": \"ENTRY PAUSED\",\n  \"\u041e\u0445\u0440\u0430\u043d\u043d\u0438\u043a \u043a\u043b\u0443\u0431\u0430\": \"Club security guard\",\n  \"\u041e\u0425\u0420\u0410\u041d\u0410 \u041a\u041b\u0423\u0411\u0410\": \"CLUB SECURITY\",\n  \"\u041d\u0430 \u0441\u0435\u0433\u043e\u0434\u043d\u044f \u0431\u0435\u0437 \u0433\u0440\u0443\u0431\u043e\u0441\u0442\u0435\u0439.\": \"No insults today.\",\n  \"\u0412\u0445\u043e\u0434 \u0437\u0430\u043a\u0440\u044b\u0442 \u0437\u0430 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e\u0435 \u043d\u0430\u0440\u0443\u0448\u0435\u043d\u0438\u0435 \u043f\u0440\u0430\u0432\u0438\u043b \u0447\u0430\u0442\u0430.\": \"Entry blocked for a repeat chat violation.\",\n  \"\u0412\u0445\u043e\u0434 \u0437\u0430\u043a\u0440\u044b\u0442 \u0437\u0430 \u0438\u0437\u0431\u044b\u0442\u043e\u043a \u043c\u0430\u0442\u0430 \u0432 \u0447\u0430\u0442\u0435.\": \"Entry blocked for excessive profanity in chat.\",\n  \"\u0412\u0445\u043e\u0434 \u0437\u0430\u043a\u0440\u044b\u0442 \u0437\u0430 \u0438\u0437\u0431\u044b\u0442\u043e\u043a \u0433\u0440\u0443\u0431\u044b\u0445 \u0441\u043b\u043e\u0432 \u0432 \u0447\u0430\u0442\u0435.\": \"Entry blocked for excessive offensive language in chat.\",\n  \"\u0412\u0445\u043e\u0434 \u0437\u0430\u043a\u0440\u044b\u0442 \u0437\u0430 \u0442\u043e\u043b\u0447\u043a\u0438 \u043e\u0445\u0440\u0430\u043d\u043d\u0438\u043a\u0430.\": \"Entry blocked for bumping into the guard.\",\n  \"\u041e\u0445\u0440\u0430\u043d\u043d\u0438\u043a \u043f\u043e\u043f\u0440\u043e\u0441\u0438\u043b \u043d\u0430 \u0432\u044b\u0445\u043e\u0434.\": \"The guard asked you to leave.\",\n  \"\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u043c\u043e\u0436\u043d\u043e \u0447\u0435\u0440\u0435\u0437 {0}:{1}\": \"You can return in {0}:{1}\",\n  \"\u041c\u043e\u0436\u043d\u043e \u0432\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u0432 \u0437\u0430\u043b.\": \"You can return to the hall.\",\n  \"\u041f\u0430\u043d\u0435\u043b\u0438 \u043a\u043b\u0443\u0431\u0430\": \"Club panels\",\n"
+        },
+        {
+          "from": "  \"\u041c\u0438\u0440\u0430 \u043f\u043e\u043c\u043d\u0438\u0442 \u0440\u0430\u0437\u0433\u043e\u0432\u043e\u0440\u044b \u0432 \u0442\u0432\u043e\u0451\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435. \u00ab\u041d\u0430\u0447\u0430\u0442\u044c \u0437\u0430\u043d\u043e\u0432\u043e\u00bb \u043e\u0447\u0438\u0449\u0430\u0435\u0442 \u0435\u0451 \u043f\u0430\u043c\u044f\u0442\u044c. \u0420\u0435\u043f\u043b\u0438\u043a\u0438 \u043e\u0431\u0440\u0430\u0431\u0430\u0442\u044b\u0432\u0430\u0435\u0442 \u0432\u043d\u0435\u0448\u043d\u0438\u0439 \u0441\u0435\u0440\u0432\u0438\u0441 \u0418\u0418. \u041d\u0435 \u0441\u043e\u043e\u0431\u0449\u0430\u0439 \u0441\u0435\u043a\u0440\u0435\u0442\u044b. \u041c\u0438\u0440\u0430 \u043d\u0435 \u0437\u0430\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0430.\": \"Mira remembers conversations in your account. Start over clears her memory. Messages are processed by an external AI service. Do not share secrets. Mira is not a substitute for a psychologist.\",\n  \"\u041c\u0438\u0440\u0430 \u043f\u043e\u043c\u043d\u0438\u0442 \u0440\u0430\u0437\u0433\u043e\u0432\u043e\u0440\u044b \u0432 \u0442\u0432\u043e\u0451\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435.\": \"Mira remembers conversations in your account.\",\n  \"\u041f\u0430\u043c\u044f\u0442\u044c \u0438 \u0434\u0430\u043d\u043d\u044b\u0435\": \"Memory and data\",\n  \"\u0420\u0430\u0437\u0434\u0435\u043b\u044b \u0440\u0430\u0437\u0433\u043e\u0432\u043e\u0440\u0430\": \"Conversation sections\",\n  \"\u0412\u0430\u0440\u0438\u0430\u043d\u0442\u044b \u043e\u0442\u0432\u0435\u0442\u0430\": \"Reply options\",\n  \"\u041d\u0435 \u0441\u0435\u0439\u0447\u0430\u0441\": \"Not now\",\n  \"\u041c\u0438\u0440\u0430 \u0433\u043e\u0432\u043e\u0440\u0438\u0442\": \"Mira is speaking\",\n  \"\u041c\u0438\u0440\u0430 \u0434\u0443\u043c\u0430\u0435\u0442\u2026\": \"Mira is thinking\u2026\",\n  \"\u0417\u0430\u043d\u044f\u043b\u0430\u0441\u044c \u0441\u0442\u0430\u043a\u0430\u043d\u0430\u043c\u0438\": \"Busy with the glasses\",\n  \"\u041c\u0438\u0440\u0430 \u0432\u0435\u0440\u043d\u0451\u0442\u0441\u044f \u0447\u0435\u0440\u0435\u0437 {0} \u0441\u0435\u043a.\": \"Mira will be back in {0} sec.\",\n",
+          "to": "  \"\u041c\u0438\u0440\u0430 \u043f\u043e\u043c\u043d\u0438\u0442 \u0440\u0430\u0437\u0433\u043e\u0432\u043e\u0440\u044b \u0432 \u0442\u0432\u043e\u0451\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435. \u00ab\u041d\u0430\u0447\u0430\u0442\u044c \u0437\u0430\u043d\u043e\u0432\u043e\u00bb \u043e\u0447\u0438\u0449\u0430\u0435\u0442 \u0435\u0451 \u043f\u0430\u043c\u044f\u0442\u044c. \u0420\u0435\u043f\u043b\u0438\u043a\u0438 \u043f\u0435\u0440\u0435\u0434\u0430\u044e\u0442\u0441\u044f codex.sale. \u041d\u0435 \u0441\u043e\u043e\u0431\u0449\u0430\u0439 \u0441\u0435\u043a\u0440\u0435\u0442\u044b. \u041c\u0438\u0440\u0430 \u043d\u0435 \u0437\u0430\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u0441\u0438\u0445\u043e\u043b\u043e\u0433\u0430.\": \"Mira remembers conversations in your account. Start over clears her memory. Messages are sent to codex.sale. Do not share secrets. Mira is not a substitute for a psychologist.\",\n"
+        },
+        {
+          "from": "  \"\u041f\u043e\u0441\u043e\u0432\u0435\u0442\u0443\u0439, \u0447\u0442\u043e \u0432\u044b\u043f\u0438\u0442\u044c\": \"Recommend something to drink\",\n  \"\u0420\u0430\u0441\u0441\u043a\u0430\u0436\u0438 \u043e \u0441\u0435\u0431\u0435\": \"Tell me about yourself\",\n",
+          "to": "  \"\u041f\u043e\u0441\u043e\u0432\u0435\u0442\u0443\u0439 \u043d\u0430\u043f\u0438\u0442\u043e\u043a\": \"Recommend a drink\",\n  \"\u041f\u043e\u0441\u043e\u0432\u0435\u0442\u0443\u0439 \u043d\u0430\u043f\u0438\u0442\u043e\u043a.\": \"Recommend a drink.\",\n  \"\u0425\u043e\u0447\u0443 \u0432\u044b\u0433\u043e\u0432\u043e\u0440\u0438\u0442\u044c\u0441\u044f\": \"I need to talk\",\n  \"\u041c\u043e\u0436\u043d\u043e \u0442\u0435\u0431\u0435 \u043a\u043e\u0435-\u0447\u0442\u043e \u0440\u0430\u0441\u0441\u043a\u0430\u0437\u0430\u0442\u044c?\": \"Can I tell you something?\",\n"
+        },
+        {
+          "from": "  \"\u0423\u0433\u0430\u0434\u0430\u0439, \u0431\u0443\u0434\u0435\u0442 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0430\u044f \u043a\u0430\u0440\u0442\u0430 \u0432\u044b\u0448\u0435 \u0438\u043b\u0438 \u043d\u0438\u0436\u0435. \u0422\u0443\u0437 \u0438\u043c\u0435\u0435\u0442 \u0440\u0430\u043d\u0433 1. \u041e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u044b\u0435 \u0440\u0430\u043d\u0433\u0438 \u043f\u0440\u043e\u0438\u0433\u0440\u044b\u0432\u0430\u044e\u0442. \u041a\u0430\u0440\u0442\u044b \u0442\u044f\u043d\u0443\u0442\u0441\u044f \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e. \u041f\u043e\u0441\u043b\u0435 \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0443\u0434\u0430\u0447\u043d\u043e\u0433\u043e \u0445\u043e\u0434\u0430 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0431\u0440\u0430\u0442\u044c \u0432\u044b\u0438\u0433\u0440\u044b\u0448; \u043f\u043e\u0441\u043b\u0435 \u0434\u0432\u0443\u0445 \u043e\u043d \u043d\u0430\u0447\u0438\u0441\u043b\u044f\u0435\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438.\": \"Guess whether the next card will be higher or lower. Ace has rank 1. Equal ranks lose. Cards are drawn independently. Cash out after the first successful move; after two, winnings are credited automatically.\",\n  \"\u0412\u0430\u0440\u0438\u0430\u043d\u0442 Dice\": \"Dice variant\",\n",
+          "to": "  \"\u0423\u0433\u0430\u0434\u0430\u0439, \u0431\u0443\u0434\u0435\u0442 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0430\u044f \u043a\u0430\u0440\u0442\u0430 \u0432\u044b\u0448\u0435 \u0438\u043b\u0438 \u043d\u0438\u0436\u0435. \u0422\u0443\u0437 \u0438\u043c\u0435\u0435\u0442 \u0440\u0430\u043d\u0433 1. \u041e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u044b\u0435 \u0440\u0430\u043d\u0433\u0438 \u043f\u0440\u043e\u0438\u0433\u0440\u044b\u0432\u0430\u044e\u0442. \u041a\u0430\u0440\u0442\u044b \u0442\u044f\u043d\u0443\u0442\u0441\u044f \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e. \u041f\u043e\u0441\u043b\u0435 \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0443\u0434\u0430\u0447\u043d\u043e\u0433\u043e \u0445\u043e\u0434\u0430 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0431\u0440\u0430\u0442\u044c \u0432\u044b\u0438\u0433\u0440\u044b\u0448; \u043f\u043e\u0441\u043b\u0435 \u0434\u0432\u0443\u0445 \u043e\u043d \u043d\u0430\u0447\u0438\u0441\u043b\u044f\u0435\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438.\": \"Guess whether the next card will be higher or lower. Ace has rank 1. Equal ranks lose. Cards are drawn independently. Cash out after the first successful move; after two, winnings are credited automatically.\",\n  \"\u041f\u043e\u0434\u043d\u0438\u043c\u0430\u0439\u0441\u044f \u043f\u043e \u0434\u0435\u0432\u044f\u0442\u0438 \u0443\u0440\u043e\u0432\u043d\u044f\u043c. \u041d\u0430 \u043a\u0430\u0436\u0434\u043e\u043c \u043e\u0434\u043d\u0430 \u043a\u043b\u0435\u0442\u043a\u0430 \u0441 \u0434\u0440\u0430\u043a\u043e\u043d\u043e\u043c, \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0435 \u0432\u044b\u0438\u0433\u0440\u044b\u0448\u043d\u044b\u0435. \u041f\u043e\u0441\u043b\u0435 \u0443\u0434\u0430\u0447\u043d\u043e\u0433\u043e \u0432\u044b\u0431\u043e\u0440\u0430 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0431\u0440\u0430\u0442\u044c \u0432\u044b\u043f\u043b\u0430\u0442\u0443. \u0414\u0440\u0430\u043a\u043e\u043d \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u0435\u0442 \u043f\u0430\u0440\u0442\u0438\u044e \u0441 \u043f\u043e\u0442\u0435\u0440\u0435\u0439 \u0441\u0442\u0430\u0432\u043a\u0438; \u0434\u0435\u0432\u044f\u0442\u044b\u0439 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0432\u044b\u043f\u043b\u0430\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438.\": \"Climb nine levels. Each has one dragon cell; the others win. Cash out after a successful choice. A dragon ends the game and loses the stake; the ninth level pays automatically.\",\n  \"\u0412\u0430\u0440\u0438\u0430\u043d\u0442 Dice\": \"Dice variant\",\n"
+        },
+        {
+          "from": "  \"\u0421\u043b\u043e\u0436\u043d\u043e\u0441\u0442\u044c\": \"Difficulty\",\n  \"\u0417\u0430\u0431\u0440\u0430\u0442\u044c\": \"Cash out\",\n",
+          "to": "  \"\u0421\u043b\u043e\u0436\u043d\u043e\u0441\u0442\u044c\": \"Difficulty\",\n  \"\u041b\u0451\u0433\u043a\u0430\u044f: 4 \u043a\u043b\u0435\u0442\u043a\u0438\": \"Easy: 4 cells\",\n  \"\u0421\u0440\u0435\u0434\u043d\u044f\u044f: 3 \u043a\u043b\u0435\u0442\u043a\u0438\": \"Medium: 3 cells\",\n  \"\u0421\u043b\u043e\u0436\u043d\u0430\u044f: 2 \u043a\u043b\u0435\u0442\u043a\u0438\": \"Hard: 2 cells\",\n  \"\u0417\u0430\u0431\u0440\u0430\u0442\u044c\": \"Cash out\",\n"
+        },
+        {
+          "from": "  \"\u041b\u0435\u0441\u0442\u043d\u0438\u0446\u0430 / \u043c\u0435\u0445\u0430\u043d\u0438\u043a\u0430 \u043a\u043b\u044e\u0447\u0435\u0439\": \"Ladder / key mechanics\",\n",
+          "to": "  \"Dragon Tower / \u043c\u0435\u0445\u0430\u043d\u0438\u043a\u0430 \u043a\u043b\u044e\u0447\u0435\u0439\": \"Dragon Tower / key mechanics\",\n"
+        },
+        {
+          "from": "  \"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0434\u0440\u0443\u0433\u043e\u0439 \u0437\u0430\u043b\": \"Enter another hall\",\n  \"\u0420\u041e\u042f\u041b\u042c / \u0422\u0412\u041e\u0419 \u041f\u0420\u041e\u0424\u0418\u041b\u042c\": \"ROYAL / YOUR PROFILE\",\n",
+          "to": "  \"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0434\u0440\u0443\u0433\u043e\u0439 \u0437\u0430\u043b\": \"Enter another hall\",\n  \"\u041e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c\u0441\u044f \u043e\u0434\u043d\u043e\u043c\u0443\": \"Explore on your own\",\n  \"\u0420\u041e\u042f\u041b\u042c / \u0422\u0412\u041e\u0419 \u041f\u0420\u041e\u0424\u0418\u041b\u042c\": \"ROYAL / YOUR PROFILE\",\n"
+        },
+        {
+          "from": "  \"\u0418\u0413\u0420\u042b \u041d\u0410 \u0414\u0412\u041e\u0418\u0425\": \"TWO-PLAYER GAMES\",\n  \"\u0421\u0422\u041e\u041b\u042b \u0421 \u041a\u0420\u0423\u041f\u042c\u0415\": \"DEALER TABLES\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0420\u043e\u044f\u043b \u0411\u0430\u0440\": \"Royal Bar\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0412\u044b\u0448\u0435 \u0438\u043b\u0438 \u043d\u0438\u0436\u0435 \u00b7 \u0414\u0435\u043c\u043e\u043c\u043e\u043d\u0435\u0442\u044b / USDT\": \"Higher or lower \u00b7 Demo coins / USDT\",\n  \"\u041e\u0431\u0449\u0438\u0439 \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0439 \u043a\u043e\u0448\u0435\u043b\u0451\u043a \u00b7 \u0421\u0442\u0430\u0432\u043a\u0438 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u044b\": \"Shared test wallet \u00b7 Bets and payouts\",\n",
+          "to": "  \"\u0412\u044b\u0448\u0435 \u0438\u043b\u0438 \u043d\u0438\u0436\u0435 \u00b7 \u0414\u0435\u043c\u043e\u043c\u043e\u043d\u0435\u0442\u044b / USDT\": \"Higher or lower \u00b7 Demo coins / USDT\",\n  \"\u0414\u0435\u0432\u044f\u0442\u044c \u0443\u0440\u043e\u0432\u043d\u0435\u0439 \u00b7 \u0414\u0435\u043c\u043e\u043c\u043e\u043d\u0435\u0442\u044b / USDT\": \"Nine levels \u00b7 Demo coins / USDT\",\n  \"\u041e\u0431\u0449\u0438\u0439 \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0439 \u043a\u043e\u0448\u0435\u043b\u0451\u043a \u00b7 \u0421\u0442\u0430\u0432\u043a\u0438 \u0438 \u0432\u044b\u043f\u043b\u0430\u0442\u044b\": \"Shared test wallet \u00b7 Bets and payouts\",\n"
+        },
+        {
+          "from": "  \"WASD \u0438\u043b\u0438 \u0441\u0442\u0440\u0435\u043b\u043a\u0438: \u0438\u0434\u0442\u0438. Shift: \u0431\u0435\u0436\u0430\u0442\u044c. \u041d\u0430\u0436\u0430\u0442\u0438\u0435 \u043d\u0430 \u043f\u043e\u043b: \u0431\u0435\u0436\u0430\u0442\u044c \u043a \u0442\u043e\u0447\u043a\u0435. \u041f\u0440\u043e\u0431\u0435\u043b: \u043f\u0440\u044b\u0436\u043e\u043a \u0447\u0435\u0440\u0435\u0437 \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u044b \u0438 \u043c\u0435\u0431\u0435\u043b\u044c. Shift + C: \u043f\u043e\u0434\u043a\u0430\u0442 \u043f\u043e\u0434 \u0441\u0442\u043e\u043b\u0430\u043c\u0438.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot. Space: jump over cabinets and furniture. Shift + C: slide under tables.\",\n",
+          "to": "  \"WASD \u0438\u043b\u0438 \u0441\u0442\u0440\u0435\u043b\u043a\u0438: \u0438\u0434\u0442\u0438. Shift: \u0431\u0435\u0436\u0430\u0442\u044c. \u041d\u0430\u0436\u0430\u0442\u0438\u0435 \u043d\u0430 \u043f\u043e\u043b: \u0431\u0435\u0436\u0430\u0442\u044c \u043a \u0442\u043e\u0447\u043a\u0435.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot.\",\n"
+        },
+        {
+          "from": "  \"WASD \u00b7 Shift: \u0431\u0435\u0433 \u00b7 \u041f\u0440\u043e\u0431\u0435\u043b: \u043f\u0440\u044b\u0436\u043e\u043a \u00b7 Shift + C: \u043f\u043e\u0434\u043a\u0430\u0442\": \"WASD \u00b7 Shift: run \u00b7 Space: jump \u00b7 Shift + C: slide\",\n  \"\u041f\u0440\u044b\u0436\u043e\u043a\": \"Jump\",\n  \"\u041f\u043e\u0434\u043a\u0430\u0442\": \"Slide\",\n  \"\u041f\u0440\u043e\u0431\u0435\u043b\": \"Space\",\n",
+          "to": "  \"WASD \u00b7 \u0441\u0442\u0440\u0435\u043b\u043a\u0438 \u00b7 Shift: \u0431\u0435\u0433\": \"WASD \u00b7 arrows \u00b7 Shift: run\",\n"
+        },
+        {
+          "from": "  \"7 \u0421\u0422\u041e\u041b\u041e\u0412 \u00b7 \u042d\u0422\u0410\u0416 3\": \"7 TABLES \u00b7 FLOOR 3\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0433\u0443\u043b\u044f\u0435\u0442\": \"walking\",\n  \"SPACE ORBIT  /  \u0421\u0411\u0415\u0419 20 \u041a\u041e\u0420\u0410\u0411\u041b\u0415\u0419\": \"SPACE ORBIT  /  DESTROY 20 SHIPS\",\n",
+          "to": "  \"\u0433\u0443\u043b\u044f\u0435\u0442\": \"walking\",\n  \"\u041d\u041f\u0421 \u00b7\": \"NPC \u00b7\",\n  \"SPACE ORBIT  /  \u0421\u0411\u0415\u0419 20 \u041a\u041e\u0420\u0410\u0411\u041b\u0415\u0419\": \"SPACE ORBIT  /  DESTROY 20 SHIPS\",\n"
+        },
+        {
+          "from": "  \"\u0411 \u0418 \u041b \u042c \u042f \u0420 \u0414\": \"P O O L\",\n  \"\u042d\u0442\u043e \u043c\u0435\u0441\u0442\u043e \u0443\u0436\u0435 \u0437\u0430\u043d\u044f\u0442\u043e:\": \"This seat is already taken:\",\n",
+          "to": "  \"\u0411 \u0418 \u041b \u042c \u042f \u0420 \u0414\": \"P O O L\",\n  \"\u0412\u0425\u041e\u0414 \u0412 \u041a\u041b\u0423\u0411\": \"CLUB ENTRANCE\",\n  \"\u042d\u0442\u043e \u043c\u0435\u0441\u0442\u043e \u0443\u0436\u0435 \u0437\u0430\u043d\u044f\u0442\u043e:\": \"This seat is already taken:\",\n"
+        },
+        {
+          "from": "  '\u041d\u0430\u0439\u0442\u0438 \u0438\u0433\u0440\u0443': 'Find a game',\n  '\u0416\u0430\u043d\u0440': 'Genre',\n  '\u0412\u0441\u0435 \u0436\u0430\u043d\u0440\u044b': 'All genres',\n  '\u041a\u0440\u044d\u0448': 'Crash',\n  '\u041a\u0435\u043d\u043e': 'Keno',\n  '\u041f\u043b\u0438\u043d\u043a\u043e': 'Plinko',\n  '\u041a\u043e\u0441\u0442\u0438': 'Dice',\n  '\u041a\u043e\u043b\u0435\u0441\u043e': 'Wheel',\n  '\u041c\u0438\u043d\u044b': 'Mines',\n  '\u0418\u0433\u0440\u044b \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u044b. \u0418\u0437\u043c\u0435\u043d\u0438 \u043f\u043e\u0438\u0441\u043a \u0438\u043b\u0438 \u0436\u0430\u043d\u0440.': 'No games found. Try a different search or genre.',\n",
+          "to": ""
+        },
+        {
+          "from": "  ...progressionEnglish,\n  '\u0413\u0430\u043b\u0430\u043a\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0440\u0435\u0430\u043a\u0442\u043e\u0440':'Star Spin',\n  '\u0413\u043e\u043d\u043a\u043e\u043d\u0433\u0441\u043a\u0438\u0439 \u0432\u043e\u0438\u043d':'Hong Kong Warrior',\n",
+          "to": "  ...progressionEnglish,\n  '\u0413\u043e\u043d\u043a\u043e\u043d\u0433\u0441\u043a\u0438\u0439 \u0432\u043e\u0438\u043d':'Hong Kong Warrior',\n"
+        },
+        {
+          "from": "  '\u0427\u0430\u0442': 'Chat',\n  '\u0414\u0435\u043c\u043e': 'Demo',\n  '\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0447\u0430\u0442': 'Open chat',\n  '\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u0447\u0430\u0442': 'Close chat',\n  '\u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0447\u0430\u0442': 'Collapse chat',\n",
+          "to": ""
+        },
+        {
+          "from": "  '1 \u043e\u0431\u0440\u0430\u0437 \u00b7 \u043d\u0430\u0432\u0441\u0435\u0433\u0434\u0430':'1 outfit \u00b7 yours forever',\n  '\u041f\u0440\u0438\u043c\u0435\u0440\u044c \u0438 \u0441\u043e\u0445\u0440\u0430\u043d\u0438 \u043e\u0431\u0440\u0430\u0437':'Try on and save your outfit',\n  '\u0421\u043e\u0437\u0434\u0430\u0451\u043c \u043e\u0431\u0440\u0430\u0437\u2026':'Creating your outfit\u2026',\n  '\u0420\u0438\u0441\u0443\u0435\u043c \u043e\u0434\u0438\u043d \u043e\u0431\u0440\u0430\u0437\u2026':'Drawing one outfit\u2026',\n  '\u0421\u043e\u0437\u0434\u0430\u0442\u044c \u0437\u0430 ${0}':'Create for ${0}',\n  '\u0420\u0435\u0437\u0435\u0440\u0432\u0438\u0440\u0443\u0435\u043c ${0}\u2026':'Reserving ${0}\u2026',\n  '\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043c ${0}\u2026':'Refunding ${0}\u2026',\n\n  ...streetEnglish,\n  ...atelierEnglish,\n  '\u0423\u043b\u0438\u0446\u0430 \u043a\u0430\u0437\u0438\u043d\u043e':'Casino street',\n  '\u0412\u0425\u041e\u0414':'ENTRANCE',\n  '\u041d\u0410 \u0423\u041b\u0418\u0426\u0423':'TO THE STREET',\n  '\u041d\u0430 \u0443\u043b\u0438\u0446\u0443':'Go outside',\n  '\u0412 \u043a\u0430\u0437\u0438\u043d\u043e':'Enter casino',\n  '\u0412\u0441\u044f \u0443\u043b\u0438\u0446\u0430':'Entire street',\n  '\u041a\u0430\u0440\u0442\u0430 \u0443\u043b\u0438\u0446\u044b':'Street map',\n  '\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0432\u0441\u044e \u0443\u043b\u0438\u0446\u0443':'Show the whole street',\n  '\u041d\u0430\u0436\u043c\u0438, \u0447\u0442\u043e\u0431\u044b \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0432\u0441\u044e \u0443\u043b\u0438\u0446\u0443':'Click to see the whole street',\n  \"\u041f\u043e\u043c\u043e\u0449\u044c\": \"Help\",\n  \"\u041f\u0435\u0440\u0441\u043e\u043d\u0430\u0436 \u0437\u0430\u0441\u0442\u0440\u044f\u043b\": \"Character stuck\",\n  \"\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u043a\u043e \u0432\u0445\u043e\u0434\u0443 \u043d\u0430 \u044d\u0442\u0430\u0436. \u0418\u0433\u0440\u043e\u0432\u043e\u0439 \u043f\u0440\u043e\u0433\u0440\u0435\u0441\u0441 \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0441\u044f.\": \"Return to the floor entrance. Your game progress will be saved.\",\n  \"\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043c \u043f\u0435\u0440\u0441\u043e\u043d\u0430\u0436\u0430 \u043a\u043e \u0432\u0445\u043e\u0434\u0443\u2026\": \"Returning your character to the entrance\u2026\",\n  \"\u0412\u043e\u0437\u0432\u0440\u0430\u0442 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d. \u041f\u0440\u043e\u0432\u0435\u0440\u044c \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0438\u043b\u0438 \u0437\u0430\u0432\u0435\u0440\u0448\u0438 \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u043d\u0443\u044e \u0438\u0433\u0440\u0443 \u0438 \u043f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u0435\u0449\u0451 \u0440\u0430\u0437.\": \"Return was not confirmed. Check your connection or leave the multiplayer game and try again.\",\n  \"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043f\u0435\u0440\u0441\u043e\u043d\u0430\u0436\u0430. \u041f\u0440\u043e\u0432\u0435\u0440\u044c \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0438 \u043f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u0435\u0449\u0451 \u0440\u0430\u0437.\": \"Could not return your character. Check your connection and try again.\",\n  \"\u041f\u0435\u0440\u0441\u043e\u043d\u0430\u0436 \u0432\u0435\u0440\u043d\u0443\u043b\u0441\u044f \u043a\u043e \u0432\u0445\u043e\u0434\u0443 \u043d\u0430 \u044d\u0442\u0430\u0436.\": \"Your character returned to the floor entrance.\",\n  \"\u0421\u0435\u0439\u0447\u0430\u0441 \u0432\u043e\u0437\u0432\u0440\u0430\u0442 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d. \u041f\u0440\u043e\u0432\u0435\u0440\u044c \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0438 \u0434\u043e\u0436\u0434\u0438\u0441\u044c \u043e\u043a\u043e\u043d\u0447\u0430\u043d\u0438\u044f \u0442\u0435\u043a\u0443\u0449\u0435\u0433\u043e \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f.\": \"Return is unavailable. Check your connection and wait for the current action to finish.\",\n  \"\u041f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u043f\u0435\u0440\u0441\u043e\u043d\u0430\u0436\u0430 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u043e\u0441\u044c. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u0435\u0449\u0451 \u0440\u0430\u0437.\": \"Your character position has changed. Please try again.\",\n  \"\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u0439\u0434\u0438 \u0438\u0437 \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u043d\u043e\u0439 \u0438\u0433\u0440\u044b \u0447\u0435\u0440\u0435\u0437 \u0435\u0451 \u043c\u0435\u043d\u044e.\": \"Leave the multiplayer game through its menu first.\",\n  \"\u0414\u043e\u0436\u0434\u0438\u0441\u044c \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0437\u0430\u043a\u0430\u0437\u0430 \u0438 \u043f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u0435\u0449\u0451 \u0440\u0430\u0437.\": \"Wait for your order to finish and try again.\",\n  \"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043d\u0430\u0439\u0442\u0438 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0435 \u043c\u0435\u0441\u0442\u043e \u0443 \u0432\u0445\u043e\u0434\u0430. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u0435\u0449\u0451 \u0440\u0430\u0437.\": \"Could not find a clear spot near the entrance. Please try again.\",\n\n",
+          "to": ""
+        },
+        {
+          "from": "  '\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043e\u0431\u0440\u0430\u0437\u044b \u0416\u043e\u0440\u044b':'Close Zhora outfits',\n  '\u0412\u043e\u0439\u0434\u0438 \u0432 \u0430\u043a\u043a\u0430\u0443\u043d\u0442, \u0447\u0442\u043e\u0431\u044b \u0437\u0430\u043a\u0430\u0437\u0430\u0442\u044c \u043e\u0431\u0440\u0430\u0437 \u0443 \u0416\u043e\u0440\u044b.':'Sign in to order an outfit from Zhora.',\n",
+          "to": ""
+        },
+        {
+          "from": "  \"\u0422\u0420\u0423\u041f\u041f\u0410\":\"TROUPE\",\n  \"\u0434\u043e \u043d\u043e\u0432\u043e\u0439 \u0437\u0432\u0435\u0437\u0434\u044b\":\"until a new star\",\n  \"\u0412\u042b\u0418\u0413\u0420\u042b\u0428 \u0411\u041e\u041d\u0423\u0421\u0410\":\"BONUS WIN\",\n  \"\u0411\u0415\u0421\u041f\u041b\u0410\u0422\u041d\u042b\u0415 \u0412\u0420\u0410\u0429\u0415\u041d\u0418\u042f\":\"FREE SPINS\",\n  \"\u041d\u041e\u0412\u0410\u042f \u0417\u0412\u0415\u0417\u0414\u0410 \u041e\u0422\u041a\u0420\u042b\u0422\u0410\":\"NEW STAR UNLOCKED\",\n  \"\u043f\u0440\u0438\u0441\u043e\u0435\u0434\u0438\u043d\u044f\u0435\u0442\u0441\u044f \u043a \u0442\u0440\u0443\u043f\u043f\u0435 \u0438 \u0432\u044b\u0445\u043e\u0434\u0438\u0442 \u043d\u0430 \u0441\u0446\u0435\u043d\u0443\":\"joins the troupe and takes the stage\",\n  \"\u0417\u0430\u043d\u0438\u043c\u0430\u0435\u0442 \u0432\u0435\u0441\u044c \u0431\u0430\u0440\u0430\u0431\u0430\u043d \u0434\u043e \u043a\u043e\u043d\u0446\u0430 \u0431\u043e\u043d\u0443\u0441\u0430\":\"Fills a reel until the bonus ends\",\n  \"\u0411\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0445 \u0432\u0440\u0430\u0449\u0435\u043d\u0438\u0439 \u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d\u043e\":\"Free spins added\",\n  \"\u0422\u0440\u0443\u043f\u043f\u0430\":\"Troupe\",\n  \"\u041d\u0430 \u0441\u0446\u0435\u043d\u0443!\":\"Take the stage!\",\n  \"\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e. \u041d\u043e\u0432\u0430\u044f \u0441\u0442\u0430\u0432\u043a\u0430 \u043d\u0435 \u043d\u0443\u0436\u043d\u0430.\":\"Continue for free. No new stake is needed.\",\n  '\u0420\u0430\u043d\u0435\u0435 \u043f\u0440\u0438\u043d\u044f\u0442\u044b\u0439 \u0437\u0430\u043a\u0430\u0437: {0}, ${1}.':'Previously accepted order: {0}, ${1}.',\n  '\u0416\u043e\u0440\u0430':'Zhora',\n  '\u0416\u043e\u0440\u0430: \u043e\u0431\u0440\u0430\u0437\u044b':'Zhora: outfits',\n",
+          "to": "  '\u0427\u0430\u0442': 'Chat',\n  '\u0414\u0435\u043c\u043e': 'Demo',\n  '\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0447\u0430\u0442': 'Open chat',\n  '\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u0447\u0430\u0442': 'Close chat',\n  '\u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0447\u0430\u0442': 'Collapse chat',\n"
+        },
+        {
+          "from": "import { streetEnglish } from './streetEn';\nimport { atelierEnglish } from './atelierEn';\n",
+          "to": ""
+        },
+        {
+          "from": "import { volcanicPlinkoEnglish } from './volcanicPlinkoEn';\n",
+          "to": "import {  volcanicPlinkoEnglish } from './volcanicPlinkoEn';\n"
+        }
+      ]
+    },
+    "src/i18n/index.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/index.ts",
+      "baseSha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea",
+      "sha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea"
+    },
+    "src/i18n/progressionEn.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/progressionEn.ts",
+      "baseSha256": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+      "sha256": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4"
+    },
+    "src/i18n/volcanicPlinkoEn.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/volcanicPlinkoEn.ts",
+      "baseSha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+      "sha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+    },
+    "src/shared/cashBalance.ts": {
+      "commit": "39a5645488940da3acadc3b4dd8f2fb8c168a865",
+      "path": "src/shared/cashBalance.ts",
+      "baseSha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb",
+      "sha256": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb"
+    },
+    "src/shared/casinoSessions.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/shared/casinoSessions.ts",
+      "baseSha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd",
+      "sha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd"
+    },
+    "src/shared/chainCasino.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "src/shared/chainCasino.ts",
+      "baseSha256": "b573996a595a6b3ba32d540d3899f5d350872427d8a09ae5764000012fa382a6",
+      "sha256": "b573996a595a6b3ba32d540d3899f5d350872427d8a09ae5764000012fa382a6"
+    },
+    "src/shared/chainGatewayAdmin.ts": {
+      "commit": "09b2f4cd177845ed5678eee8575532c113f7eb34",
+      "path": "src/shared/chainGatewayAdmin.ts",
+      "baseSha256": "49a7336c91268512455406ec38189fd629321e3be9f18a1de6a6a5905bf42230",
+      "sha256": "49a7336c91268512455406ec38189fd629321e3be9f18a1de6a6a5905bf42230"
+    },
+    "src/shared/chainLimits.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainLimits.ts",
+      "baseSha256": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447",
+      "sha256": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447"
+    },
+    "src/shared/chainPayouts.ts": {
+      "commit": "9749fa14bb821a6a3dd9d73e9e7418f5aaa28900",
+      "path": "src/shared/chainPayouts.ts",
+      "baseSha256": "2f1ef86b0da76d8faad6e98b02eb99282a65c771d3dc9a494a3fb4797681c003",
+      "sha256": "2f1ef86b0da76d8faad6e98b02eb99282a65c771d3dc9a494a3fb4797681c003"
+    },
+    "src/shared/chainTron.ts": {
+      "commit": "a6c7009e5ae7dea8d9d97c497eab55e51004613a",
+      "path": "src/shared/chainTron.ts",
+      "baseSha256": "624aec3d23441e1b6cb3190fcc1fc83890404abd1ed451cac29c7965e6d22a48",
+      "sha256": "624aec3d23441e1b6cb3190fcc1fc83890404abd1ed451cac29c7965e6d22a48"
+    },
+    "src/shared/chainWriteOff.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainWriteOff.ts",
+      "baseSha256": "1b69367d23674d376ef83a8f0436ec561eae4b0c4151b4247c5538eb900bd541",
+      "sha256": "1b69367d23674d376ef83a8f0436ec561eae4b0c4151b4247c5538eb900bd541"
+    },
+    "src/shared/cryptoWallet.ts": {
+      "commit": "344b83c85b2381271a7973862b3cbfb0951badee",
+      "path": "src/shared/cryptoWallet.ts",
+      "baseSha256": "e6890a864f9c1fbc6f4e78e6679bcbd772c2c564143b8b9a5ecf1552e1357dc9",
+      "sha256": "e6890a864f9c1fbc6f4e78e6679bcbd772c2c564143b8b9a5ecf1552e1357dc9"
+    },
+    "src/shared/gameCore.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/gameCore.ts",
+      "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
+      "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
+    },
+    "src/shared/nileWallet.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/nileWallet.ts",
+      "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+      "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+    },
+    "src/shared/usdtWallet.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/usdtWallet.ts",
+      "baseSha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a",
+      "sha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { findPath, walkable, type Point } from '../src/game/navigation';
 import { HALLS, SEATS, hallObstacles, hallLinks, type HallId } from '../src/shared/world';
 import { FLOOR_DECOR, decorBounds, floorDecorObstacles, DECOR_SEATS, WALL_DECOR } from '../src/shared/floorDecor';
 import { guestStops } from '../src/shared/ambientGuests';
+import { CHESTS, TREE, TREE_VIEW, nearbyChest } from '../src/game/holidayLayout';
 import { GUARD_STOPS } from '../server/guardRoutine';
 import { CAT_HOME } from '../src/shared/catHome';
 import { cabinetsInHall } from '../src/shared/cabinets';
@@ -38,6 +39,21 @@ test('doors, seats, guests, guards, games and the cat stay reachable around the 
       if (!walkable(point.x, point.y, withoutDecor(hall)) || !reachable(hall, point, withoutDecor(hall))) continue; // already closed before the decor
       assert.ok(walkable(point.x, point.y, hallObstacles(hall)) && reachable(hall, point), `${hall}: ${name} at ${point.x},${point.y} is cut off`);
     }
+  }
+});
+
+test('five holiday chests are on the fountain base and reachable from the first floor', () => {
+  const obstacles = hallObstacles('arcade');
+  assert.equal(CHESTS.length, 5);
+  assert.equal(new Set(CHESTS.map(c => c.id)).size, 5);
+  assert.ok(reachable('arcade', TREE_VIEW));
+  assert.equal(nearbyChest(HALLS.arcade.spawn), undefined);
+  assert.equal(nearbyChest({ x: TREE.x, y: TREE.y - 100 }), undefined);
+  for (const chest of CHESTS) {
+    assert.equal(walkable(chest.x, chest.y, obstacles, 1), false);
+    assert.ok(walkable(chest.entry.x, chest.entry.y, obstacles, 16));
+    assert.ok(reachable('arcade', chest.entry), chest.id);
+    assert.equal(nearbyChest(chest.entry), chest);
   }
 });
 

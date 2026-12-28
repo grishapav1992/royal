@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { PostgresDatabase } from '../database';
+import { databaseConfig, PostgresDatabase } from '../database';
 import { CryptoStore } from '../crypto/store';
 import { PaymentOutbox } from './outbox';
 import { validateServiceSecret } from './protocol';
@@ -28,7 +28,8 @@ export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env, datab
   const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';
   const url = new URL(destination);
   if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || url.pathname !== '/internal/payments/events') throw new Error('Invalid game payment-event URL');
-  const db = database ?? new PostgresDatabase('royal_payments', { existingSchema: true });
+  // keepAlive: a connection whose other end is gone without a word fails within minutes instead of holding a step for ever.
+  const db = database ?? new PostgresDatabase('royal_payments', { existingSchema: true, config: { ...databaseConfig(), keepAlive: true, keepAliveInitialDelayMillis: 30_000 } });
   const ready = db.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, destination, eventSecret, ready);
   const store = new CryptoStore(db, outbox.ready, undefined, change => outbox.record(change),

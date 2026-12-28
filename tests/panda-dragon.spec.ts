@@ -52,7 +52,7 @@ test('Royal: десять сотых, потеря ответа, восстан�
   await mini.locator('#send-chat').click();
   await expect(mini.locator('#chat-log')).toContainText('Проверка чата рядом с «Путём дракона»');
   await mini.getByRole('button', { name: 'Об игре' }).click();
-  await expect(mini.getByRole('dialog', { name: 'Об игре' })).toContainText('Одна ставка покрывает весь раунд.');
+  await expect(mini.getByRole('dialog', { name: 'Об игре' })).toContainText('Ставка от 0,10 USDT оплачивает весь раунд.');
   await page.keyboard.press('Escape');
   await mini.getByRole('button', { name: 'Выключить звук' }).click();
   await expect(mini.getByRole('button', { name: 'Включить звук' })).toBeVisible();

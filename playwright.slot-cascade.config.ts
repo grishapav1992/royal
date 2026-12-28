@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests',
   testMatch: 'slot-cascade-geometry.spec.ts',
   workers: 1,

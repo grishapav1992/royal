@@ -78,6 +78,16 @@ test('promo HTTP: owner-only administration with a confirmation, personal redemp
     assert.equal((await fetch(base + '/api/promo', { headers: { ...as(player), 'X-Royal-Account-Id': randomUUID() } })).status, 401);
     const before = await (await fetch(base + '/api/promo', { headers: as(player) })).json();
     assert(validPlayerPromoList(before)); assert.equal(before.promos[0].status, 'sent');
+    const chest = '/api/promo/chest';
+    assert.equal((await post(chest, { ...as(player), 'X-Royal-Account-Id': stranger.account.id }, { action: 'check' })).status, 401);
+    assert.equal((await post(chest, as(player), { action: 'open', code: 'PROMO' })).status, 400);
+    assert.equal((await post(chest, as(player), { action: 'buy', cost: 0 })).status, 400);
+    assert.equal((await (await post(chest, as(stranger), { action: 'check' })).json()).state, 'empty');
+    const check = await (await post(chest, as(player), { action: 'check' })).json();
+    assert.equal(check.state, 'available'); assert.equal(check.promo, null);
+    const opened = await (await post(chest, as(player), { action: 'open', dayStartedAt: check.dayStartedAt })).json();
+    assert.equal(opened.state, 'opened'); assert.equal(opened.promo.id, before.promos[0].id);
+    assert.equal(opened.promo.code, 'PROMO'); assert.equal(opened.promo.status, 'sent');
     assert.equal((await post('/api/promo/redeem', as(stranger), { code: 'promo' })).status, 404);
     assert.equal((await post('/api/promo/redeem', as(player), { code: 'promo', extra: 1 })).status, 400);
     const redeemed = await (await post('/api/promo/redeem', as(player), { code: 'promo' })).json();

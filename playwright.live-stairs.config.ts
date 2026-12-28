@@ -1,8 +1,8 @@
-import {defineConfig} from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 import street from './playwright.street.config';
 
 // Check the existing local preview without starting servers or replacing its database.
-export default defineConfig({...street,
+export default russianPages({...street,
   webServer:[],
   outputDir:'../live-stair-check-results',
   use:{...street.use,baseURL:'http://127.0.0.1:5191',video:'on'},

@@ -1,8 +1,8 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 // A key of a device belongs to a name, never to an address. The second pair is a server that asks for keys (ROYAL_ADMIN_KEYS=on).
 const site = 'http://localhost:5196', api = 'http://127.0.0.1:25696', keySite = 'http://localhost:5197', keyApi = 'http://127.0.0.1:25697';
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'auth-mail.spec.ts', timeout: 45000, workers: 1,
   outputDir: 'artifacts/work/auth-mail/results',
   use: { baseURL: site, channel: 'chrome' },

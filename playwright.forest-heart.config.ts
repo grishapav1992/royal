@@ -1,7 +1,7 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const origin = 'http://127.0.0.1:' + (process.env.FOREST_WEB_PORT || '5296');
 process.env.TEST_BASE_URL = 'http://127.0.0.1:' + (process.env.FOREST_API_PORT || '2696');
-export default defineConfig({
+export default russianPages({
   globalTeardown: './scripts/forest-heart-teardown.ts',
   testDir: './tests', testMatch: ['forest-heart.spec.ts','forest-heart-audio.spec.ts'], workers: 1, timeout: 180000,
   outputDir: (process.env.FOREST_ARTIFACT_DIR || 'artifacts/work/forest-heart-client') + '/browser-results',

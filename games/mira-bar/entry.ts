@@ -3,6 +3,7 @@ import { MIRA_BAR } from '../../src/modules/GameModuleCatalog';
 import { createMiraBarServices } from './wallet-binding';
 import { mountMiraBar } from './mountMiraBar';
 import './mira-bar.css';
+import '../../src/ui/short-rules.css';
 
 export const { gameId, apiVersion, rulesVersion, progressVersion } = MIRA_BAR;
 

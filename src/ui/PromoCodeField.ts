@@ -67,8 +67,8 @@ export class PromoCodeField {
     this.status.dataset.state = this.failed ? 'error' : 'ok';
     this.status.hidden = !this.status.textContent;
     this.list.replaceChildren();
-    // Codes not entered yet stay out of the list: the player learns the word from the letter.
-    const shown = this.client.promos.filter(p => p.status === 'activated' || p.status === 'rewarded' && Date.now() - (p.rewardedAt ?? 0) < 7 * 86400000);
+    // The chest reveals a personal code before redemption; other words still come from the letter.
+    const shown = this.client.promos.filter(p => p.fromChest || p.status === 'activated' || p.status === 'rewarded' && Date.now() - (p.rewardedAt ?? 0) < 7 * 86400000);
     for (const promo of shown.slice(0, 5)) {
       const item = document.createElement('li'); item.dataset.status = promo.status;
       const code = document.createElement('strong'); code.textContent = promo.code;

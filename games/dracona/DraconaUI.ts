@@ -1,5 +1,5 @@
+import {shortRulesHtml} from '../../src/ui/shortRules';
 import {canRecoverOperation} from '../../src/ui/operationFeedback';
-import {stakeRulesHtml} from '../../src/ui/stakeRules';
 import {ROYAL_GAME_BETS as DRACONA_BETS, validGameBet, gameBetCents} from '../../src/shared/gameStakes';
 import { CREST, SIZE, SYMBOLS, DRACONA_MATH, type Grid, type Step } from '../../src/shared/draconaMath';
 import { CharacterDirector } from './character';
@@ -11,7 +11,7 @@ import { SceneLayout, wandTip } from './layout';
 import { draconaText as T } from './text';
 import { readGameHost } from '../../src/modules/GameHostContract';
 import { language, locale } from '../../src/i18n/index';
-import { DRACONA_GAME, DRACONA_RULES, type DraconaView } from '../../src/shared/dracona';
+import { DRACONA_GAME, type DraconaView } from '../../src/shared/dracona';
 import { selectStakeMaximum, syncStakeSelect } from '../../src/ui/stakeSelection';
 import { loaderMarkup, StartupImages, type LoadState } from './loader';
 
@@ -582,16 +582,10 @@ export class Dracona {
     this.autoplay.stop();
     const legacy = this.session?.view.dracona?.version === 1;
     const prices = [2.5, 5.5, 12, 30, 80].map(value => (value * (legacy ? 1 : DRACONA_MATH.payNumerator / DRACONA_MATH.payDenominator)).toLocaleString(locale, { maximumFractionDigits: 6 }));
-    const rounding = T(legacy ? 'целого USDT' : '0,01 USDT вниз для каждой группы');
-    const part = (title: string, text: string) => `<p><b>${T(title)}</b> ${text}</p>`;
-    this.showDialog(T('Тайны шкафа'), `<div class="rules-copy" tabindex="0">${
-      part('Автоигра.', T('Выбери 10, 25, 50 или 100 платных вращений и нажми «Старт». Бесплатные вращения проходят сами и не расходуют серию. «Стоп» завершает текущее вращение и отменяет остаток. Серия также останавливается при закрытии итога бонуса, открытии правил, нехватке средств или ошибке.'))}${
-      part('Скорость.', T('Обычная, быстрая или турбо. Изменение применяется со следующего вращения.'))}${
-      part('Каскады.', T('Пять одинаковых символов, соединенных по горизонтали или вертикали, дают выигрыш. Они исчезают, остальные падают, сверху приходят новые. До 8 каскадов за вращение.'))}${
-      part('Переносы.', T('Символ шкафа дает обмен участка 2 × 2 с четырьмя символами по ту сторону. После обмена поле снова проверяется. До 3 переносов за вращение.'))}${
-      part('Память поместья.', T('Три герба на одном показе поля открывают 8 бесплатных вращений. Во время бонуса три герба добавляют еще 2, максимум 20 за серию. Ставка фиксируется при входе в бонус. В 45% бонусных вращений резерв зачарован: все четыре его символа одинаковые.'))}${
-      part('Серебряные руны.', T('В бонусе каждый перенос повышает руны своих клеток на один, от ×2 до ×5. Для группы берется наибольшая руна, множители не перемножаются. После бонуса руны сбрасываются.'))}${
-      part('Выплаты за группу.', T('5–6 символов: {0} ставки; 7–8: {1}; 9–11: {2}; 12–15: {3}; 16–20: {4}. Затем применяется ценность символа: зелье ×1,3, кольцо ×1,2, книга ×1,1, ключ ×1, изумруд ×0,9, перо ×0,8, и руна. Итог округляется до {5}.', ...prices, rounding))}<p>${T(DRACONA_RULES)}</p>${stakeRulesHtml(language === 'en')}</div>`, T('НАСЛЕДИЕ МАЛФОЕВ'));
+    const group = (size: string, index: number) => `<p>${size}: <b>×${prices[index]}</b></p>`, en = language === 'en';
+    this.showDialog(T('Тайны шкафа'), `<div class="rules-copy" tabindex="0">${shortRulesHtml({ steps: [['5 одинаковых символов рядом дают выигрыш. Они исчезают, сверху падают новые.','Land 5 matching symbols next to each other to win. They vanish and new ones drop in.'],['Шкаф меняет четыре символа на поле на четыре из запаса.','The cabinet swaps four symbols on the field for four from the reserve.'],['3 герба дают 8 бесплатных вращений. В них клетки после обмена получают множитель, до ×5.','3 crests award 8 free spins, where swapped cells gain a multiplier, up to ×5.']],
+      tableHtml: `<h3>${en ? 'Payout by group size' : 'Выплата за группу символов'}</h3>${['5–6', '7–8', '9–11', '12–15', '16–20'].map(group).join('')}`,
+      more: [['Выплата умножается на ставку и ценность символа: зелье ×1,3, кольцо ×1,2, книга ×1,1, ключ ×1, изумруд ×0,9, перо ×0,8.','The payout is multiplied by your stake and the symbol value: potion ×1.3, ring ×1.2, book ×1.1, key ×1, emerald ×0.9, feather ×0.8.'],['Для группы действует наибольший множитель её клеток.','A group uses the highest multiplier of its cells.'],['3 герба во время бонуса дают ещё 2 вращения, всего до 20.','3 crests during the bonus add 2 spins, up to 20 in total.']] })}</div>`, T('НАСЛЕДИЕ МАЛФОЕВ'));
     this.answer = undefined;
   }
 

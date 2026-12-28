@@ -224,6 +224,16 @@ button.metric.free:hover{border-color:#b9abef}
 .casino-steps li{padding-left:4px}
 .casino-value{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px}
 .casino-copy{min-height:36px;padding:6px 12px;font-size:13px}
+.wallets td .badge{margin-left:6px}
+.wallets tr:has(+.wallet-note)>td{border-bottom:0}
+.wallet-note>td{height:auto;padding-top:0;color:var(--muted)}
+.wallet-note.warn>td{color:var(--warn)}
+.wallet-note.bad>td{color:var(--bad)}
+.wallet-note .text-button{padding:0}
+.wallets-help{padding:0 20px 8px}
+.wallets-help summary{display:flex;align-items:center;min-height:44px;color:var(--link);font-size:14px;font-weight:600}
+.wallets-help p{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-bottom:10px;color:var(--muted);font-size:14px}
+.wallets-help code{color:#202234}
 .casino-file{padding:0 20px}
 .casino-file p{margin-bottom:12px}
 .casino-actions{display:flex;flex-wrap:wrap;gap:10px;padding:16px 20px 18px}
@@ -494,6 +504,9 @@ dialog form~small{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
   .cards td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:14px}
   .cards td[data-label] small{flex-basis:100%}
   .cards td[colspan]:not([data-label]){flex:1 0 100%}
+  .wallets .cards tr:has(+.wallet-note){border-bottom:0}
+  .wallets .wallet-note{padding-top:0}
+  .wallets-help{padding-inline:16px}
   .cards .reason{min-width:0}
   .cards .row-actions{flex:1 0 100%;text-align:left}
   .row-actions .secondary{margin-right:8px}

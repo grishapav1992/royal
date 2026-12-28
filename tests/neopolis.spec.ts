@@ -311,7 +311,7 @@ test('Dracona displays fractional payouts and restores its complete bonus withou
   expect(await page.evaluate(()=>(window as any).neopolisPreview.wallet.wallet.balance)).toBeCloseTo(balance+Number(current.returnedUnits)/100,2);
   if(await game.locator('#dialog').isVisible())await game.locator('#dialog-close').click();
   await game.locator('#rules').click();await expect(game.locator('.rules-copy')).toContainText('1,24325');
-  await expect(game.locator('.rules-copy')).toContainText('0,01');
+  await expect(game.locator('.rules-copy .short-rules li')).toHaveCount(3);
 });
 
 test('reels move during the request, pause in rules, brake in order and respect fast mode on mobile', async ({ page }) => {

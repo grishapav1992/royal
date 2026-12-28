@@ -16,6 +16,7 @@ export type DecorPiece = { id: string; hall: DecorHall; kind: DecorKind; x: numb
 /** Pieces hung on the wall: drawn above the floor, never in the way. */
 export const WALL_DECOR = new Set<DecorKind>(['scoreboard', 'darts', 'portrait', 'card-painting']);
 
+export const HOLIDAY_FOYER = true;
 /** First-floor foyer in the empty right part of the hall, clear of the cat corner by the sunny window. */
 export const FOYER = {
   fountain: { x: 2300, y: 840 },

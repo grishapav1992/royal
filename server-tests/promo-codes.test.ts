@@ -175,6 +175,57 @@ test('instant free spins: shared word, any case, only for the owner, granted onc
   } finally { await f.close(); }
 });
 
+test('daily chest reveals the existing personal code once across chests, retries and Moscow midnight', async () => {
+  const f = await fixture(); try {
+    const midnight = Date.UTC(2027, 0, 2, 21);
+    f.advance(midnight - 1000 - f.now());
+    const first = await f.campaign({ code: 'FIRST', validUntil: f.now() + 48 * HOUR });
+    const second = await f.campaign({ code: 'SECOND', freeSpinCount: 7 });
+    await f.issue(first.id, [f.other]);
+    const day = midnight - 24 * HOUR;
+    assert.deepEqual(await f.promo.dailyChest(f.player, day), { dayStartedAt: day, state: 'empty', promo: null });
+    await f.issue(first.id, [f.player]);
+    const own = await f.codeOf(f.player);
+    await f.promo.markSendFailed(own.id, 'offline');
+    await f.issue(second.id, [f.player]);
+    assert.deepEqual(await f.promo.dailyChest(f.player), { dayStartedAt: day, state: 'available', promo: null });
+    const before = await demoBalanceUnits(f.db, f.player);
+    const results = await Promise.all(Array.from({ length: 6 }, () => f.promo.dailyChest(f.player, day)));
+    for (const r of results) {
+      assert.equal(r.state, 'opened'); assert.equal(r.promo?.id, own.id); assert.equal(r.promo?.status, 'send_failed');
+    }
+    assert.equal((await f.db.prepare('SELECT count(*) AS n FROM promo_daily_chests').get())!.n, 1);
+    const list = await f.promo.list(f.player);
+    assert.equal(list.length, 2); assert.deepEqual(list.filter(p => p.fromChest).map(p => p.id), [own.id]);
+    assert.equal(await demoBalanceUnits(f.db, f.player), before);
+    assert.equal((await f.promo.redeem(f.player, 'FIRST')).promo.id, own.id);
+    assert.equal((await f.promo.dailyChest(f.player, day)).promo?.status, 'rewarded');
+    await assert.rejects(f.promo.redeem(f.player, 'FIRST'), /уже использован/);
+    assert.notEqual((await f.promo.dailyChest(f.other, day)).promo?.id, own.id);
+    f.advance(1000);
+    await assert.rejects(f.promo.dailyChest(f.player, day), /новый день/);
+    assert.equal((await f.promo.dailyChest(f.player)).state, 'available');
+    assert.equal((await f.promo.dailyChest(f.player, midnight)).promo?.code, 'SECOND');
+  } finally { await f.close(); }
+});
+
+test('an unavailable or previously activated code does not spend the free attempt', async () => {
+  const f = await fixture(); try {
+    const day = (await f.promo.dailyChest(f.player)).dayStartedAt;
+    for (const code of ['PAUSED', 'CANCEL', 'USED', 'WAITING', 'LATE']) {
+      const c = await f.campaign({ code, type: code === 'WAITING' ? 'deposit_bonus' : 'freespin_instant', validUntil: f.now() + HOUR });
+      await f.issue(c.id, [f.player]);
+      if (code === 'PAUSED') await f.promo.setCampaignState(c.id, 'paused');
+      if (code === 'CANCEL') await f.promo.cancel(f.admin, (await f.promo.list(f.player)).find(p => p.code === code)!.id);
+      if (code === 'USED' || code === 'WAITING') await f.promo.redeem(f.player, code);
+      if (code !== 'LATE') assert.equal((await f.promo.dailyChest(f.player, day)).state, 'empty');
+    }
+    f.advance(HOUR);
+    assert.equal((await f.promo.dailyChest(f.player)).state, 'empty');
+    assert.equal((await f.db.prepare('SELECT count(*) AS n FROM promo_daily_chests').get())!.n, 0);
+  } finally { await f.close(); }
+});
+
 test('parallel redemption of one instance grants exactly one package', async () => {
   const f = await fixture(); try {
     const c = await f.campaign(); await f.issue(c.id, [f.player]);

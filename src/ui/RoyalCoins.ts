@@ -156,11 +156,11 @@ export class RoyalCoins {
     this.element('.coins-reels').setAttribute('aria-label', tr`Символы: ${this.symbols.map(id => fruits ? FRUITS_PAYTABLE[id].label : symbolArt[id]).join(' ')}`);
     this.element('.coins-rules').textContent = roulette
       ? translateText('Красное, чёрное, чётное или нечётное: ×2. Одно число: ×36. Ноль проигрывает всем ставкам, кроме ставки на число 0. Начисление включает возврат ставки.')
-      : fruits ? translateText('Выигрывают только три одинаковых символа. Два одинаковых не дают выплаты. Множитель применяется ко всей ставке, начисление включает её возврат. Без бонусов и бесплатных вращений.')
-      : translateText('Три одинаковых: ×12. Два одинаковых: возврат ставки. Все разные: 0. Начисление включает возврат ставки. Оформление не меняет правила и выплаты.');
+      : fruits ? (locale === 'en-US' ? 'Three matching symbols win. The payout includes your stake.' : 'Выигрывают три одинаковых символа. Выплата уже включает ставку.')
+      : (locale === 'en-US' ? 'Three of a kind: ×12. Two of a kind: your stake back.' : 'Три одинаковых: ×12. Два одинаковых: ставка вернётся.');
     const spec = GAME_CATALOG.find(item => item.id === this.gameId)!;
     const rtp = spec.rtp ? (100 * spec.rtp.numerator / spec.rtp.denominator).toLocaleString(locale, { maximumFractionDigits: 2 }) : '';
-    this.element('.coins-rtp').textContent = tr`Теоретический RTP: ${rtp}%. ${fruits ? translateText('Вероятность выигрыша: 10%. ') : ''}Это средний возврат на большой дистанции, а результат отдельной игры случаен.`;
+    this.element('.coins-rtp').textContent = locale === 'en-US' ? `Average return ${rtp}%.` : `Средний возврат ${rtp}%.`;
     this.rewards.root.hidden = this.usdt || this.nile;
     this.rewards.render(this.spinning || !!demoWallet.pending || demoWallet.busy || nilePlay.busy || usdtWallet.busy || cryptoWallet.busy);
     if (this.usdt) { this.renderUsdt(); return; }

@@ -65,27 +65,9 @@ export const HEATWAVE_EN: Readonly<Record<string, string>> = {
   'Цена раунда: {0}': 'Round price: {0}', 'Это {0} ставок по {1}. Списание одно, выбор банды и решения после дела бесплатны.': 'That is {0} stakes of {1}. One charge; choosing the crew and the decisions after the job are free.',
   'Купить за {0}': 'Buy for {0}', 'Отмена': 'Cancel', 'Закрыть': 'Close',
   // about
-  'Поле 5×3, 20 постоянных линий входят в одну ставку. Выигрыш линии считается слева направо. Маска заменяет платящие символы, пять масок платят 30 ставок.':
-    '5×3 grid, 20 fixed lines included in one stake. Lines pay left to right. The mask replaces paying symbols; five masks pay 30 stakes.',
   'Символ': 'Symbol',
-  'Три и более телефонов с наводкой в любом месте запускают ограбление. Сирены на этом спине дают стартовые звёзды розыска.':
-    'Three or more tip-off phones anywhere start a heist. Sirens on that spin give starting wanted stars.',
   'Ограбление': 'Heist',
-  'Перед делом выбираются двое из четырёх. Объекты идут подряд: ювелирный, яхта-казино, банк. Каждый новый мешок возвращает пересъёмы к {0}. Если цель объекта выполнена, добыча уходит в банк и начинается следующий объект.':
-    'Before the job you pick two of four. Targets come in order: jeweller, casino yacht, bank. Every new bag resets the respins to {0}. When a target’s goal is met, its loot is banked and the next target begins.',
-  'Звёзды розыска умножают добычу: ×1, ×2, ×3, ×5, ×8. Пятая звезда означает облаву: остаётся половина добычи при ×8, с водителем три четверти.':
-    'Wanted stars multiply the loot: ×1, ×2, ×3, ×5, ×8. A fifth star means a raid: the crew keeps half of the loot at ×8, three quarters with the driver.',
-  'После дела без облавы можно уйти с добычей или сделать ещё заход. Шанс захода подобран так, что средняя отдача у обоих вариантов одинакова: решение меняет только риск.':
-    'After a job without a raid you can leave with the loot or make one more run. The odds are set so both options have the same average return: the choice only changes the risk.',
-  'Режимы и цены': 'Modes and prices',
-  'Обычный спин: цена равна ставке.': 'Regular spin: the price equals the stake.',
-  'Горячий район: спин в 1,5 раза дороже ставки (с округлением вверх до цента), наводки вдвое чаще.': 'Hot district: a spin costs 1.5× the stake (rounded up to the cent), tip-offs twice as often.',
-  'Купить наводку: 70 ставок, полное дело с ювелирного.': 'Buy a tip-off: 70 stakes, the full job from the jeweller.',
-  'Сразу в банк: 40 ставок, только банк с 6 мешками и 3 звёздами.': 'Straight to the bank: 40 stakes, the bank only with 6 bags and 3 stars.',
   'Сразу в банк: 6 мешков и 3 звезды розыска': 'Straight to the bank: 6 bags and 3 wanted stars',
-  'Цена списывается один раз за весь раунд. Выбор банды и решения после дела бесплатны. Все шесть составов банды дают одинаковую среднюю отдачу, отличается только разброс.':
-    'The price is charged once for the whole round. Choosing the crew and the decisions after the job are free. All six crews have the same average return; only the spread differs.',
-  'Теоретическая отдача 96% в каждом режиме. Наибольший выигрыш ограничен 10 000 ставок.': 'Theoretical return is 96% in every mode. The largest win is capped at 10,000 stakes.',
   // redesign: main screen and tip-off drawer
   'Сканер': 'Scanner', 'Телефоны с наводкой': 'Tip-off phones', 'Телефонов с наводкой: {0} из 3': 'Tip-off phones: {0} of 3',
   'ещё один, и банда в деле': 'one more and the crew is in', 'банда в деле': 'the crew is in',
@@ -127,5 +109,17 @@ export const HEATWAVE_EN: Readonly<Record<string, string>> = {
   'Полиция накрыла банду у марины, но водитель успел вывезти три четверти добычи.': 'Police caught up with the crew at the marina, but the driver got away with three quarters of the loot.',
   'Полиция накрыла банду у марины. Банде осталась половина добычи.': 'Police caught up with the crew at the marina. The crew kept half of the loot.',
   'Банда ушла до приезда полиции. Свидетели запомнили только розовый кабриолет.': 'The crew left before the police arrived. Witnesses only remember a pink convertible.',
-  'Подробнее': 'Details', 'Скрыть': 'Hide',
+  'Подробнее': 'More', 'Скрыть': 'Hide',
+  'Три одинаковых символа слева на линии дают выигрыш. Маска заменяет любой из них.': 'Land 3 matching symbols on a line from the left to win. The mask substitutes for any of them.',
+  '3 телефона запускают ограбление. Выбери двух напарников и собирай мешки с добычей.': '3 phones start the heist. Pick two partners and collect bags of loot.',
+  'Каждая звезда розыска умножает добычу, до ×8. На пятой приходит облава и забирает часть.': 'Every wanted star multiplies the loot, up to ×8. The fifth triggers a raid that takes part of it.',
+  'Ушёл без облавы: забирай добычу или рискни ещё раз, до ×12.': 'No raid? Collect the loot or risk one more run, up to ×12.',
+  'заменяет любой символ': 'substitutes for any symbol',
+  'Выплаты в таблице умножаются на ставку.': 'Paytable values are multiplied by your stake.',
+  'Цели идут подряд: ювелирный, яхта-казино, банк. Новый мешок возвращает все пересъёмы.': 'Targets come in order: jeweller, casino yacht, bank. A new bag restores all respins.',
+  'При облаве остаётся половина добычи, с водителем три четверти.': 'After a raid you keep half of the loot, or three quarters with the driver.',
+  '«Горячий район» стоит 1,5 ставки: ограбление начинается вдвое чаще.': 'Hot district costs 1.5 stakes: the heist starts twice as often.',
+  'Ограбление можно купить за 70 ставок, сразу банк за 40.': 'You can buy the heist for 70 stakes, or go straight to the bank for 40.',
+  'Максимальный выигрыш: 10 000 ставок. Средний возврат 96% при любом выборе.': 'Maximum win: 10,000 stakes. RTP is 96% whatever you choose.',
+  'Ставка от 0,10 USDT оплачивает весь раунд. Пропала связь? Раунд сохранится.': 'One stake, from 0.10 USDT, covers the whole round. Lost connection? Your round is saved.',
 };
