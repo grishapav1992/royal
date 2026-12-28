@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { buildProductionArtifacts, restoreSource, safeSourcePath } from '../scripts/production-brain-build.mjs';
+import { buildProductionArtifacts, githubSource, githubToken, restoreSource, safeSourcePath } from '../scripts/production-brain-build.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const commit = 'a'.repeat(40), otherCommit = 'b'.repeat(40);
@@ -101,4 +101,31 @@ test('unambiguous production code evidence links to exact source hashes', async 
   const context = extraction.components.find(item => item.scope === 'knowledge');
   assert.equal(context.inputs.find(item => item.path === 'server/wallet.ts').evidenceOnly, true);
   assert.ok(!context.sources.includes('server/wallet.ts'));
+});
+
+test('the graph token is read only from a private file with a plausible value', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'royal-brain-token-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'token'), value = 'github_pat_' + 'x'.repeat(40);
+  await assert.rejects(githubToken(file), /not installed/);
+  await writeFile(file, value + '\n', { mode: 0o600 });
+  assert.equal(await githubToken(file), value);
+  await chmod(file, 0o644);
+  await assert.rejects(githubToken(file), /private regular file/);
+  await chmod(file, 0o600);
+  await writeFile(file, 'two words');
+  await assert.rejects(githubToken(file), error => /unexpected format/.test(error.message) && !error.message.includes('two words'));
+});
+
+test('private sources are requested with the token and never follow a redirect', async () => {
+  const calls = [];
+  const readToken = async () => 'secret-token';
+  const request = async (url, options) => { calls.push({ url, options }); return new Response('body'); };
+  assert.equal((await githubSource(commit, 'docs/a b.md', { request, readToken })).toString(), 'body');
+  assert.equal(calls[0].url, 'https://raw.githubusercontent.com/royalpark2026/royal/' + commit + '/docs/a%20b.md');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer secret-token');
+  assert.equal(calls[0].options.redirect, 'error');
+  await assert.rejects(githubSource(commit, 'server/a.ts', { readToken, request: async () => new Response('', { status: 404 }) }), /unavailable/);
+  await assert.rejects(githubSource(commit, '.env', { request, readToken }), /Invalid immutable/);
+  assert.equal(calls.length, 1);
 });

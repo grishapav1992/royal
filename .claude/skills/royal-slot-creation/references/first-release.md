@@ -46,7 +46,7 @@
 Зеркала (royal-park.top и домены из `deployment/mirror-proxy/domains.txt`) публикуются отдельно, по команде владельца и после того, как бэкенд принимает новый клиент:
 
 ```bash
-gh workflow run mirror-publish.yml --repo grishapav1992/royal --ref main -f reason="..."
+gh workflow run mirror-publish.yml --repo royalpark2026/royal --ref main -f reason="..."
 ```
 
 Перед запуском сравни `/opt/royal-mirror/deployed-commit` с `main` на чужую неготовую работу. Раньше («Бар Миры» v2) запускали с `--ref` на коммит выпуска; нынешнее правило `AGENTS.md` говорит `--ref main`. Workflow пишет свою запись в `deployment/SERVER.md`: получи её перед записью бэкенда и сохрани обе. До публикации зеркала игроки зеркала игру не видят; новые адреса картинок через домены не открывать (Cloudflare хранит 404 четыре часа). После публикации проверь https://royal-park.top.
