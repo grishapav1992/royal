@@ -219,6 +219,7 @@ function mount(scene: RoomScene, closePanels: () => void) {
     if (type === 'routes') {
       if (scene.hall === 'arcade') {
         shortcut('#visit-bar', label('К бару Миры', 'Mira’s bar'));
+        shortcut('#holiday-tree-shortcut', label('К новогодней ёлке', 'Visit the holiday tree'));
         shortcut('#luelon-zone-shortcut');
       }
       if (isCasinoFloor(scene.hall)) shortcut('#elevator-shortcut');
@@ -239,7 +240,7 @@ function mount(scene: RoomScene, closePanels: () => void) {
   const captions = {
     bar: label('К бару', 'Go to bar'), talk: label('Поговорить', 'Talk'), stop: label('Остановиться', 'Stop'),
     stand: label('Встать', 'Stand up'), lift: label('Лифт', 'Elevator'), routes: label('Куда пойти?', 'Where to?'),
-    follow: label('К персонажу', 'Back to player'),
+    follow: label('К персонажу', 'Back to player'), chest: label('Осмотреть сундук', 'Inspect chest'),
   };
   let lastPursuit = false;
   const update = () => {

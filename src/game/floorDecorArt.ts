@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { floorDecor, MUSIC_SALON, TROPHY_HALL, WALL_DECOR, WINTER_GARDEN, type DecorPiece } from '../shared/floorDecor';
 import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
+import { HOLIDAY_FOYER } from './holidayLayout';
 import { CARD_TOILET_DOOR } from '../shared/toilet';
 import { STAIR_WINDOW } from '../shared/stairWindow';
 import { cabinetsInHall } from '../shared/cabinets';
@@ -477,6 +478,7 @@ export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects 
     for (const id of ['durak', 'transfer-durak', 'crazy-eights'] as const) { const b = ACTIVITIES[id].bounds; objects.lights.push(scene.add.ellipse(b.x + b.w / 2, b.y + b.h / 2, 300, 130, 0xf6e3ab, .05).setDepth(.035)); }
   }
   for (const piece of floorDecor(hall)) {
+    if (HOLIDAY_FOYER && piece.id === 'foyer-fountain') continue;
     const art = ART[piece.kind], k = piece.scale ?? 1, side = piece.facing === 'left' ? 'left' : 'right';
     const key = piece.kind === 'armchair' ? bakeDecor(scene, (hall === 'tables' ? 'leather-' : 'armchair-') + side, art.w, art.h, c => drawArmchair(c, side === 'right', hall === 'tables' ? LEATHER : VELVET))
       : piece.kind === 'wicker-chair' ? bakeDecor(scene, 'wicker-' + side, art.w, art.h, c => drawArmchair(c, side === 'right', WICKER, true))

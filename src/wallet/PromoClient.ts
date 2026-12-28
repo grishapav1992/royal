@@ -1,8 +1,8 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { redeemPromo } from '../network/PromoCode';
-import { t } from '../i18n/index';
+import { t, translateMessage } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
-import { validPlayerPromoList, type PlayerPromo, type PromoRedeemResult } from '../shared/promoContract';
+import { validDailyChest, validPlayerPromoList, type DailyChest, type PlayerPromo, type PromoRedeemResult } from '../shared/promoContract';
 import { progression } from './ProgressionClient';
 import { demoWallet } from './WalletClient';
 
@@ -34,6 +34,21 @@ export class PromoClient extends EventTarget {
       if (epoch !== this.epoch || !response.ok || !validPlayerPromoList(data)) return;
       this.promos = data.promos; this.grantCodes = data.grantCodes; this.notify();
     } catch { /* The list is informational; entering a code still works. */ }
+  }
+  async dailyChest(openDay?: number): Promise<DailyChest> {
+    const account = this.accountId, epoch = this.epoch;
+    if (!account) throw Error(t('Войди в аккаунт, чтобы ввести промокод.'));
+    const response = await fetch(apiUrl('/api/promo/chest'), {
+      method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store', signal: AbortSignal.timeout(10000),
+      headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account },
+      body: JSON.stringify(openDay === undefined ? { action: 'check' } : { action: 'open', dayStartedAt: openDay }),
+    });
+    const result = await response.json();
+    if (epoch !== this.epoch) throw Error(t('Войди в аккаунт, чтобы ввести промокод.'));
+    if (!response.ok && typeof result?.error === 'string') throw Error(translateMessage(result.error));
+    if (!response.ok || !validDailyChest(result)) throw Error(t('Сундуки сейчас недоступны.'));
+    if (result.state === 'opened') void this.refresh();
+    return result;
   }
   async redeem(code: string): Promise<PromoRedeemResult> {
     const account = this.accountId, epoch = this.epoch;

@@ -42,7 +42,12 @@ export type PromoTerms = {
   depositWindowHours: number | null;
   validUntil: number;
 };
+export type DailyChest = { dayStartedAt: number } & (
+  | { state: 'empty' | 'available'; promo: null }
+  | { state: 'opened'; promo: PlayerPromo | null }
+);
 export type PlayerPromo = PromoTerms & {
+  fromChest?: boolean;
   id: string;
   code: string;
   status: PromoStatus;
@@ -120,7 +125,13 @@ export function validPlayerPromo(value: unknown): value is PlayerPromo {
   return object(value) && promoUuid(value.id) && normalizePromoCode(value.code) === value.code
     && (PROMO_TYPES as readonly unknown[]).includes(value.type) && (PROMO_STATUSES as readonly unknown[]).includes(value.status)
     && typeof value.title === 'string' && typeof value.description === 'string' && Number.isSafeInteger(value.validUntil)
+    && (value.fromChest === undefined || typeof value.fromChest === 'boolean')
     && (value.rewardGrantId === null || promoUuid(value.rewardGrantId));
+}
+export function validDailyChest(value: unknown): value is DailyChest {
+  if (!object(value) || !Number.isSafeInteger(value.dayStartedAt)) return false;
+  if (value.state === 'opened') return value.promo === null || validPlayerPromo(value.promo);
+  return (value.state === 'empty' || value.state === 'available') && value.promo === null;
 }
 export function validPlayerPromoList(value: unknown): value is PlayerPromoList {
   return object(value) && Array.isArray(value.promos) && value.promos.length <= 100 && value.promos.every(validPlayerPromo)

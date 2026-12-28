@@ -73,6 +73,16 @@ try {
   const character = await fetch(api + '/api/auth/character', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: login.headers.get('set-cookie')!.split(';')[0] }, body: JSON.stringify({ skin: 0, name: 'RoyalGuest' }) });
   if (!character.ok) throw Error('Local preview character could not be created');
   await credit(account.id);
+  if (process.argv.includes('--holiday-chest')) {
+    const { PromoStore } = await import('../server/promo/store');
+    const promos = new PromoStore(walletDb!);
+    const campaign = await promos.createCampaign('local-preview', {
+      id: randomUUID(), code: 'SNOW7K29', title: 'Новогодний подарок', type: 'freespin_instant', description: '',
+      freeSpinCount: 15, freeSpinStakeUnits: '100000', bonusPercent: null, maxBonusCents: null,
+      minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 7 * 86400000,
+    });
+    await promos.issue('local-preview', { id: randomUUID(), campaignId: campaign.id, players: [account.id] });
+  }
   await vite.listen();
   console.log(`Local Royal ready: http://127.0.0.1:${webPort}`);
   console.log('Preview login: guest@royal.local, no code. Test balance: 50 USDT.');
