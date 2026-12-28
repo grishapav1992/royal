@@ -39,11 +39,16 @@ import { GAS, mintCall, PAYER, SENDER, tronChain, TRX, VAULT_DELAY, wallet as tr
 // them changes by deposits, payouts and the results of the games, and by nothing else.
 
 process.env.AUTH_DB_PATH = ':memory:';
+import { DRAGON_PATH_GAME } from '../../src/shared/dragonPathProtocol';
+import { DRAGON_PATH_BELT_PATH } from '../../src/shared/dragonPathBelt';
 const { accounts } = await import('../../server/accounts');
 const { CashGames } = await import('../../server/cash/store');
 const { cashGamesEnabled } = await import('../../server/cash');
 const { cashierWithGames, installCashWallet, installPlayOnly } = await import('../../server/cash/routes');
 const { CashFreeSpins } = await import('../../server/cash/gifts');
+const { CashProgress } = await import('../../server/cash/progress');
+const { cashFines } = await import('../../server/cash/fines');
+const { installDragonPathProgress } = await import('../../server/dragonPathProgressRoutes');
 const { installProgression } = await import('../../server/progressionRoutes');
 const { AuthCodes } = await import('../../server/mail/authCodes');
 const { PayoutConfirmation } = await import('../../server/payoutConfirmation');
@@ -136,13 +141,15 @@ async function fixture(elsewhere?: Elsewhere, confirmation?: (payments: PaymentC
   const cash = new CashGames(client, { db: cashDb, now });
   await cash.ready;
   accounts.paymentCredits.useGames((id, event, units) => cash.deposit(id, event, units));
-  installCashWallet(app, accounts, cash); installPlayOnly(app, accounts, cash);
+  const progress = new CashProgress({ game: accounts.progression.db, cash, progression: accounts.progression }); await progress.ready;
+  const fines = cashFines({ game: accounts.progression.db, cash, assertAllowed: id => accounts.financeAdmin.assertAllowed(id) });
+  installCashWallet(app, accounts, cash, id => { void progress.catchUp(id); }); installPlayOnly(app, accounts, cash);
   // Its table and index are made after the start: a short test must not drop the schema under them.
   await installRiskLimits(app, { env: {}, cash }).cashRisk!.ready;
-  installDemoWallet(app); installClubFineRoutes(app);
+  installDemoWallet(app); installClubFineRoutes(app, fines); installDragonPathProgress(app, progress);
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
   const gifts = new CashFreeSpins({ game: accounts.progression.db, cash, progression: accounts.progression, assertAllowed: id => accounts.financeAdmin.assertAllowed(id), draw: () => 0, now }); await gifts.ready;
-  installProgression(app, { active: id => cash.active(id), spins: gifts });
+  installProgression(app, { active: id => cash.active(id), spins: gifts, catchUp: id => progress.catchUp(id) });
   for (const path of ['/api/promo/redeem', '/api/promo/chest', '/api/nowpayments-sandbox/deposits', '/api/casinoapipro/sessions']) app.post(path, (_req, res) => { res.json({ reached: path }); });
   installCryptoWallet(app, cashierWithGames(client, cash), undefined, confirmation?.(client));
   // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
@@ -582,6 +589,35 @@ test('a page that still shows the other balance cannot stake, and nobody else le
   await accounts.wallet.operate(q.id, { id: randomUUID(), kind: 'deposit', amount: 5 });
   assert.equal((await q.bet(10, randomUUID(), '/api/demo-wallet/expansion')).status, 200);
   assert.equal((await p.call('/api/demo-wallet/club-fine')).status, 200, 'the club fine is not a game');
+});
+
+test('a stake with the money of the cashier gives experience and moves the belt; the fine is paid from the balance the page shows', async () => {
+  const f = await fixture(), p = await f.player();
+  const history = async (db: typeof f.db, count: number) => { for (let i = 0; i < count; i++) {
+    const id = randomUUID(); await db.prepare("INSERT INTO demo_casino_sessions VALUES(?,?,?,'settled','{}',0)").run(p.id, id, DRAGON_PATH_GAME);
+    await recordDemoUnits(db, p.id, id, 'bet', -10, 5000, DRAGON_PATH_GAME, 'Ставка'); } };
+  await accounts.wallet.operate(p.id, { id: randomUUID(), kind: 'deposit', amount: 70 }); await history(accounts.progression.db, 2);
+  const belt = async () => (await p.call(DRAGON_PATH_BELT_PATH)).body.completedRounds; assert.equal(await belt(), 2);
+  await p.deposit(50n * USD); await f.move();
+  await history(f.cashDb, 3); assert.equal(await belt(), 5, 'the belt goes on');
+
+  const before = Number((await p.call('/api/progression')).body.xp), bet = await p.bet(38); assert.equal(bet.status, 200, JSON.stringify(bet.body));
+  assert.equal(Number((await p.call('/api/progression')).body.xp) - before, 38);
+
+  const mark = async () => (await accounts.clubSanctions.recordViolation(p.id, { id: randomUUID(), reason: 'spam' })).outcome.sanction, sanction = await mark();
+  const request = { id: randomUUID(), sanctionId: sanction.id, revision: sanction.revision, amountCents: sanction.amountCents }, money = await p.games();
+  for (const path of ['/api/demo-wallet/club-fine', '/api/cash-wallet/club-fine']) assert.equal((await p.call(path)).body.sanction.id, sanction.id, 'read at either address');
+  const wrong = await p.call('/api/demo-wallet/club-fine', request); assert.equal(wrong.status, 409); assert.match(wrong.body.error, /Штраф не оплачен/);
+  assert.equal(await p.games(), money);
+  const paid = await p.call('/api/cash-wallet/club-fine', request); assert.deepEqual([paid.status, paid.body.status, paid.body.sanction], [200, 'paid', null]);
+  assert.equal(await p.games(), money - BigInt(sanction.amountCents) * CENT); assert.equal(await demoBalanceUnits(accounts.progression.db, p.id), 7000);
+
+  // A player of the test balance pays from it, and cannot reach the other one.
+  const q = await f.player(); await accounts.wallet.operate(q.id, { id: randomUUID(), kind: 'deposit', amount: 70 });
+  const other = (await accounts.clubSanctions.recordViolation(q.id, { id: randomUUID(), reason: 'spam' })).outcome.sanction;
+  const fine = { id: randomUUID(), sanctionId: other.id, revision: other.revision, amountCents: other.amountCents };
+  assert.equal((await q.call('/api/cash-wallet/club-fine', fine)).status, 409);
+  assert.equal((await q.call('/api/demo-wallet/club-fine', fine)).body.status, 'paid'); assert.equal(await demoBalanceUnits(accounts.progression.db, q.id), 7000 - other.amountCents);
 });
 
 test('a free spin is paid to the balance the games of the player use, and the player can withdraw the win', async () => {

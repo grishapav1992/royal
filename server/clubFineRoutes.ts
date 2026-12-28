@@ -1,9 +1,11 @@
 import type { Application } from 'express';
 import { accounts } from './accounts';
 import { CryptoError } from './crypto/config';
+import type { ChargeFine } from './clubSanctions';
 
 // Install after the demo wallet router to share its authorization and request limit.
-export function installClubFineRoutes(app: Application) {
+// cash: the debit for a request to the address of the cash balance; server/cash/routes.ts lets only players of that balance use it.
+export function installClubFineRoutes(app: Application, cash?: ChargeFine) {
   const path = '/api/demo-wallet/club-fine';
   app.get(path, async (_req, res) => {
     const accountId = res.locals.accountId;
@@ -17,7 +19,7 @@ export function installClubFineRoutes(app: Application) {
     const accountId = res.locals.accountId;
     if (typeof accountId !== 'string') { res.sendStatus(401); return; }
     try {
-      const result = await accounts.clubSanctions.pay(accountId, req.body);
+      const result = await accounts.clubSanctions.pay(accountId, req.body, undefined, res.locals.cashAddress ? cash : undefined);
       if (result.status === 'paid' && !result.replayed) accounts.events.emit('club-fine-paid', accountId, result.receipt.sanctionId);
       res.json({ ...result, serverNow: Date.now() });
     } catch (error) {

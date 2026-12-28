@@ -3,6 +3,8 @@ import { PostgresDatabase } from '../database';
 import { CashGames } from './store';
 import { CashDuels } from './duels';
 import { CashFreeSpins, giftDeposits } from './gifts';
+import { cashFines } from './fines';
+import { CashProgress } from './progress';
 import { CryptoError } from '../crypto/config';
 import { instrumentProgressionPvpLedger } from '../progression/sources';
 import { VirtualPvpLedger } from '../pvp/virtual-wallet';
@@ -28,6 +30,12 @@ export const duels = new CashDuels({ game: accounts.progression.db, ready: accou
   play: instrumentProgressionPvpLedger(accounts.progression.db, new VirtualPvpLedger(accounts.progression.db, accounts.wallet), accounts.progression),
   unsettled: accountId => accounts.cryptoWallet.chainUnsettled(accountId) });
 Object.defineProperties(accounts, { pvp: { configurable: true, value: duels.pvp }, combat: { configurable: true, value: duels.combat } });
+
+/** Experience of the levels and the collections of the games for rounds on the cash balance. */
+export const cashProgress = cashGames && new CashProgress({ game: accounts.progression.db, cash: cashGames, progression: accounts.progression });
+
+/** The debit of a club fine on the cash balance. */
+export const cashFine = cashGames && cashFines({ game: accounts.progression.db, cash: cashGames, assertAllowed: id => accounts.financeAdmin.assertAllowed(id) });
 
 /** Gifts for the players of the cash balance: the free spins of the levels and of promo codes, and the deposits some codes ask for. */
 export const cashGifts = cashGames && { active: (accountId: string) => cashGames!.active(accountId), deposits: giftDeposits(cashGames, accounts.cryptoWallet),

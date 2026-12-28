@@ -268,6 +268,7 @@ export const cashierEnglish: Record<string, string> = {
   'Не удалось подтвердить операцию. Повтори запрос.': 'The operation could not be confirmed. Repeat the request.',
   'Баланс для игр сменился. Обнови страницу. Ставка не принята.': 'The balance for games has changed. Refresh the page. The bet was not accepted.',
   'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.': 'This bet was already made on the previous balance. Your cashier money was not touched, make a new bet.',
+  'Баланс сменился. Штраф не оплачен, деньги не списаны. Проверь баланс и оплати ещё раз.': 'Your balance changed. The fine was not paid and nothing was charged. Check your balance and pay again.',
   'С деньгами кассы это пока недоступно.': 'Not available with cashier money yet.',
   'Баланс сменился. Заказ не принят, деньги не списаны. Проверь баланс и отправь заказ ещё раз.': 'Your balance changed. The order was not accepted and nothing was charged. Check the balance and send the order again.',
   // Games against other players with the money of the cashier (src/shared/cashClub.ts, server/cash/duels.ts).

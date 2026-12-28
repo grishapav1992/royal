@@ -23,8 +23,8 @@ const errors: Record<string, string> = {
   play_rate_limit: 'Слишком много запросов. Подожди минуту.',
 };
 
-/** The free spins of the players whose games use the money of the cashier (server/cash/gifts.ts). */
-export type CashSpins = { active(accountId: string): boolean; spins: Pick<typeof accounts.rewardSpins, 'spin'> };
+/** The free spins of the players whose games use the money of the cashier (server/cash/gifts.ts), and the experience of their rounds. */
+export type CashSpins = { active(accountId: string): boolean; spins: Pick<typeof accounts.rewardSpins, 'spin'>; catchUp?(accountId: string): Promise<void> };
 
 /** Account and location are determined by the authenticated host. */
 export function installProgression(app: Application, cash?: CashSpins) {
@@ -54,6 +54,7 @@ export function installProgression(app: Application, cash?: CashSpins) {
   async function forward(account: string, action: 'progression-snapshot' | 'reward-spin', value: unknown, res: express.Response) {
     try {
       const onCash = !!cash?.active(account);
+      if (action === 'progression-snapshot') await cash?.catchUp?.(account);
       const reply = action === 'progression-snapshot'
         ? await accounts.progression.snapshot(account)
         : await (onCash ? cash!.spins : accounts.rewardSpins).spin(account, value);

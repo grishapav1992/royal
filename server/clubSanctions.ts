@@ -16,7 +16,7 @@ type Capture = { pursuitId: string; sanctionId: string };
 type CaptureOutcome = { sanction: ClubSanction; kind: 'initial' | 'repeat' };
 type EventResult<T> = { outcome: T; replayed: boolean };
 type ActiveSanction = { sanction: ClubSanction; initialPursuitId: string | null };
-type ChargeFine = (accountId: string, operationId: string, amountCents: number) => Promise<boolean>;
+export type ChargeFine = (accountId: string, operationId: string, amountCents: number) => Promise<boolean>;
 
 export class ClubSanctionStore {
   readonly ready: Promise<void>;
@@ -91,9 +91,9 @@ export class ClubSanctionStore {
     return !!await this.readDisguise(accountId, skinId);
   }
 
-  async pay(accountId: string, value: unknown, now?: number): Promise<ClubFineResult> {
+  /** @param charge takes the money, in the transaction that closes the fine; without it the test balance pays. */
+  async pay(accountId: string, value: unknown, now?: number, charge = this.chargeFine): Promise<ClubFineResult> {
     const request = parseFineRequest(value);
-    const charge = this.chargeFine;
     if (!charge) throw new Error('Club fine wallet is unavailable');
     await this.ready;
     return this.db.transaction(async () => {

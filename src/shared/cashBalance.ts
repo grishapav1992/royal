@@ -15,6 +15,8 @@ export const CASHIER_SOURCE = 'cashier', CASHIER_RETURN_SOURCE = 'cashier-return
 export const CASHIER_DEBIT_SOURCE = 'cashier-debit';
 /** The answer to a request of a page that shows the other balance. */
 export const MONEY_CHANGED = 'Баланс для игр сменился. Обнови страницу. Ставка не принята.';
+/** The same for a club fine: the page showed one balance and the games use the other. */
+export const FINE_MONEY_CHANGED = 'Баланс сменился. Штраф не оплачен, деньги не списаны. Проверь баланс и оплати ещё раз.';
 /** The answer to a stake that the test balance already took, sent again once the games use the money of the cashier. */
 export const OTHER_BALANCE = 'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.';
 /** The answer of features that work with the test balance only. */

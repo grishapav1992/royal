@@ -1,5 +1,6 @@
 import type {PostgresDatabase} from './database';
 import {applySchemaMigration} from './database-migrations';
+import type {PlayedRounds} from './cash/progress';
 import {isCrewId, type CaribbeanCrewId} from '../src/shared/caribbeanCrew';
 import {CARIBBEAN_VOYAGE_GAME, CARIBBEAN_VOYAGE_RATES, VOYAGE_START, caribbeanVoyageReached, validCaribbeanVoyageProfile, validCaribbeanVoyageRequest, type CaribbeanVoyageProfile} from '../src/shared/caribbeanVoyage';
 
@@ -15,7 +16,9 @@ const rateSql = 'CASE ' + [...CARIBBEAN_VOYAGE_RATES].reverse().map(rate => `WHE
  */
 export class CaribbeanVoyageStore {
   private schema?: Promise<void>;
-  constructor(private db: PostgresDatabase, private prerequisite: Promise<unknown>, private now: () => number = Date.now) { this.ready.catch(() => {}); }
+  constructor(private db: PostgresDatabase, private prerequisite: Promise<unknown>, private now: () => number = Date.now,
+    /** The rounds of a player whose games use the money of the cashier; without it every round is on the test balance. */
+    private played?: PlayedRounds) { this.ready.catch(() => {}); }
 
   /** A lock held during startup must not disable the voyage until the next restart: a failed attempt is repeated. */
   get ready(): Promise<void> {
@@ -59,7 +62,7 @@ export class CaribbeanVoyageStore {
   private async view(account: string): Promise<CaribbeanVoyageProfile> {
     const row = (await this.db.prepare('SELECT selected_id,points,revision FROM caribbean_voyage_profiles WHERE account_id=?').get(account))!;
     const seen = await this.db.prepare('SELECT character_id FROM caribbean_voyage_met WHERE account_id=? ORDER BY met_at,character_id').all(account);
-    const active = await this.db.prepare("SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND game_id=? AND state='active'").get(account, CARIBBEAN_VOYAGE_GAME);
+    const active = await (this.played?.database(account) ?? this.db).prepare("SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND game_id=? AND state='active'").get(account, CARIBBEAN_VOYAGE_GAME);
     const met: CaribbeanCrewId[] = [VOYAGE_START, ...seen.map(item => item.character_id).filter((id): id is CaribbeanCrewId => isCrewId(id) && id !== VOYAGE_START)];
     const selected: CaribbeanCrewId = isCrewId(row.selected_id) && met.includes(row.selected_id) ? row.selected_id : VOYAGE_START;
     const profile: CaribbeanVoyageProfile = {version: 1, accountId: account, revision: Number(row.revision), points: Number(row.points), reached: caribbeanVoyageReached(Number(row.points)), met, selected, active: !!active};
@@ -68,12 +71,12 @@ export class CaribbeanVoyageStore {
   }
 
   async snapshot(account: string) {
-    await this.ready;
+    await this.ready; await this.played?.catchUp(account);
     return this.db.transaction(async () => { await this.credit(account); return this.view(account); }, {lockKey: 'caribbean-voyage:' + account});
   }
 
   async operate(account: string, value: unknown) {
-    await this.ready;
+    await this.ready; await this.played?.catchUp(account);
     if (!validCaribbeanVoyageRequest(value)) throw new CaribbeanVoyageError(400, 'invalid-request');
     return this.db.transaction(async () => {
       await this.credit(account);

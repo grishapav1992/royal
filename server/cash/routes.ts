@@ -3,7 +3,7 @@ import express, { type Application, type ErrorRequestHandler, type RequestHandle
 import { cookieToken, type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
-import { CASH_WALLET_PATH, MONEY_CHANGED, OTHER_BALANCE, PLAY_ONLY, PLAY_WALLET_PATH } from '../../src/shared/cashBalance';
+import { CASH_WALLET_PATH, FINE_MONEY_CHANGED, MONEY_CHANGED, OTHER_BALANCE, PLAY_ONLY, PLAY_WALLET_PATH } from '../../src/shared/cashBalance';
 import type { PaymentClient } from '../payments/client';
 import { acceptedOperation, type CashGames } from './store';
 
@@ -14,8 +14,9 @@ const request = new AsyncLocalStorage<'cash'>();
  * Games on the money of the cashier behind the routes that already run the games (server/demoWalletRoutes.ts): the same checks, stakes and
  * answers, and the files whose hashes the mathematical proofs record stay as they are. A request for /api/cash-wallet goes to those routes
  * with the cash balance in place of the test one. Installed before the stake limits and before the wallet routes.
+ * played: called after an answer from the cash balance, when a round may have ended (server/cash/progress.ts).
  */
-export function installCashWallet(app: Application, store: AccountStore, cash?: CashGames) {
+export function installCashWallet(app: Application, store: AccountStore, cash?: CashGames, played?: (accountId: string) => void) {
   if (cash) {
     const play = store.wallet;
     Object.defineProperty(store, 'wallet', { configurable: true, get: () => request.getStore() === 'cash' ? cash.wallet : play });
@@ -35,15 +36,16 @@ export function installCashWallet(app: Application, store: AccountStore, cash?: 
   // The body is read here, outside the balance of the request, so nothing the body reader does can lose that balance later.
   const choose: RequestHandler = (req, res, next) => {
     const path = req.path.toLowerCase().replace(/\/+$/, '');
-    // The club fine is not a game: it is paid from the test balance, whatever the games use.
-    if (path === '/club-fine') { next(); return; }
     // The wallet routes bind this header to the signed-in account and refuse any other one.
     const account = req.get(WALLET_ACCOUNT_HEADER), onCash = !!cash?.active(account);
     // A page that asks for the other balance hears so on every request, reads too, and turns to the right one (src/wallet/GameMoney.ts).
-    const refusal = onCash !== !!res.locals.cashAddress ? MONEY_CHANGED : onCash && path === '/flag-tote' ? PLAY_ONLY : '';
+    // The club fine is read at either address and paid only from the balance the page shows.
+    const fine = path === '/club-fine', changed = fine ? req.method === 'POST' ? FINE_MONEY_CHANGED : '' : MONEY_CHANGED;
+    const refusal = onCash !== !!res.locals.cashAddress ? changed : onCash && path === '/flag-tote' ? PLAY_ONLY : '';
     if (!onCash && !refusal) { next(); return; }
+    if (onCash && !refusal && !fine) res.once('close', () => { if (res.statusCode < 400) played?.(account!); });
     // An account whose money the owner stopped places no new stakes; rounds already accepted go on, and a repeated stake gets its answer.
-    const stake = req.method === 'POST' && startsRound(req.body);
+    const stake = !fine && req.method === 'POST' && startsRound(req.body);
     if (!refusal && !stake) { request.run('cash', next); return; }
     void (async () => {
       // Only the player who is signed in hears about the balance: for anybody else the wallet routes answer 401, as always.
