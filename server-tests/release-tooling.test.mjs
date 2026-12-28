@@ -154,8 +154,6 @@ test('application release includes payment build metadata and rejects missing or
   await f.put(metadataPath, '{}'); await assert.rejects(verifyRelease(f.root), /output changed/);
   await rm(resolve(f.root, metadataPath)); await assert.rejects(verifyRelease(f.root), /ENOENT/);
   await f.put(metadataPath, metadataBytes); await verifyRelease(f.root);
-  const workflow = await readFile(resolve('.github/workflows/game-rtp.yml'), 'utf8');
-  assert(workflow.split(/\r?\n/).some(line => line.trim() === metadataPath));
 });
 
 async function reusableRelease(t){

@@ -90,5 +90,10 @@ test('an unreadable answer of the mirror means a full upload', t => {
 
 test('the workflow compares with the mirror before it packs, and never uploads an unchecked archive', () => {
   const flow = readFileSync('.github/workflows/mirror-publish.yml', 'utf8'), at = text => { assert(flow.includes(text), text); return flow.indexOf(text); };
-  assert(at('sha256sum; fi\' > live.sha256') < at('pack-bundle.mjs bundle ')); assert(at('pack-bundle.mjs bundle ') < at('bundle/bundle.tar.gz \\\n            bundle/module-build'));
+  const pack = at('pack-bundle.mjs . module-build/release-manifest.frontend.json');
+  assert(at('sha256sum; fi\' > "$RUNNER_TEMP/live.sha256"') < pack); assert(pack < at('"$RUNNER_TEMP/bundle.tar.gz" \\\n            module-build/release-manifest'));
+});
+
+test('no workflow stores a build on GitHub: the storage of a private repository is small', () => {
+  for (const name of readdirSync('.github/workflows')) assert.doesNotMatch(readFileSync('.github/workflows/' + name, 'utf8'), /(?:upload|download)-artifact/, name);
 });
