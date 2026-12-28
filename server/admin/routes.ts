@@ -9,6 +9,7 @@ import type { CashGames } from '../cash/store';
 import { onlyPlayed,paidPlayers,withCashPlay } from '../cash/play';
 import { depositWriteOff,depositWriteOffPlan } from '../cash/writeoff';
 import { WRITE_OFF_MODES } from '../../src/shared/chainWriteOff';
+import { oneSidedWinner } from '../../src/shared/cashClub';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
@@ -116,6 +117,12 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const f=financeFilters({from:req.body.from,to:req.body.to,page:req.body.page});return store.financeAdmin.history({playerId:req.body.playerId,from:f.from,to:f.to,page:f.page});
   }));
   // The own crypto gateway: the payment service builds the report, this server adds player names.
+  const namedPairs=async(players?:string[])=>{
+    const pairs=await cash!.pairs(players),names=await store.financeAdmin.names(pairs.flatMap(p=>[p.a.id,p.b.id]));
+    return pairs.map(p=>({...p,a:{...p.a,...names.get(p.a.id)},b:{...p.b,...names.get(p.b.id)}}));
+  };
+  // Without cash games there is no such list, and the page does not show it.
+  if(cash)app.get('/api/admin/duels',handle(async()=>({pairs:await namedPairs()})));
   app.get('/api/admin/chain',handle(async(_req,res)=>{
     const s=await store.cryptoWallet.admin('chain-status',res.locals.account.id,{});
     if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts)
@@ -131,6 +138,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
         const named=await store.financeAdmin.names(s.payouts[list].map((r:any)=>r?.playerId));
         s.payouts[list]=s.payouts[list].map((r:any)=>({...r,playerName:named.get(r?.playerId)?.name,playerEmail:named.get(r?.playerId)?.email}));
       }
+      // An opponent the player keeps winning from is named beside the withdrawal. Without this word the decision is still possible.
+      if(cash&&s.payouts.approvals.length)try{
+        const pairs=(await namedPairs(s.payouts.approvals.map((r:any)=>String(r?.playerId)))).filter(oneSidedWinner);
+        s.payouts.approvals=s.payouts.approvals.map((r:any)=>{const duels=pairs.find(p=>oneSidedWinner(p)!.id===r?.playerId);return duels?{...r,duels}:r;});
+      }catch(err){logFailure('admin-duels',err);}
       // The payout in flight of each network: the owner cancels a stuck one from its own row, whatever the latest list holds.
       const flying=s.payouts.networks.filter((n:any)=>n?.queue?.inflight?.payout);
       if(flying.length){

@@ -23,8 +23,11 @@ const errors: Record<string, string> = {
   play_rate_limit: 'Слишком много запросов. Подожди минуту.',
 };
 
+/** The free spins of the players whose games use the money of the cashier (server/cash/gifts.ts), and the experience of their rounds. */
+export type CashSpins = { active(accountId: string): boolean; spins: Pick<typeof accounts.rewardSpins, 'spin'>; catchUp?(accountId: string): Promise<void> };
+
 /** Account and location are determined by the authenticated host. */
-export function installProgression(app: Application) {
+export function installProgression(app: Application, cash?: CashSpins) {
   app.use('/api/progression', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Cookie');
@@ -50,13 +53,16 @@ export function installProgression(app: Application) {
 
   async function forward(account: string, action: 'progression-snapshot' | 'reward-spin', value: unknown, res: express.Response) {
     try {
+      const onCash = !!cash?.active(account);
+      if (action === 'progression-snapshot') await cash?.catchUp?.(account);
       const reply = action === 'progression-snapshot'
         ? await accounts.progression.snapshot(account)
-        : await accounts.rewardSpins.spin(account, value);
+        : await (onCash ? cash!.spins : accounts.rewardSpins).spin(account, value);
       if (action === 'progression-snapshot' ? !validProgressionSnapshot(reply) : !validRewardSpinResult(reply)) {
         throw new Error('invalid_progression_response');
       }
-      res.json(reply);
+      // The page may still show the other balance: it then does not take this wallet for its own.
+      res.json(action === 'reward-spin' ? { ...reply, money: onCash ? 'cash' : 'play' } : reply);
     } catch (error) {
       if (error instanceof WalletError || error instanceof NilePlayError || error instanceof CryptoError) {
         const code = error instanceof NilePlayError ? error.code : error.message;

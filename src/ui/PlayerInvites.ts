@@ -6,12 +6,11 @@ import { isTableGame } from '../shared/gameTables';
 import { allBusy, freeCount } from './tableTexts';
 import { placeInHall } from './hallAnchor';
 import { PVP_ICONS, stakeText } from './pvpIcons';
-import { PLAY_ONLY } from '../shared/cashBalance';
-import { cashGamesShown } from '../network/apiBase';
+import { clubUnit, clubWallet } from './clubMoney';
 import './player-menu.css';
 
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const money = (units: string) => stakeText(units) + ' USDT';
+const money = (units: string) => stakeText(units) + ' ' + clubUnit();
 const INVITED: Record<PvpGameId, string> = {
   hockey: t('зовёт в аэрохоккей'), pool: t('зовёт в бильярд'), chess: t('зовёт в шахматы'), durak: t('зовёт в подкидного дурака'),
   'transfer-durak': t('зовёт в переводного дурака'), 'crazy-eights': t('зовёт в восьмёрки'), 'tsu-e-fa': t('зовёт в цу-е-фа'),
@@ -22,8 +21,8 @@ type Actions = { /** Walks to the own place, or loads the game again. */ go: () 
 
 /** The card of a received invitation and the "waiting for an answer" pill. Neither stops the player from walking. */
 export class PlayerInvites {
-  private card = document.createElement('section');
-  private pill = document.createElement('div');
+  readonly card = document.createElement('section');
+  readonly pill = document.createElement('div');
   private waiting?: { id: string; name: string; table: boolean }; private frame = 0; private following = ''; private arriving = '';
   constructor(private scene: RoomScene, private client: PvpClient, private actions: Actions) {
     this.card.id = 'pvp-incoming'; this.card.className = 'player-invite'; this.card.hidden = true; this.card.setAttribute('role', 'dialog'); this.card.setAttribute('aria-labelledby', 'pvp-incoming-title');
@@ -68,13 +67,13 @@ export class PlayerInvites {
     this.card.classList.toggle('over', host === open);
     if (this.card.parentElement !== host) host.append(this.card);
     const active = this.client.snapshot?.active, again = active?.status === 'finished' && [active.creatorId, active.opponentId].includes(c.creatorId) && active.gameId === c.gameId;
-    const busy = !!this.client.pending, wallet = this.client.snapshot?.wallet;
-    const closed = !isFreePvp(c) && cashGamesShown(), poor = !closed && !isFreePvp(c) && wallet?.state === 'assigned' && BigInt(wallet.balanceUnits) < BigInt(c.stakeUnits);
+    const busy = !!this.client.pending, wallet = clubWallet(this.client.snapshot);
+    const poor = !isFreePvp(c) && wallet?.state === 'assigned' && BigInt(wallet.balanceUnits) < BigInt(c.stakeUnits);
     const negotiated = isNegotiatedPvp(c) && !c.offeredStake, status = this.scene.tableStatus, limited = status.known && isTableGame(c.gameId) ? c.gameId : undefined, author = this.session(c.creatorId), full = !!limited && !status.free(limited, author).length;
     const terms = negotiated ? t('Ставку от 0,10 USDT вы выберете вместе в окне игры.') : isFreePvp(c) ? t('Бесплатная игра. Без списаний и комиссии.')
       : tr`Ставка ${money(c.stakeUnits)}, победителю ${money(c.payoutUnits)}.` + (full ? ' ' + allBusy(limited!) : limited ? ' ' + freeCount(status, limited, author) + '.' : isDeferredPvp(c) ? '' : ' ' + t('Играть нужно за столом.'));
-    const html = `<div class="player-invite-row">${PVP_ICONS[c.gameId]}<div><h2 id="pvp-incoming-title">${escape(c.creatorName)} ${again ? t('хочет ещё раз') : INVITED[c.gameId]}</h2><p>${closed ? t(PLAY_ONLY) : poor ? t('Недостаточно USDT для ставки.') : terms}</p></div></div>
-      <div class="player-invite-actions">${closed ? '' : poor ? `<button type="button" class="main" data-wallet>${t('Пополнить USDT')}</button>` : `<button type="button" class="main" data-accept ${busy || full ? 'disabled' : ''}>${full ? t('Столы заняты') : negotiated || isFreePvp(c) ? t('Играть') : tr`Играть за ${stakeText(c.stakeUnits)}`}</button>`}<button type="button" data-decline ${busy ? 'disabled' : ''}>${language === 'en' ? 'No' : 'Нет'}</button></div><i data-time></i>`;
+    const html = `<div class="player-invite-row">${PVP_ICONS[c.gameId]}<div><h2 id="pvp-incoming-title">${escape(c.creatorName)} ${again ? t('хочет ещё раз') : INVITED[c.gameId]}</h2><p>${poor ? t('Недостаточно USDT для ставки.') : terms}</p></div></div>
+      <div class="player-invite-actions">${poor ? `<button type="button" class="main" data-wallet>${t('Пополнить USDT')}</button>` : `<button type="button" class="main" data-accept ${busy || full ? 'disabled' : ''}>${full ? t('Столы заняты') : negotiated || isFreePvp(c) ? t('Играть') : tr`Играть за ${stakeText(c.stakeUnits)}`}</button>`}<button type="button" data-decline ${busy ? 'disabled' : ''}>${language === 'en' ? 'No' : 'Нет'}</button></div><i data-time></i>`;
     if (this.card.dataset.render !== html) {
       const key = this.card.contains(document.activeElement) ? ['accept', 'decline'].find(name => name in (document.activeElement as HTMLElement).dataset) : '';
       this.card.dataset.render = html; this.card.innerHTML = html;

@@ -2,6 +2,7 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
+import type { DuelPair } from './cashClub';
 import { inNetworkWords, isTronNetwork } from './chainTron';
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
@@ -321,7 +322,9 @@ export type ChainPayoutRow = { id: string; network: string; playerId: string; to
   createdAt: number; endedAt: number | null; signed: boolean; evidence: ChainPayoutEvidence | null; cancelRequestedAt: number | null;
   /** Only while waiting for the owner: deposits of the player from this very address, in all, and those whose sender is not known. */
   deposited?: { from: string; total: string; unknown: string };
-  depositWait?: boolean; playerName?: string; playerEmail?: string };
+  depositWait?: boolean; playerName?: string; playerEmail?: string;
+  /** While waiting for the owner: an opponent this player keeps winning from (added by the game server). */
+  duels?: DuelPair };
 export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
   treasury: string | null; signer: 'key-file' | 'kms' | ChainRemoteSigner | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
   /**

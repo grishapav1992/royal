@@ -1,8 +1,10 @@
 import { advanceRoofStairStep,settleRoofStairLanding,nearRoofStairBase, ROOF_STAIR_ROUTE,STREET_ROOF_STAIRS } from '../src/shared/rooftop';
 import { LOBBY_PLACE_HELD, LOBBY_PLACE_IN_MATCH, LOBBY_RECONNECT_GRACE_SECONDS, LOBBY_TAKEN_OVER } from '../src/shared/lobbyConnection';
 import { CommonCombatWallet } from './commonCombatWallet';
-import { assertPlayMoney } from './cash';
+import { assertDuelMoney, duels } from './cash';
 import { virtualPvpCommand } from './pvp/virtual-service';
+import type { PvpSnapshot } from '../src/shared/pvp';
+import type { ShownMoney } from '../src/shared/cashClub';
 import { serializeAppearance } from '../src/shared/appearance';
 import { generatedAppearance, type CharacterAppearance } from '../src/shared/skinStudio';
 import { matchMaker, Room, type Client, type AuthContext, ServerError } from '@colyseus/core';
@@ -81,16 +83,22 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private listedOpen?: number;
   private stopCasino?: () => void;
   maxMessagesPerSecond = 80;
-  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,assertPlayMoney),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id),
+  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,id=>this.allowDuelMoney(id)),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id),
     (id,type,value)=>this.sendActivity(id,type,value));
-  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:assertPlayMoney,
+  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:id=>this.allowDuelMoney(id),
     people:()=>[...this.state.players].flatMap(([sessionId,p])=>{
       const accountId=this.playerAccounts.get(sessionId);
       return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),
         available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity,seat:p.seat}]:[];
     }),
     seat:(id,seat)=>this.sitAtTable(id,seat),stand:id=>this.stand(id),
-    send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,value)},virtualPvpCommand(accounts.pvp));
+    send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,type==='pvp'?duels.shown(this.playerAccounts.get(id),value as PvpSnapshot):value)},virtualPvpCommand(accounts.pvp,duels));
+  /** The balance a player's page shows, told by the page itself at its entry and after each change; without a word it is the test balance. */
+  private shownMoney = new Map<string, ShownMoney>();
+  private allowDuelMoney(accountId: string) {
+    const session = [...this.playerAccounts].find(([, account]) => account === accountId)?.[0];
+    return assertDuelMoney(accountId, session === undefined ? undefined : this.shownMoney.get(session));
+  }
   private guards = new Guards(this.state, (id, decision) => {
     if (decision.kind === 'ejecting') this.finishEscort(id);
   },Math.random,id=>{
@@ -394,7 +402,13 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       else return apply();
     });
     listen('mira-attention',(client,value:unknown)=>this.bartender.attend(client.sessionId,value));
-    listen('activity', (client,value:unknown)=>this.activities.handle(client.sessionId,value));
+    listen('activity', (client,value:unknown)=>{
+      const chosen = value as { type?: unknown; stake?: unknown } | null;
+      const refusal = chosen?.type === 'combat-stake' ? duels.tooDear(this.playerAccounts.get(client.sessionId) ?? '', chosen.stake) : undefined;
+      if (refusal) { client.send('notice', refusal); client.send('activities', this.activities.snapshot(client.sessionId)); return; }
+      this.activities.handle(client.sessionId,value);
+    });
+    listen('shown-money', (client, value: unknown) => { if (value === 'cash' || value === 'play') this.shownMoney.set(client.sessionId, value); });
     listen('pvp',async(client,value:unknown)=>{await this.pvp.command(client.sessionId,value);});
     listen('cat', (client, value: unknown) => {
       const message = this.cat.handle(client.sessionId, value);
@@ -763,6 +777,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       p.x = 420 + index % 8 * 40; p.y = 570 + Math.floor(index % 24 / 8) * 25; p.skin = auth.account.skin!; p.appearance = serializeAppearance(auth.account.appearance);
       if (access.sanction && access.sanction.until > Date.now()) Object.assign(p, STREET.spawn, { hall: 'street' });
       this.playerAccounts.set(client.sessionId, auth.account.id);
+      if ((options as { money?: unknown } | null)?.money === 'cash') this.shownMoney.set(client.sessionId, 'cash');
       this.state.players.set(client.sessionId, p);
       this.controls.set(client.sessionId, { dx: 0, dy: 0, at: 0, path: [], lastTarget: 0, chatRevision: 0, inputs: new MovementInputs(), predicted: false });
       if((options as {activityProtocol?:unknown}|null)?.activityProtocol===1)this.activityProtocols.add(client.sessionId);
@@ -865,7 +880,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const chatControl = this.controls.get(client.sessionId);
     if (chatControl) this.chatResults.delete(chatControl);
     this.activities.leave(client.sessionId);
-    this.playerAccounts.delete(client.sessionId);
+    this.playerAccounts.delete(client.sessionId); this.shownMoney.delete(client.sessionId);
     this.roomChat.leave(client.sessionId);
     this.releaseCabinet(client.sessionId);
     const p = this.state.players.get(client.sessionId);

@@ -16,6 +16,8 @@ import { CHAT_CONFIRMATION_TIMEOUT_MS, CHAT_PENDING_LIMIT, type ChatChannel, typ
 import { CasinoChatPanel } from './CasinoChatPanel';
 import { maskChatText } from '../shared/chatConduct';
 import { progression } from '../wallet/ProgressionClient';
+import { demoWallet } from '../wallet/WalletClient';
+import { cashGamesShown } from '../network/apiBase';
 import './chat-delivery.css';
 
 type OutgoingMessage = {
@@ -486,6 +488,12 @@ export class SocialUI {
       else this.client.send('activity', value);
     });
     this.pvp = new PvpUI(scene, this.activities, value => this.client.send('pvp', value));
+    // The games turn to the money of the cashier while the player is here: the hall and the open windows hear so at once.
+    let cash = cashGamesShown();
+    demoWallet.addEventListener('change', () => {
+      if (cash === cashGamesShown()) return;
+      cash = !cash; this.client.tellMoney(); this.pvp?.moneyChanged();
+    });
     this.pvp.setLateTables(this.lateTables);
     this.pvp.client.setAccount(this.auth.account?.id ?? null);
     if (this.earlyPvp) this.pvp.client.receive(this.earlyPvp.value, this.earlyPvp.at);

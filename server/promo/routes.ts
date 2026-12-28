@@ -9,7 +9,7 @@ import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { HOLIDAY_FOYER } from '../../src/shared/floorDecor';
 import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
 import { addRecipients, mailingStats, pauseMailing, prepareMailings, startMailing } from './mailing';
-import { PromoError, PromoStore } from './store';
+import { PromoError, PromoStore, type PromoCash } from './store';
 import { startPromoWorker, type LeftLetters } from './notifier';
 import { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';
 
@@ -20,11 +20,11 @@ const errorStatus = (error: unknown) => error instanceof PromoError || error ins
 
 /** Player and administration endpoints. Administration is mounted before the finance cabinet, which answers 404 for unknown paths. */
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;
-  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string;
+  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation; cashSchema?: string; cash?: PromoCash;
   /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;
   leftLetters?: LeftLetters } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
-  const promo = options.promo ?? new PromoStore(store.progression.db, { cashSchema: options.cashSchema,
+  const promo = options.promo ?? new PromoStore(store.progression.db, { cashSchema: options.cashSchema, cash: options.cash,
     prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
   const mailer = options.mailer ?? mailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);

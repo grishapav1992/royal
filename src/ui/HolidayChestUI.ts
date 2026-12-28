@@ -3,10 +3,10 @@ import type { RoomScene } from '../game/RoomScene';
 import type { HolidayChest } from '../game/holidayLayout';
 import { drawChest } from '../game/holidayArt';
 import { promoAnswer } from '../network/PromoCode';
-import { cashGamesShown } from '../network/apiBase';
-import { PLAY_ONLY } from '../shared/cashBalance';
 import type { DailyChest } from '../shared/promoContract';
 import { promoCodes } from '../wallet/PromoClient';
+import { demoWallet } from '../wallet/WalletClient';
+import { followGameLabels } from './GameMoneyLabels';
 import { promoState, promoSummary } from './PromoCodeField';
 import './holiday-chest.css';
 
@@ -33,16 +33,16 @@ export class HolidayChestUI {
     this.action.className = 'primary-button';
     this.dialog.append(close, this.art, this.heading, this.status, this.code, this.details, this.action, this.footnote);
     document.body.append(this.dialog);
+    const labels = followGameLabels(demoWallet, [this.dialog]);
     this.dialog.onclose = () => {
       this.revision++; this.code.textContent = ''; this.action.onclick = null;
       restoreInput(); document.getElementById('game')?.focus({ preventScroll: true });
     };
     const leave = () => this.dialog.close();
     window.addEventListener('royal-account', leave);
-    scene.events.once('shutdown', () => { window.removeEventListener('royal-account', leave); this.dialog.remove(); });
+    scene.events.once('shutdown', () => { window.removeEventListener('royal-account', leave); labels(); this.dialog.remove(); });
     scene.onHolidayChest = (chest: HolidayChest) => {
       if (document.querySelector('dialog[open]')) return;
-      if (cashGamesShown()) { scene.onNotice(t(PLAY_ONLY)); return; }
       if (!promoCodes.accountId) { scene.onNotice(t('Войди в аккаунт, чтобы открыть сундук.')); return; }
       this.color = chest.color;
       scene.setLocked(true); this.dialog.showModal();

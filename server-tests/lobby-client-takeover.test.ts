@@ -43,7 +43,7 @@ test('only an entry the player asked for takes the place over', async context =>
   const { client } = fixture(context, async options => { sent.push(options); return new FakeRoom(); });
   await client.join(); client.leave();
   await client.join(undefined, false, 'account', true);
-  assert.deepEqual(sent, [{ activityProtocol: 1 }, { activityProtocol: 1, takeover: true }]);
+  assert.deepEqual(sent, [{ activityProtocol: 1, money: 'play' }, { activityProtocol: 1, money: 'play', takeover: true }]);
 });
 
 test('a closed place is not fought for: the tab stays out until its player asks', async context => {

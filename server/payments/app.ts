@@ -159,6 +159,11 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
   };
   handle('get', 'snapshot', id => store.snapshot(id));
   handle('get', 'chain', async id => chain ? chain.snapshot(id) : CHAIN_DISABLED);
+  // The game server asks before a stake against another player: money of a deposit that may still disappear is not staked.
+  handle('get', 'chain/unsettled', async id => {
+    if (!chain) throw new CryptoError(503, 'Приём переводов на адрес не подключён.');
+    return { units: String(await chain.provisionalUnits(id)) };
+  });
   // «Я отправил перевод»: only the network id comes from the player; the address is derived from the account on this side.
   handle('post', 'chain/search', (id, body) => {
     if (!chain) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');

@@ -1,5 +1,6 @@
 import type {PostgresDatabase} from './database';
 import {applySchemaMigration} from './database-migrations';
+import type {PlayedRounds} from './cash/progress';
 import {COSMIC_CREW_GAME, COSMIC_CREW_RATES, cosmicCrewUnlocked, isCosmicCrewId, validCosmicCrewProfile, validCosmicCrewRequest, type CosmicCrewId, type CosmicCrewProfile} from '../src/shared/cosmicCrew';
 
 export class CosmicCrewError extends Error { constructor(public status: number, public code: string) { super(code); } }
@@ -14,7 +15,9 @@ const rateSql = 'CASE ' + [...COSMIC_CREW_RATES].reverse().map(rate => `WHEN pai
  */
 export class CosmicCrewStore {
   private schema?: Promise<void>;
-  constructor(private db: PostgresDatabase, private prerequisite: Promise<unknown>, private now: () => number = Date.now) { this.ready.catch(() => {}); }
+  constructor(private db: PostgresDatabase, private prerequisite: Promise<unknown>, private now: () => number = Date.now,
+    /** The rounds of a player whose games use the money of the cashier; without it every round is on the test balance. */
+    private played?: PlayedRounds) { this.ready.catch(() => {}); }
 
   /** A lock held during startup must not disable the crew until the next restart: a failed attempt is repeated. */
   get ready(): Promise<void> {
@@ -53,7 +56,7 @@ export class CosmicCrewStore {
   private async view(account: string): Promise<CosmicCrewProfile> {
     const row = (await this.db.prepare('SELECT selected_id,points,revision FROM cosmic_crew_profiles WHERE account_id=?').get(account))!;
     const seen = await this.db.prepare('SELECT character_id FROM cosmic_crew_revealed WHERE account_id=? ORDER BY revealed_at,character_id').all(account);
-    const active = await this.db.prepare("SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND game_id=? AND state='active'").get(account, COSMIC_CREW_GAME);
+    const active = await (this.played?.database(account) ?? this.db).prepare("SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND game_id=? AND state='active'").get(account, COSMIC_CREW_GAME);
     const unlocked = cosmicCrewUnlocked(Number(row.points));
     const revealed: CosmicCrewId[] = ['racer', ...seen.map(item => item.character_id).filter((id): id is CosmicCrewId => isCosmicCrewId(id) && id !== 'racer' && unlocked.includes(id))];
     const selected: CosmicCrewId = isCosmicCrewId(row.selected_id) && revealed.includes(row.selected_id) ? row.selected_id : 'racer';
@@ -63,12 +66,12 @@ export class CosmicCrewStore {
   }
 
   async snapshot(account: string) {
-    await this.ready;
+    await this.ready; await this.played?.catchUp(account);
     return this.db.transaction(async () => { await this.credit(account); return this.view(account); }, {lockKey: 'cosmic-crew:' + account});
   }
 
   async operate(account: string, value: unknown) {
-    await this.ready;
+    await this.ready; await this.played?.catchUp(account);
     if (!validCosmicCrewRequest(value)) throw new CosmicCrewError(400, 'invalid-request');
     return this.db.transaction(async () => {
       await this.credit(account);

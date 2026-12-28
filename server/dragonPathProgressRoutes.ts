@@ -1,6 +1,7 @@
 import type { Application } from 'express';
 import { accounts, allowedOrigin, cookieToken } from './accounts';
 import type { PostgresDatabase } from './database';
+import type { PlayedRounds } from './cash/progress';
 import { createDemoWalletRequestLimit } from './demoWalletRequestLimit';
 import { DRAGON_PATH_BELT_MAX, DRAGON_PATH_BELT_PATH } from '../src/shared/dragonPathBelt';
 import { DRAGON_PATH_GAME } from '../src/shared/dragonPathProtocol';
@@ -21,7 +22,8 @@ export async function dragonPathCompletedRounds(db: PostgresDatabase, accountId:
   return Number(row!.completed);
 }
 
-export function installDragonPathProgress(app: Application) {
+/** @param played the rounds of the players whose games use the money of the cashier: the belt goes on from the rounds before that. */
+export function installDragonPathProgress(app: Application, played?: PlayedRounds) {
   app.get(DRAGON_PATH_BELT_PATH, async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Vary', 'Cookie');
@@ -37,7 +39,12 @@ export function installDragonPathProgress(app: Application) {
       next();
     } catch { res.status(503).json({ error: 'progress-unavailable' }); }
   }, createDemoWalletRequestLimit(), async (_req, res) => {
-    try { res.json({ completedRounds: await dragonPathCompletedRounds(accounts.progression.db, res.locals.accountId) }); }
+    try {
+      const account = res.locals.accountId, own = accounts.progression.db, other = played?.database(account) ?? own;
+      let completedRounds = await dragonPathCompletedRounds(own, account);
+      if (other !== own) completedRounds = Math.min(DRAGON_PATH_BELT_MAX, completedRounds + await dragonPathCompletedRounds(other, account));
+      res.json({ completedRounds });
+    }
     catch { res.status(503).json({ error: 'progress-unavailable' }); }
   });
 }
