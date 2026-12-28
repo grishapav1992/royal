@@ -1,0 +1,27 @@
+{
+  "changed": {
+    "server/chain-gateway/deposits.ts": "18f7c99b3ca030d0331d187da2a4eefd2f697a302b797574ece3f52bc25b0215",
+    "server/chain-gateway/life-schema.ts": "4ec82481db8933c972c940c5937d041b4e06706b015ba59f7c564caa3d82e8aa",
+    "server/payments/index.ts": "ecaff9082ee43557c974dccee5d94c1a82b1f3d2252c47ac4b629dcc98fe3730",
+    "server/payments/pulse.ts": "15d9948313e79eb0834ccb1f5e82efcf3ba33501f73976c49420425c746d5561",
+    "server/payments/repair.ts": "8ad645963f7bbd489f5a53f82ee17b47123606e44616d8f7b7904f43d376bab3",
+    "server/payments/runtime.ts": "c0e07fcc69081cac291dc7cebd715e06af1c035b477ddfcedd0a4c3544805c4a",
+    "src/shared/chainGatewayAdmin.ts": "49a7336c91268512455406ec38189fd629321e3be9f18a1de6a6a5905bf42230"
+  },
+  "bases": {
+    "server/chain-gateway/deposits.ts": "57a4e8275e9d6201a81d7c0bae4374a9b0a1fe33ecf60922bd429b001b428fba",
+    "server/chain-gateway/life-schema.ts": null,
+    "server/payments/index.ts": "198db42622f54a4d0e927d4c94209335dcd5fb9e87f44ed57047ffd70888658f",
+    "server/payments/pulse.ts": "e3b99bac71426be316b6f10f00de7f9099281e21da537c51d1384571e3ca0415",
+    "server/payments/repair.ts": null,
+    "server/payments/runtime.ts": "21bf29c6210dbbad80e4c1b4b89996567f05314a22359c10b7c7b4fb4c46b5fb",
+    "src/shared/chainGatewayAdmin.ts": "7be4092f3fe1df7ee82a567e8c696bf81c839fd8465970701e2541ce332598ae"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}

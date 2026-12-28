@@ -47,7 +47,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, chai
     try { await store.ready; await store.db.prepare('SELECT 1').get(); res.json({ ok: true, service: 'royal-payments' }); }
     catch { res.status(503).json({ ok: false }); }
   });
-  // Apart from /healthz, which decides about a restart of the container: whether the loops work and the owner can be written to.
+  // Whether the loops work and the owner can be written to. /healthz tells only that the service answers; a loop that hangs is ended with the
+  // whole service by repair.ts.
   app.get('/healthz/loops', async (_req, res) => {
     try {
       await store.ready; await store.db.prepare('SELECT 1').get();

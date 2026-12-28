@@ -26,6 +26,7 @@ test('the service says which of its loops stopped: a step that throws or never e
   fails = true; now += PULSE_SILENCE_MS;
   await assert.rejects(deposits(), /database/, 'the worker still reports the failure itself');
   assert.deepEqual(pulse.silent(), ['deposits', 'payouts']);
+  assert.deepEqual(['deposits', 'payouts'].map(part => pulse.why(part)), ['database', 'its step does not end']);
   fails = false; await deposits();
   assert.deepEqual(pulse.silent(), ['payouts']);
   payouts.stop(); assert.deepEqual(stopped, ['payouts']);
