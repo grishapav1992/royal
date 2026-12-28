@@ -853,13 +853,13 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   await expect(page.locator('.metrics')).toBeVisible();
   await openTab(page,'limits');
   await expect(now).toBeVisible();await expect(page.locator('#search')).toHaveCount(0);
-  // Three limits the owner changes with a press on the number, and the common one that only the Safe changes.
-  await expect(now.locator('tbody tr')).toHaveCount(4);await expect(now.locator('.limit-value')).toHaveCount(5);
+  // Four limits the owner changes with a press on the number, and the ceiling of all players that only the Safe changes.
+  await expect(now.locator('tbody tr')).toHaveCount(5);await expect(now.locator('.limit-value')).toHaveCount(7);
   const cell=(title:string)=>page.getByRole('button',{name:'Изменить: '+title}),day=cell('Игрок за 24 часа, Base Sepolia');
   await expect(day).toHaveText('500,00');
   const total=page.locator('.limits-total td.number');await expect(total).toHaveCount(2);await expect(page.locator('.limits-total button')).toHaveCount(0);
   await expect(total.nth(0)).toContainText(/2\s000,00/);await expect(total.nth(1)).toContainText('Лимит Safe ещё не прочитан');
-  await expect(page.locator('.limits-how p').first()).toBeHidden();await page.getByText('Как поднять общий предел').click();
+  await expect(page.locator('.limits-how p').first()).toBeHidden();await page.getByText('Как поднять потолок').click();
   await expect(page.locator('.limits-how')).toContainText('он включится через 24 часа');
   await expect(page.locator('.limits-history')).toHaveCount(0);
   const sent:any[]=[];let lose=true;
@@ -892,13 +892,22 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   expect(await saved()).toHaveLength(0);
   await openTab(page,'limits');
   await expect(day).toHaveText('800,50');
+  // The share of all players: the page tells what it is in dollars now, the dialog speaks percent, the Safe is its ceiling.
+  const share=cell('Все игроки за 24 часа, Base Sepolia');await expect(share).toHaveText('30 %');
+  await expect(now.locator('td').filter({has:share})).toContainText('Сейчас это 756,15 USD');
+  await share.click();await expect(modal).toContainText('Можно от 1 до 50 %.');
+  await modal.getByLabel('Новый процент').fill('60');await submit.click();await expect(error).toContainText('Больше 50 % не пропустит Safe');
+  await page.screenshot({path:testInfo.outputPath('share-modal.png')});
+  await modal.getByLabel('Новый процент').fill('25');await submit.click();
+  await expect(modal).not.toBeVisible();await expect(page.locator('#notice')).toContainText('Все игроки за 24 часа (Base Sepolia): 30 → 25 %. Касса уже работает по новому числу.');
+  expect(sent[2]).toMatchObject({name:'casino-share',network:'base-sepolia',fromUnits:'30000000',units:'25000000'});await expect(share).toHaveText('25 %');
   // A raised smallest deposit still credits by the old number for a day, and the page says so.
   await page.getByRole('button',{name:'Изменить: Наименьшее пополнение'}).click();
   await modal.getByLabel('Новая сумма, USD').fill('10');await submit.click();
   await expect(modal).not.toBeVisible();
   await expect(now.locator('tbody tr').filter({hasText:'Наименьшее пополнение'})).toContainText(/От 5,00 до \d/);
-  await page.locator('.limits-history summary').click();const history=page.locator('.limits-history tbody tr');await expect(history).toHaveCount(2);
-  await expect(history.nth(1)).toContainText('Orion');await expect(history.nth(1)).toContainText('Турнир выходного дня');await expect(history.nth(0).locator('td').last()).toHaveText('нет');
+  await page.locator('.limits-history summary').click();const history=page.locator('.limits-history tbody tr');await expect(history).toHaveCount(3);await expect(history.nth(1)).toContainText('25 %');
+  await expect(history.nth(2)).toContainText('Orion');await expect(history.nth(2)).toContainText('Турнир выходного дня');await expect(history.nth(0).locator('td').last()).toHaveText('нет');
   for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewportSize({width,height});await noOverflow();
     // The number and its button are on the screen at both widths, without scrolling the table sideways.

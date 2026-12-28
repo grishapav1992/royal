@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { BASE_USDC, payoutsOpen } from '../../server/chain-gateway/config';
 import { RECHECK_MS, SAFE_RECHECK_MS } from '../../server/chain-gateway/payouts';
-import { moduleMatches, MODULE_V2 } from '../../server/chain-gateway/safe';
+import { TRON_VAULT_V1, tronVaultMatches } from '../../server/chain-gateway/tron-code';
+import { moduleMatches, MODULE_V2, MODULE_V3 } from '../../server/chain-gateway/safe';
 import type { OfficialSanctions } from '../../server/chain-gateway/sanctions';
 import { createTreasurySigner, SignerFault } from '../../server/chain-gateway/signer';
 import { chainAttention } from '../../src/shared/chainGatewayAdmin';
 import { APPLY, pad, scheduleCall, selector, setPayerCall } from '../../scripts/crypto-gateway/safe-abi';
 import { onBase, safeGatewayConfig, safePayments, safeSettingsFile, signingService, turnkeyOf } from './safe-payments';
-import { DELAY, DESTINATION, LEGACY_MODULE, order, safeFixture, send, TEST_LIMITS, TWO_PAYOUT_LIMITS, USD } from './safe-fixture';
+import { DELAY, DESTINATION, LEGACY_MODULE, LEGACY_V3, order, safeFixture, send, TEST_LIMITS, TWO_PAYOUT_LIMITS, USD } from './safe-fixture';
 import { depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
 import { payoutGasCap, sweepCalldata } from '../../server/chain-gateway/transaction';
 import { ARTIFACTS } from './evm-node';
@@ -278,6 +279,20 @@ test('version 2 of the module, both its builds on Base Sepolia, is accepted on t
   }
   const current = (ARTIFACTS.contracts.RoyalSafePayoutModule as { deployedBytecode: string }).deployedBytecode;
   assert.equal(moduleMatches(fill(current), A.safe, A.usdc, DELAY, true), false, 'the offsets of version 2 fit no other code');
+});
+
+test('version 3 of the module and the first TRON vault are accepted on test networks only', () => {
+  const fill = (code: string, places: Record<string, readonly number[]>, words: Record<string, string>) => {
+    for (const [name, offsets] of Object.entries(places)) for (const at of offsets) code = code.slice(0, 2 + at * 2) + words[name] + code.slice(2 + at * 2 + 64);
+    return code;
+  };
+  const words = { safe: pad(A.safe), token: pad(A.usdc), delay: pad(DELAY) };
+  const v3 = fill(LEGACY_V3.RoyalSafePayoutModuleV3.deployedBytecode, MODULE_V3.immutables, words);
+  assert.deepEqual([true, false].map(test => moduleMatches(v3, A.safe, A.usdc, DELAY, test)), [true, false]);
+  assert.equal(moduleMatches(v3, A.safe, A.usdc, DELAY + 1n, true), false);
+  const vault = fill(LEGACY_V3.RoyalTronVaultV1.deployedBytecode, TRON_VAULT_V1.immutables, words);
+  assert.deepEqual([true, false].map(test => tronVaultMatches(vault, A.usdc, Number(DELAY), test)), [true, false]);
+  assert.equal(tronVaultMatches(vault, A.safe, Number(DELAY), true), false);
 });
 
 test('the payouts refuse the build of Base Sepolia on Base, and go on with it on a test network', async t => {

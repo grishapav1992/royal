@@ -25,6 +25,9 @@ export const USDT_STATE: Record<UsdtNetwork, { chainId: number; block: number; u
 export type UsdtNetwork = 'ethereum' | 'optimism' | 'bnb' | 'polygon' | 'arbitrum' | 'avalanche';
 /** Version 2 of the module, as the Safe of the owner's test network has it (server/chain-gateway/safe.ts, MODULE_V2). */
 export const LEGACY_MODULE: { bytecode: string; deployedBytecode: string } = requireArtifact('./legacy-module.json').RoyalSafePayoutModule;
+/** Version 3 and the first TRON vault, as the test networks of the cashier have them (safe.ts, MODULE_V3; tron-code.ts, TRON_VAULT_V1). */
+export const LEGACY_V3: { RoyalSafePayoutModuleV3: { bytecode: string; deployedBytecode: string }; RoyalTronVaultV1: { bytecode: string; deployedBytecode: string } }
+  = requireArtifact('./legacy-module.json');
 const base = '@safe-global/safe-smart-account/build/artifacts/contracts/';
 const singletonCode: string = requireArtifact(base + 'Safe.sol/Safe.json').bytecode;
 const factoryCode: string = requireArtifact(base + 'proxies/SafeProxyFactory.sol/SafeProxyFactory.json').bytecode;

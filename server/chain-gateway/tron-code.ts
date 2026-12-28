@@ -11,8 +11,8 @@ export const TRON_FACTORY_CODE_HASH = '0xf6934f63c5b6306a11f6297783c1950de44882d
 export const TRON_FACTORY_IMMUTABLES = { implementation: [303, 839, 967, 2142], treasury: [342, 478, 1758, 2259] } as const;
 export const TRON_FORWARDER_CODE_HASH = '0x06a29a7d47beae827f67b2ec060c926993a717c32e420e045965b776dbe5a2d6';
 export const TRON_FORWARDER_IMMUTABLES = { factory: [238, 284, 643], treasury: [143, 384, 725] } as const;
-export const TRON_VAULT_CODE_HASH = '0x7c82a97471aa26e425c375457374cf50b07049b3fb59ceb6e111828a67d14cda';
-export const TRON_VAULT_IMMUTABLES = { delay: [1095, 4670], token: [1765, 2011, 3335, 5103, 5297, 5479, 6209, 7755, 7891, 8086, 8248, 8577] } as const;
+export const TRON_VAULT_CODE_HASH = '0xf2ad325df4227c1bf9f020e44342d3f0ad17a70fcf344ba6c51cba6c5657a614';
+export const TRON_VAULT_IMMUTABLES = { delay: [1095, 4670], token: [1765, 2011, 3335, 5103, 5297, 5479, 6209, 7775, 7911, 8106, 8268, 8597] } as const;
 export const TRON_FORWARDER_CREATION = '0x60c060405234801561000f575f5ffd5b506040516105e63803806105e683398101604081905261002e9161006a565b6001600160a01b03811661005557604051639c707f9560e01b815260'
   + '040160405180910390fd5b6001600160a01b03166080523360a052610097565b5f6020828403121561007a575f5ffd5b81516001600160a01b0381168114610090575f5ffd5b9392505050'
   + '565b60805160a0516105146100d25f395f818160ee0152818161011c015261028301525f8181608f0152818161018001526102d501526105145ff3fe608060405260043610610041575f35'
@@ -53,6 +53,15 @@ export const tronFactoryMatches = (code: string, factory: string, treasury: stri
 /** Whether `code` is our forwarder logic, paying `treasury` and obeying `factory` only. */
 export const tronForwarderMatches = (code: string, factory: string, treasury: string) => codeMatches(code, TRON_FORWARDER_CODE_HASH, [
   { word: word(treasury), offsets: TRON_FORWARDER_IMMUTABLES.treasury }, { word: word(factory), offsets: TRON_FORWARDER_IMMUTABLES.factory }]);
-/** Whether `code` is our vault of `token` with this delay (seconds). */
-export const tronVaultMatches = (code: string, token: string, delay: number) => codeMatches(code, TRON_VAULT_CODE_HASH, [
-  { word: word(token), offsets: TRON_VAULT_IMMUTABLES.token }, { word: word(BigInt(delay)), offsets: TRON_VAULT_IMMUTABLES.delay }]);
+/**
+ * The vault of 25.12 to 28.12.2026: the shares of its limits are taken of the balance left after the payouts of the day (safe.ts, MODULE_V3). The
+ * test network Nile runs on it. Accepted on a test chain id only.
+ */
+export const TRON_VAULT_V1 = { hash: '0x7c82a97471aa26e425c375457374cf50b07049b3fb59ceb6e111828a67d14cda',
+  immutables: { delay: [1095, 4670], token: [1765, 2011, 3335, 5103, 5297, 5479, 6209, 7755, 7891, 8086, 8248, 8577] } } as const;
+/** Whether `code` is our vault of `token` with this delay (seconds). test: a test chain id, where the earlier build is accepted too. */
+export const tronVaultMatches = (code: string, token: string, delay: number, test: boolean) => {
+  const matches = (hash: string, at: { token: readonly number[]; delay: readonly number[] }) => codeMatches(code, hash, [
+    { word: word(token), offsets: at.token }, { word: word(BigInt(delay)), offsets: at.delay }]);
+  return matches(TRON_VAULT_CODE_HASH, TRON_VAULT_IMMUTABLES) || (test && matches(TRON_VAULT_V1.hash, TRON_VAULT_V1.immutables));
+};

@@ -14,3 +14,11 @@ export const LIMITS_MIGRATION = { id: 'chain-gateway-limits-v16',
       CHECK((name='deposit-min')=(network='')))`,
     `CREATE INDEX chain_limit_changes_latest ON chain_limit_changes(network,name,seq DESC)`,
   ] };
+
+// The share of all players (28.12.2026), applied after the service lives v27: its units are percent, 30000000 is 30 %.
+export const LIMITS_SHARE_MIGRATION = { id: 'chain-gateway-limits-share-v28',
+  statements: [
+    `ALTER TABLE chain_limit_changes DROP CONSTRAINT chain_limit_changes_name_check`,
+    `ALTER TABLE chain_limit_changes ADD CONSTRAINT chain_limit_changes_name_check CHECK(name IN ('deposit-min','payout-min','player-day','casino-share'))`,
+    `ALTER TABLE chain_limit_changes ADD CONSTRAINT chain_limit_changes_share_check CHECK(name<>'casino-share' OR units<=100000000)`,
+  ] };

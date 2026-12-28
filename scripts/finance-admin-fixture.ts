@@ -18,7 +18,7 @@ import { gameAccountId } from '../src/shared/nileWallet';
 import { PostgresDatabase } from '../server/database';
 import { applySchemaMigration } from '../server/database-migrations';
 import { ChainLimits } from '../server/chain-gateway/limits';
-import { LIMITS_MIGRATION } from '../server/chain-gateway/limits-schema';
+import { LIMITS_MIGRATION,LIMITS_SHARE_MIGRATION } from '../server/chain-gateway/limits-schema';
 import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainDepositCheckRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
 
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
@@ -147,7 +147,10 @@ const payoutNetwork=(id:string,name:string,rest:Partial<ChainPayoutNetworkStatus
 const payoutNetworks:ChainPayoutNetworkStatus[]=[
   payoutNetwork('base-sepolia','Base Sepolia',{block:'stopped',stop:{seq:1,reason:'foreign transaction 0x'+'d4c3b2a1'.repeat(8)+' at nonce 7',at:started-90*60000},
     balances:{tokens:[{token:'USDC',units:'1500000000'},{token:'USDT',units:'820500000'}],gasWei:'18400000000000000',lowGasWei:'10000000000000000',checkedAt:started-10*60000},
-    queue:{checking:0,approval:2,queued:1,queuedUnits:'30000000',inflight:null}}),
+    queue:{checking:0,approval:2,queued:1,queuedUnits:'30000000',inflight:null},
+    // 30 % of the 2 320,50 in the wallet and the 200 it paid today.
+    limits:{minUnits:'5000000',maxUnits:'1000000000',playerDailyUnits:'2000000000',casinoDailyUnits:'10000000000',autoApproveUnits:'0',riskReviewScore:75,
+      casinoUsedUnits:'185000000',casinoSentUnits:'200000000',casinoShareUnits:'30000000',casinoDayUnits:'756150000'}}),
   payoutNetwork('polygon-amoy','Polygon Amoy',{symbol:'POL',wait:{reason:'tokens',since:started-35*60000},
     balances:{tokens:[{token:'USDT',units:'12400000'}],gasWei:'3500000000000000000',lowGasWei:'20000000000000000000',checkedAt:started-5*60000},
     // Not seen in a block yet: no hash, as the payment service reports it. The in-flight payout comes with its own row.
@@ -256,10 +259,10 @@ const payoutAction=(action:string,actorId:string,value:unknown)=>{
 };
 // «Лимиты кассы»: the payment service's own class on a database of its own, with a Safe that lets 1 500 USD a day through for one player on
 // Base Sepolia and one not read yet on Polygon Amoy.
-const limitsDb=new PostgresDatabase(':memory:');await applySchemaMigration(limitsDb,LIMITS_MIGRATION);
+const limitsDb=new PostgresDatabase(':memory:');await applySchemaMigration(limitsDb,LIMITS_MIGRATION);await applySchemaMigration(limitsDb,LIMITS_SHARE_MIGRATION);
 const limitNetwork=(id:string,name:string)=>({id,name,payout:{minUnits:10000000n,maxUnits:500000000n,playerDailyUnits:500000000n,casinoDailyUnits:2000000000n,safe:{module:casino,delay:86400}}});
 const chainLimits=new ChainLimits(limitsDb,{enabled:true,minDepositUnits:5000000n,playerDailyWithdrawals:1,networks:[limitNetwork('base-sepolia','Base Sepolia'),limitNetwork('polygon-amoy','Polygon Amoy')]} as any,Date.now);
-const limitsModule=(n:{id:string})=>n.id!=='base-sepolia'?null:{minimum:1000000n,maximum:1500000000n,playerDay:1500000000n,casinoDay:2000000000n,reserve:1n,withdrawals:1,singleBps:1,playerBps:1,casinoBps:1};
+const limitsModule=(n:{id:string})=>n.id!=='base-sepolia'?null:{minimum:1000000n,maximum:1500000000n,playerDay:1500000000n,casinoDay:2000000000n,reserve:1n,withdrawals:1,singleBps:5000,playerBps:5000,casinoBps:5000};
 // «Деньги казино»: the payment service's own class on a real Safe in a local network. The test plays the phone and the network: it signs on the
 // site of Safe, makes the block and makes it final (POST /fixture/casino).
 const casinoStand=await safePayments(undefined,undefined,{settings:n=>{n.name='Base Sepolia';}});

@@ -78,8 +78,8 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   assert.ok(await f.pay(order('1')));
   const after = readSafeQuote(await f.raw(safeQuoteCall('a', '1')), 6);
   assert.equal(after.included, true);
-  // The player's day is a share of the live balance: 10% of 1990 USDC, less the 10 USDC just paid.
-  assert.equal(after.playerLeft, 189n * USD);
+  // The player's day is a share of the money of the day: 10% of the 1990 USDC left and the 10 USDC just paid, less those 10.
+  assert.equal(after.playerLeft, 190n * USD);
   assert.equal(after.slots, 0n);
   assert.ok(await f.exec(f.module, PAUSE));
   assert.equal(readSafeQuote(await f.raw(safeQuoteCall('b')), 6).surplus, 0n);
@@ -325,10 +325,10 @@ test('a coin of 18 decimals (USDT on BNB Chain): the same limits in its own unit
   assert.deepEqual([await pay('low', wide - 1n), await pay('high', 100n * wide + 1n)], [false, false]);
   assert.ok(await pay('1', 100n * wide));
   assert.deepEqual([await f.spent(), await f.node.tokenBalance(f.node.usdc, f.safe)], [100n * wide, 1900n * wide]);
-  assert.equal(await pay('2', 90n * wide + 1n), false, 'the day of the player');
-  assert.ok(await pay('2', 90n * wide));
+  assert.equal(await pay('2', 100n * wide + 1n), false, 'the same share of the day for the second one');
+  assert.ok(await pay('2', 100n * wide));
   const q = readSafeQuote(await f.raw(safeQuoteCall('a')), 6);
-  assert.deepEqual([q.minimum, q.surplus, q.slots], [wide, 810n * wide, 0n]);
+  assert.deepEqual([q.minimum, q.surplus, q.slots], [wide, 800n * wide, 0n]);
   // The largest ceilings a policy can name still add up in the history.
   const most = (1n << 128n) - 1n, big = await safeFixture({ limits: [1n, most, most, most, 1n, 3n, 10_000n, 10_000n, 10_000n] });
   await big.mint(1n << 130n);
@@ -398,22 +398,38 @@ test('a custom two-payment policy reopens only one slot exactly 24h later', asyn
   assert.ok(await pay('four'));
 });
 
-test('each payment recalculates the three percentages from live Safe USDC and rounds down', async () => {
-  const f = await safeFixture({ limits: TWO_PAYOUT_LIMITS });
+test('the three percentages are of the money of the day, the balance and what was paid, and round down', async () => {
+  const limits: Limits = [...TWO_PAYOUT_LIMITS];
+  limits[7] = 800n;
+  const f = await safeFixture({ limits });
   await f.mint(2000n * USD + 19n);
   const pay = (id: string, amount: bigint, player: string) => f.pay({ ...order(id, 1n, player), amount });
   assert.equal(await pay('over', 100n * USD + 1n, 'a'), false);
   assert.ok(await pay('first', 100n * USD, 'a'));
-  assert.equal(await pay('single', 95n * USD + 1n, 'b'), false);
-  assert.equal(await pay('player', 90n * USD + 2n, 'a'), false);
-  assert.ok(await pay('second', 90n * USD + 1n, 'a'));
-  assert.ok(await pay('third', 90n * USD, 'b'));
-  assert.ok(await pay('fourth', 60n * USD, 'c'));
-  // 1660.000018 in Safe, 332.000003 for everyone, 340.000001 already sent.
-  assert.equal(await pay('global', USD, 'd'), false);
+  assert.equal(await pay('single', 100n * USD + 1n, 'b'), false);
+  assert.equal(await pay('player', 60n * USD + 2n, 'a'), false);
+  assert.ok(await pay('second', 60n * USD + 1n, 'a'));
+  assert.ok(await pay('third', 100n * USD, 'b'));
+  assert.ok(await pay('fourth', 100n * USD, 'c'));
+  // 400.000003 a day for everyone, 360.000001 already sent.
+  assert.equal(await pay('global', 40n * USD + 3n, 'd'), false);
+  // A deposit raises the day at once: a fifth of the 50 more.
   await f.mint(50n * USD);
-  assert.equal(await pay('global', 2n * USD + 3n, 'd'), false);
-  assert.ok(await pay('global', 2n * USD + 2n, 'd'));
+  assert.equal(await pay('global', 50n * USD + 3n, 'd'), false);
+  assert.ok(await pay('global', 50n * USD + 2n, 'd'));
+});
+
+test('a share of half pays exactly half in 24 hours, in one payout or in many, and starts anew the next day', async () => {
+  const limits: Limits = [USD, 2000n * USD, 2000n * USD, 2000n * USD, 100n * USD, 100n, 5000n, 5000n, 5000n];
+  for (const parts of [[500n], [333n, 167n], [1n, 250n, 249n], Array<bigint>(10).fill(50n)]) {
+    const f = await safeFixture({ limits });
+    await f.mint(1000n * USD);
+    for (const [i, part] of parts.entries()) assert.ok(await f.pay({ ...order('p' + i, 1n, 'player ' + i), amount: part * USD }), `${parts}: ${i}`);
+    assert.equal(await f.pay(order('more', 1n, 'thief')), false, String(parts));
+    assert.equal(await f.spent(), 500n * USD);
+    await f.advance(86_400);
+    assert.equal(readSafeQuote(await f.raw(safeQuoteCall('a')), 6).casinoLeft, 250n * USD);
+  }
 });
 
 test('payouts cannot empty the reserve even after 24 hours, replenishment restores capacity', async () => {

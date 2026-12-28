@@ -13,8 +13,9 @@ interface IPayoutToken {
     function balanceOf(address account) external view returns (uint256);
 }
 
-/// Player payouts in one dollar token (USDC or USDT) from a Safe 1.5.0 within limits, only on the chains of supported(). Version 3: version 2
-/// paid USDC on Base alone (owner decision of 17.12.2026), this one also USDT on six more networks (owner decision of 25.12.2026).
+/// Player payouts in one dollar token (USDC or USDT) from a Safe 1.5.0 within limits, only on the chains of supported(). Version 4: version 2
+/// paid USDC on Base alone (owner decision of 17.12.2026), version 3 also USDT on six more networks (owner decision of 25.12.2026), this one
+/// takes the shares of the limits of the money of the whole day (owner decision of 28.12.2026).
 /// Every amount and limit is in the token's own units: 6 decimals in most networks, 18 for USDT on BNB Chain.
 /// Roles. The payer is the payment service's key (Turnkey, a key file in tests): it calls pay within the limits and may pause, nothing
 /// else. The Safe itself, that is a Safe transaction of its owners with the Safe's own threshold, changes the limits and resumes after the
@@ -179,7 +180,7 @@ contract RoyalSafePayoutModule {
     }
 
     function capAt(uint256 balance, uint16 bps, uint128 ceiling) private pure returns (uint256) {
-        // Split before multiplying so that even a uint256 balance cannot overflow.
+        // Split before multiplying so that no amount can overflow here.
         uint256 scaled = balance / 10_000 * bps + (balance % 10_000) * bps / 10_000;
         return scaled < ceiling ? scaled : ceiling;
     }
@@ -188,10 +189,13 @@ contract RoyalSafePayoutModule {
         Limits memory policy = limits;
         (uint256 personal, uint256 count) = window(player);
         (uint256 global,) = window(bytes32(0));
+        // The shares are of the money of the day: what the Safe holds and what it paid within 24 hours. A payment moves money from the one to the
+        // other, so the limit of the day is the same however it is split, and a deposit raises it at once.
+        uint256 base = balance + global;
         q.minimum = policy.minimum;
-        q.maximum = capAt(balance, policy.singleBps, policy.maximum);
-        q.playerDay = capAt(balance, policy.playerBps, policy.playerDay);
-        q.casinoDay = capAt(balance, policy.casinoBps, policy.casinoDay);
+        q.maximum = capAt(base, policy.singleBps, policy.maximum);
+        q.playerDay = capAt(base, policy.playerBps, policy.playerDay);
+        q.casinoDay = capAt(base, policy.casinoBps, policy.casinoDay);
         q.playerLeft = remaining(q.playerDay, personal);
         q.casinoLeft = remaining(q.casinoDay, global);
         // Paid money has already left the Safe. Subtract the reserve only from the current balance.

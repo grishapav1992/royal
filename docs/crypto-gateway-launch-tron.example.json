@@ -11,9 +11,9 @@
     "casinoDay": "50",
     "reserve": "100",
     "withdrawals": 1,
-    "singlePercent": "20",
-    "playerPercent": "20",
-    "casinoPercent": "25",
+    "singlePercent": "50",
+    "playerPercent": "50",
+    "casinoPercent": "50",
     "delayHours": 24
   },
   "gateway": {
