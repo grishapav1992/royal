@@ -1,3 +1,5 @@
+import { guardLoading } from './loadGuard';
+import { inTurns } from './inTurns';
 import { language, t as translateText, tr } from '../i18n/index';
 import { type StreetResidentId } from './streetDetails';
 import { skipOffscreen } from './offscreen';
@@ -17,7 +19,7 @@ import {drawCasinoStreetExit} from './CasinoStreetExit';
 import { drawAtelier, ATELIER_TEXTURE, ATELIER_SPRITE } from './atelierArt';
 import { TailorRenderer, ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE, TAILOR_TEXTURE, TAILOR_SPRITE } from './TailorRenderer';
 import { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';
-import { FloorLife } from './FloorLife';
+import { FloorLife, ARCADE_FIGURES, figureTexture } from './FloorLife';
 import type { MiraAttention, MiraView } from '../shared/miraRoutine';
 import { SecurityGuard } from './SecurityGuard';
 import { preloadHouseGuard, preloadBackupGuards } from './securityGuardArt';
@@ -221,11 +223,16 @@ export class RoomScene extends Phaser.Scene {
   private onNear: (cabinet: Cabinet | null) => void;
   private onPlay: (cabinet: Cabinet) => void;
   private onReady: () => void;
-  constructor(options: { onNear: (cabinet: Cabinet | null) => void; onPlay: (cabinet: Cabinet) => void; onReady: () => void }) {
+  private onFailed: (error: unknown) => void;
+  private onProgress: (share: number) => void;
+  private onWeak: () => void;
+  constructor(options: { onNear: (cabinet: Cabinet | null) => void; onPlay: (cabinet: Cabinet) => void; onReady: () => void; onFailed: (error: unknown) => void; onProgress: (share: number) => void; onWeak: () => void }) {
     super('room'); this.onNear = options.onNear; this.onPlay = options.onPlay; this.onReady = options.onReady;
+    this.onFailed = options.onFailed; this.onProgress = options.onProgress; this.onWeak = options.onWeak;
   }
   preload() {
     savePhoneMemory(this.game);
+    guardLoading(this, { onProgress: share => this.onProgress(share * .9), onWeak: this.onWeak, onFail: this.onFailed });
     preloadToiletResident(this);
     preloadToiletMerchant(this);
     preloadHouseGuard(this);
@@ -248,8 +255,22 @@ export class RoomScene extends Phaser.Scene {
   create() {
     skipOffscreen(this);
     prepareToiletResident(this);
-    createDetailedArt(this);
-    this.buildHall('arcade');
+    // The artwork is painted in small steps: all of it at once froze a phone for seconds. `update` waits for the player.
+    let closed = false;
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => { closed = true; });
+    const guests = new Set(this.guestViews.filter(view => view.hall === 'arcade').map(view => view.skin));
+    void inTurns([
+      () => createDetailedArt(this),
+      () => createHallArt(this, 'arcade', ART_RESOLUTION),
+      ...ARCADE_FIGURES.map(figure => () => { figureTexture(this, figure); }),
+      ...[...guests].map(skin => () => { characterTexture(this, skin); }),
+      () => { characterTexture(this, 0, '', true); },
+      () => this.buildHall('arcade'),
+      () => this.open(),
+    ], () => !closed, share => this.onProgress(.9 + share * .1)).catch(this.onFailed);
+  }
+  /** Everything on the first floor is ready. */
+  private open() {
     this.showHall('arcade');
     this.marker = this.add.circle(0, 0, 12, COLORS.lime, .08).setStrokeStyle(1.5, COLORS.lime, .8).setVisible(false).setDepth(1);
     this.halo = this.add.ellipse(540, 572, 48, 19, COLORS.lime, .11).setStrokeStyle(1, COLORS.lime, .7);

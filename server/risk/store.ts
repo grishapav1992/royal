@@ -1,6 +1,7 @@
 // Хранение настроек риска и расчёт текущего состояния: банк, дневной результат казино, тормоз и предел выплаты.
 import type { PostgresDatabase } from '../database';
 import { applySchemaMigration } from '../database-migrations';
+import { SKIN_SOURCES } from '../../src/shared/skinStudio';
 import {
   RISK_DEFAULT_BANK_UNITS, RISK_DEFAULT_SHARE_BPS, moscowDayStart, riskState, validRiskUpdate,
   type RiskSettings, type RiskState,
@@ -44,10 +45,10 @@ export class RiskStore {
     return { bankUnits: Number(row.bank_units), shareBps: Number(row.share_bps), updatedAt: Number(row.updated_at), updatedBy: row.updated_by ?? null, reason: String(row.reason) };
   }
 
-  /** Результат казино с начала суток по Москве: ставки минус выплаты по всем играм общего баланса. */
+  /** Результат казино с начала суток по Москве: ставки минус выплаты по всем играм общего баланса. Покупка образа не ставка. */
   async todayNet(dayStart: number): Promise<number> {
     const row = await this.db.prepare(`SELECT COALESCE(-SUM(amount_units),0)::text AS net FROM demo_ledger
-      WHERE created_at>=? AND entry_type IN ('bet','win','refund','rollback')`).get(dayStart);
+      WHERE created_at>=? AND entry_type IN ('bet','win','refund','rollback') AND NOT source=ANY(?::text[])`).get(dayStart, Object.values(SKIN_SOURCES));
     return Number(row?.net ?? 0);
   }
 

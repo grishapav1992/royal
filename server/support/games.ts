@@ -1,12 +1,13 @@
 import type { PostgresDatabase } from '../database';
 import { gameNames } from '../../src/admin/gameNames';
 import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE } from '../../src/shared/cashBalance';
+import { SKIN_SOURCES } from '../../src/shared/skinStudio';
 
 // What changed the balance of the games of one player, for the assistant: most questions about money that is gone or a win that did not
 // come are answered by the stakes and the wins on record. Reading only.
 
 const LINES = 150, CHANGES = 15, OTHERS = 8, DAY = 86_400_000;
-const OTHER_SOURCES = ['club-fine', 'atelier', CASHIER_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_DEBIT_SOURCE];
+const OTHER_SOURCES = ['club-fine', ...Object.values(SKIN_SOURCES), CASHIER_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_DEBIT_SOURCE];
 /** What one game took and gave in the last day; amounts are in cents. */
 export type GameDay = { game: string; rounds: number; bet: number; win: number; best: number; bestAt: number };
 export type GameChange = { source: string; game: string | null; at: number; bet: number; win: number; other: number; balance: number };
@@ -17,7 +18,7 @@ export const dayText = ({ game, rounds, bet, win, best }: GameDay, bestAt: strin
 export function changeText({ source, game, bet, win, other, balance }: GameChange): string {
   const left = `баланс после этого ${cents(balance)} USD`;
   if (source === 'club-fine') return `штраф клуба ${cents(other - bet + win)} USD, ${left}`;
-  if (source === 'atelier') return `ателье: ${win > bet ? 'возврат' : 'покупка образа'} ${cents(win - bet + other)} USD, ${left}`;
+  if (source === SKIN_SOURCES.atelier || source === SKIN_SOURCES.janitor) return `${source === SKIN_SOURCES.janitor ? 'образы Жоры' : 'ателье'}: ${win > bet ? 'возврат' : 'покупка образа'} ${cents(win - bet + other)} USD, ${left}`;
   if (source === CASHIER_DEBIT_SOURCE) return `касса ${other < 0 ? 'списала' : 'вернула'} ${cents(other)} USD, ${left}`;
   if (source === CASHIER_SOURCE || source === CASHIER_RETURN_SOURCE) return `${other < 0 ? 'отложено на вывод' : source === CASHIER_SOURCE ? 'пополнение из кассы' : 'вывод отменён, деньги вернулись'} ${cents(other)} USD, ${left}`;
   if (!bet && !win) return `начисление ${cents(other)} USD, ${left}`;

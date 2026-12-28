@@ -37,6 +37,8 @@ class FakeReader implements ChainReader {
   maxLogs = Infinity;
   /** Answers with more logs than this time out instead. */
   timeoutAbove = Infinity;
+  /** What this provider's log search makes of a transfer; its receipts tell the truth. */
+  twist?: (log: ChainLog) => ChainLog;
   /** Transfers this provider's log search silently omits. */
   hidden = new Set<string>();
   /** Transactions this provider has no receipt for. */
@@ -60,7 +62,12 @@ class FakeReader implements ChainReader {
       && topics.includes(l.topics[2]) && !this.hidden.has(l.transactionHash)).map(l => ({ ...l, topics: [...l.topics] }));
     if (found.length > this.maxLogs) throw new ChainRpcError('eth_getLogs failed: provider error -32005', 'limit');
     if (found.length > this.timeoutAbove) throw new ChainRpcError('eth_getLogs failed: provider unreachable', 'transport');
-    return found;
+    return this.twist ? found.map(this.twist) : found;
+  }
+  async transferReceipt(txHash: string, contract: string, recipient: string) {
+    const known = await this.receipt(txHash, -1);
+    return known && { status: known.status, blockNumber: known.blockNumber, blockHash: known.blockHash,
+      logs: this.source.logs.filter(l => l.transactionHash === txHash && l.address === contract && l.topics[2] === addressTopic(recipient)) };
   }
   async receipt(txHash: string, logIndex: number) {
     this.calls.push('receipt');
@@ -225,6 +232,56 @@ test('a disagreeing second provider halts the network without crediting', async 
   await resumeNetwork(f.store, f.db);
   await f.store.poll();
   assert.equal(await f.balance(f.player), '7000000', 'credited after the owner resumes');
+});
+
+test('a transfer the finding provider told wrongly halts the network once: after the owner resumes, what both providers tell is credited', async () => {
+  const f = await fixture(), sum = (log: ChainLog) => ({ ...log, data: '0x' + (900_000_000n).toString(16).padStart(64, '0') });
+  const lies: [string, (log: ChainLog) => ChainLog][] = [['sum', sum], ['player', log => ({ ...log, topics: [...log.topics.slice(0, 2), addressTopic(f.address(f.other))] })],
+    ['place in the transaction', log => ({ ...log, logIndex: 0 })]];
+  await f.store.requestSearch(f.player, 'base-sepolia'); await f.store.requestSearch(f.other, 'base-sepolia');
+  for (const [i, [what, lie]] of lies.entries()) {
+    f.primary.twist = lie;
+    f.chain.finalized += 10n; f.chain.send(USDC, f.address(f.player), 7_000_000n);
+    f.advance(10 * 60_000); await f.store.poll();
+    const paused = async () => (await f.store.snapshot(f.player)).networks[0].paused;
+    assert.deepEqual([await f.balance(f.player), await f.balance(f.other), await paused()], [String(7_000_000 * i), '0', true], what);
+    // The provider still contradicts the other one in its receipts too: the resume helps nobody.
+    f.primary.tamper = lie;
+    await resumeNetwork(f.store, f.db); await f.store.poll();
+    assert.deepEqual([await f.balance(f.player), await f.balance(f.other), await paused()], [String(7_000_000 * i), '0', true], what + ', still told');
+    f.primary.twist = f.primary.tamper = undefined;
+    await resumeNetwork(f.store, f.db);
+    for (let step = 0; step < 3; step++) { f.advance(60_000); await f.store.poll(); }
+    assert.deepEqual([await f.balance(f.player), await f.balance(f.other), await paused()], [String(7_000_000 * (i + 1)), '0', false], what + ', corrected');
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_pending').get())!.n), 0);
+  }
+});
+
+test('after the resume a finding provider without a receipt makes the transfer wait, and a record both providers deny leaves the queue with a word to the owner', async () => {
+  const f = await fixture(), paused = async () => (await f.store.snapshot(f.player)).networks[0].paused;
+  const queued = async () => Number((await f.db.prepare('SELECT count(*) AS n FROM chain_pending').get())!.n);
+  const told = async () => (await f.store.status()).alerts.filter(a => a.code === 'confirm-slow').map(a => a.params?.deposit);
+  await f.store.requestSearch(f.player, 'base-sepolia'); await f.store.requestSearch(f.other, 'base-sepolia');
+  f.primary.twist = log => ({ ...log, data: '0x' + (900_000_000n).toString(16).padStart(64, '0') });
+  f.chain.finalized += 10n; f.chain.send(USDC, f.address(f.player), 7_000_000n);
+  f.advance(10 * 60_000); await f.store.poll();
+  assert.equal(await paused(), true);
+  f.primary.twist = undefined; f.primary.missingReceipts = 1;
+  await resumeNetwork(f.store, f.db); await f.store.poll();
+  assert.deepEqual([await f.balance(f.player), await paused(), await queued()], ['0', false, 1], 'no receipt yet: it waits');
+  for (let step = 0; step < 4; step++) { f.advance(2 * 60_000); await f.store.poll(); }
+  assert.deepEqual([await f.balance(f.player), await paused(), await queued()], ['7000000', false, 0], 'the receipt came');
+
+  // Told wrongly are the player and the place together: nothing the confirming provider shows leads back to the transfer.
+  f.primary.twist = log => ({ ...log, logIndex: 0, topics: [...log.topics.slice(0, 2), addressTopic(f.address(f.other))] });
+  f.chain.finalized += 10n; const lost = f.chain.send(USDC, f.address(f.player), 3_000_000n);
+  f.advance(10 * 60_000); await f.store.poll();
+  assert.equal(await paused(), true);
+  f.primary.twist = undefined;
+  assert.deepEqual(await told(), []);
+  await resumeNetwork(f.store, f.db); await f.store.poll();
+  assert.deepEqual([await f.balance(f.player), await f.balance(f.other), await paused(), await queued()], ['7000000', '0', false, 0]);
+  assert.deepEqual(await told(), [`base-sepolia:${lost.transactionHash}:0`]);
 });
 
 test('a provider on the wrong chain halts before reading transfers', async () => {

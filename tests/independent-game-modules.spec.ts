@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { resolve, sep, extname } from 'node:path';
 import type { ExpansionSession } from '../src/shared/casinoExpansion';
 
+import { chooseRussian } from './russianPages';
+test.beforeEach(({ page }) => chooseRussian(page));
 let server: ViteDevServer;
 let baseURL: string;
 const packageRoot = resolve('module-dist');
@@ -209,7 +211,7 @@ test('LAST EXIT titles follow the credited amount and confirmed multiplier', asy
 test('LAST EXIT keeps a fixed scene and unclipped labels in both languages', async ({ page }) => {
  test.setTimeout(150000);
  for (const language of ['ru', 'en']) {
-  await page.addInitScript(value => localStorage.setItem('royal-language', value), language);
+  await page.addInitScript(value => localStorage.setItem('royal-language-choice', value), language);
   await fixture(page); await page.emulateMedia({ reducedMotion: 'reduce' }); const control = await controlledLastExit(page); await open(page, 'github-crash');
   await expect(page.locator('[data-start]')).toBeEnabled(); await expect(page.locator('[data-start] span')).toHaveText(language === 'en' ? /RUN/ : /ЗАЕЗД/);
   const stages: Record<string, string[]> = {};

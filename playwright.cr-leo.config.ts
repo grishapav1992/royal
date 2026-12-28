@@ -1,5 +1,5 @@
-import { defineConfig } from '@playwright/test';
-export default defineConfig({
+import { russianPages } from './tests/russianPages';
+export default russianPages({
   testDir: './tests', testMatch: ['cr-leo-rendering.spec.ts', 'cr-leo-audio.spec.ts'], workers: 1, timeout: 60000,
   outputDir: 'test-results/cr-leo',
   use: { channel: 'chrome', baseURL: 'http://127.0.0.1:5232', viewport: { width: 1100, height: 860 }, screenshot: 'only-on-failure' },

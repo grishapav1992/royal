@@ -7,6 +7,8 @@ import {temporaryDatabase} from '../scripts/database-test';
 import {PostgresDatabase,databaseConfig} from '../server/database';
 import {selectEntryMode} from './entry-mode';
 
+import { chooseRussian } from './russianPages';
+test.beforeEach(({ page }) => chooseRussian(page));
 let vite:ViteDevServer,backend:ChildProcess,db:Awaited<ReturnType<typeof temporaryDatabase>>,baseURL:string,logs='';
 const out='artifacts/work/jackie-chan';
 test.beforeAll(async()=>{

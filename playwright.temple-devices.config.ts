@@ -1,7 +1,7 @@
-import {defineConfig} from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 const webPort=process.env.TEMPLE_WEB_PORT??'5232',apiPort=process.env.TEMPLE_API_PORT??'2632';
 const origin='http://localhost:'+webPort;
-export default defineConfig({
+export default russianPages({
   testDir:'./tests',testMatch:'temple-devices.spec.ts',workers:1,timeout:120000,maxFailures:1,
   outputDir:'artifacts/work/temple-device-acceptance/browser',
   use:{baseURL:origin,channel:'chrome',viewport:{width:1440,height:1000},trace:'off',screenshot:'only-on-failure'},

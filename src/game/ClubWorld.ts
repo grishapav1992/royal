@@ -3,8 +3,8 @@ import { RoomScene } from './RoomScene';
 import { WORLD } from './navigation';
 
 /** Imported only when the player enters the walkable club. */
-export function createClubWorld(options: Omit<ConstructorParameters<typeof RoomScene>[0], 'onReady'>) {
-  return new Promise<{ scene: RoomScene; game: Phaser.Game }>(resolve => {
+export function createClubWorld(options: Omit<ConstructorParameters<typeof RoomScene>[0], 'onReady' | 'onFailed'>) {
+  return new Promise<{ scene: RoomScene; game: Phaser.Game }>((resolve, reject) => {
     const parent = document.querySelector<HTMLElement>('#game')!;
     const density = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     const scene = new RoomScene({ ...options, onReady: () => {
@@ -20,6 +20,10 @@ export function createClubWorld(options: Omit<ConstructorParameters<typeof RoomS
       observer.observe(parent);
       game.events.once(Phaser.Core.Events.DESTROY, () => observer.disconnect());
       resolve({ scene, game });
+    }, onFailed: error => {
+      // The files that did arrive stay in the browser, so another attempt asks only for the rest.
+      game.destroy(true);
+      reject(error);
     } });
     const game = new Phaser.Game({
       type: Phaser.AUTO, parent,

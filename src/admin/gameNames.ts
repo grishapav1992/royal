@@ -9,6 +9,7 @@ export const gameNames:Record<string,string>={
   "studio-mira-bar": "Бар Миры",
   "studio-thunder-hall": "Чертог грома",
   "atelier": "Ателье",
+  "janitor-skins": "Образы Жоры",
   "chess": "Шахматы",
   "crazy-eights": "Восьмёрки",
   "durak": "Подкидной дурак",

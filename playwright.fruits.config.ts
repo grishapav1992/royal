@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests',
   testMatch: ['fruits.spec.ts', 'game-core.spec.ts', 'demo-wallet.spec.ts', 'casino-api-pro.spec.ts'],
   timeout: 60000,

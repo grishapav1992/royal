@@ -335,7 +335,7 @@ test('a malformed payout reply keeps the same pending operation until a valid re
 test('English rules, zero return and a narrow mobile viewport stay readable',async({page,roomPath})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await routeScenario(page,'loss');await enter(page,roomPath,'en');
   await expect(game(page).locator('h1')).toHaveText('Forest Heart');await game(page).locator('[data-fh=rules]').click();
-  await game(page).locator('.fh-full-rules summary').click();await expect(game(page).locator('.fh-dialog')).toContainText('95.9942%');expect(await game(page).locator('.fh').innerText()).not.toMatch(/[А-Яа-яЁё]/);
+  await game(page).locator('.fh-full-rules summary').click();await expect(game(page).locator('.fh-dialog')).toContainText('95.99%');expect(await game(page).locator('.fh').innerText()).not.toMatch(/[А-Яа-яЁё]/);
   await game(page).locator('[data-fh=close]').click();await page.setViewportSize({width:320,height:780});await fit(game(page));
   await game(page).locator('[data-fh=spin]').click();await expect(game(page).locator('.fh')).toHaveAttribute('data-outcome','loss');
   await expect(game(page).locator('[data-fh=total]')).toHaveText('0.00');expect((await wallet(page)).balance).toBe(9990);

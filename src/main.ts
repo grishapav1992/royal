@@ -49,6 +49,8 @@ import { SocialUI } from './ui/SocialUI';
 import { CatUI } from './ui/CatUI';
 import { RoomLayout } from './ui/RoomLayout';
 import { isPortraitClub, portraitPhone } from './ui/PortraitClub';
+import { ClubNotice, orOfferReload, reloadPage, watchGraphics } from './ui/ClubLoading';
+import { pageTurn } from './game/inTurns';
 export async function startRoyal(initialMode: EntryMode) {
 let mode = initialMode;
 const offline = new URL(location.href).searchParams.get('offline') === '1';
@@ -304,8 +306,13 @@ let playerRecoveryVersion = 0;
 function ensureWorld() {
   if (worldPromise) return worldPromise;
   worldPromise = (async () => {
-  const { createClubWorld } = await import('./game/ClubWorld');
-  const { scene, game } = await createClubWorld({
+  const notice = new ClubNotice($('#loading'));
+  notice.busy(translateText('Открываем клуб'));
+  const { createClubWorld } = await orOfferReload(import('./game/ClubWorld'), () =>
+    notice.ask(translateText('Клуб загружается дольше обычного.'), translateText('Обновить страницу'), reloadPage, true));
+  const openWorld = () => createClubWorld({
+  onProgress: share => notice.busy(tr`Открываем клуб: ${Math.round(share * 100)}%`),
+  onWeak: () => notice.busy(translateText('Связь прерывается. Пробуем ещё раз')),
   onNear: cabinet => {
     $('#interaction').hidden = !cabinet;
     document.querySelectorAll<HTMLButtonElement>('[data-cabinet]').forEach(el => el.classList.toggle('near', el.dataset.cabinet === cabinet?.id));
@@ -321,7 +328,18 @@ function ensureWorld() {
   },
   onPlay: cabinet => { void play(cabinet); },
   });
+  let world: Awaited<ReturnType<typeof openWorld>> | undefined;
+  while (!world) try { world = await openWorld(); } catch (error) {
+    console.warn('The club did not open', error);
+    // From the casino the player simply stays there and can try again.
+    if (mode === 'casino') { notice.busy(translateText('Открываем клуб')); throw error; }
+    await new Promise<void>(resolve => notice.ask(translateText('Клуб не загрузился: связь обрывается.'), translateText('Повторить'), resolve));
+    notice.busy(translateText('Открываем клуб'));
+  }
+    const { scene, game } = world;
+    await pageTurn();
     worldGame = game;
+    watchGraphics(game.renderer, $('#game'));
     // Offline there is no studio controller. Keep the counter's sign-in notice on approach.
     if (offline) room.onAtelier = scene.onAtelier;
     room.attach(scene);
@@ -335,7 +353,7 @@ function ensureWorld() {
       const cabinet = GAME_CABINETS.find(c => c.id === 'flag-tote');
       if (cabinet) { platformCabinet = undefined; selectedPlatformGame = undefined; void openCabinetGame(cabinet); }
     });
-    $('#loading').remove();
+    notice.remove();
     catalogCabinets.forEach((c, artIndex) => {
       const i=CABINETS.indexOf(c);
       const img = document.createElement('img'); img.src = game.textures.getBase64(`cabinet-${i}`); img.alt = ''; document.querySelector(`#art-${artIndex}`)?.append(img);
@@ -520,9 +538,11 @@ casinoChat.onclick = () => setCasinoChat(document.body.dataset.casinoChat !== 'o
 const closeChat = document.createElement('button'); closeChat.type = 'button'; closeChat.className = 'casino-chat-close'; closeChat.textContent = '×'; closeChat.setAttribute('aria-label', translateText('Закрыть общий чат')); closeChat.onclick = () => setCasinoChat(false);
 document.querySelector('.chat-heading')?.append(closeChat);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.body.dataset.casinoChat === 'open' && !miniDialog.open) { event.preventDefault(); setCasinoChat(false); } });
+let modeRequest = 0;
 async function changeMode(next: EntryMode) {
   if (offline && next === 'casino') { toast(translateText('Войди в клуб, чтобы открыть игру.')); return false; }
   if (document.querySelector('dialog[open]') && mode !== next) return false;
+  const request = ++modeRequest;
   if (next === 'club') {
     $('.casino-panel').hidden = true;
     $('.room-panel').hidden = false;
@@ -534,6 +554,8 @@ async function changeMode(next: EntryMode) {
       toast(translateText('Не получилось открыть клуб. Попробуй ещё раз.'));
       throw error;
     }
+    // The player went to the casino while the club was still loading.
+    if (request !== modeRequest) { worldGame?.loop.sleep(); return false; }
     worldGame?.loop.wake();
     room.setLocked(Boolean(document.querySelector('dialog[open]')) || Boolean(social && social.client.status !== 'connected'));
   } else {

@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 process.env.TEST_BASE_URL = 'http://127.0.0.1:2628';
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: ['github-games.spec.ts', 'doors.spec.ts', 'own-cabinets.spec.ts'],
   timeout: 120000, workers: 1, outputDir: 'artifacts/github-room/test-results',
   use: { baseURL: 'http://127.0.0.1:5228', channel: 'chrome', viewport: { width: 1440, height: 1000 }, screenshot: 'only-on-failure' },

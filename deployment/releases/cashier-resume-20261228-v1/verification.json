@@ -1,0 +1,80 @@
+{
+  "release": "cashier-resume-20261228-v1",
+  "releasedAt": "2026-12-27T21:34:50Z",
+  "sourceCommit": "d88a9b840d32a007a1ee660bc5e6f7017d18530f",
+  "mergeCommits": {
+    "174": "d88a9b840d32a007a1ee660bc5e6f7017d18530f"
+  },
+  "githubActions": {
+    "pullRequests": [
+      174
+    ],
+    "run": 52173590752,
+    "conclusion": "application-checks, split-checks and rtp-gate passed"
+  },
+  "scope": "payment service",
+  "image": "sha256:cb17ca2650a5515d983d752cc0a266ab934dbf96704b3db868f80c4ee35b4098",
+  "rollbackTag": "royal-payments:before-cashier-resume-20261228-v1",
+  "rollbackImage": "sha256:8cb9af3bb38af49ebd357e3df85dbad6e86f609ef8b37670c96f22c8f7d2a138",
+  "backupDirectory": "/opt/royal-backups/cashier-resume-20261228-v1",
+  "changedSources": 1,
+  "migrations": [],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "c94a413c3cc26d722e2e91621cce52931158e20fce1ac509a0a52c771aef96ad",
+    "paymentsProjection": "4eb4e7170fe04fca89792d5ec2c93b431cc18cd18adc76f9ceefb8eb5ce1be70",
+    "sourceBackup": "9bbfc5b1839a14e979ad557896e7e5e4e7636d5e7c54d579287779cfde381338",
+    "paymentBackup": "76fcdd34c0d69642bf0e50ee014513364249c5d5e2d649340adc3f9cea9bd32c"
+  },
+  "tests": {
+    "installer": "13 of 13",
+    "projection": "3 of 3",
+    "deposits": "97 of 97 in deposits, money-paths, finality, cashier-account and admin-texts",
+    "moneyPaths": "20 players on three local networks: every deposit and every withdrawal reached its own player and wallet, to the unit",
+    "programs": "the program of before, the new one, the program of before and the new one again on one local database"
+  },
+  "review": "one independent look at the correction; its two findings about the change were fixed before the merge",
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "loops": {
+      "ok": true,
+      "silent": [],
+      "mute": false
+    },
+    "alertsAfterTheRelease": 0,
+    "haltedNetworks": 0,
+    "queuedTransfers": 0,
+    "depositsAndPayoutsUnchanged": true,
+    "acceptedSettings": {
+      "environment": "test",
+      "networks": [
+        "base-sepolia"
+      ],
+      "payoutsOnMainNetworks": false
+    },
+    "gameAndOtherServicesPreserved": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 66.98,
+    "removedEntries": 0,
+    "freeBytes": 16632119296,
+    "firstResult": "error: Live source differs without a verified current module publication: server/chain-gateway/deposits.ts",
+    "resolvedBy": "PR 177: the maintenance accepts a guarded release of the payment service",
+    "installedFrom": "80e36b00b8122bfba1b94a9ab3ab04c56850ac2a",
+    "updateDirectory": "/opt/royal-maintenance/updates/cashier-releases-80e36b00",
+    "sha256": {
+      "cleanup-release-history.py": "198856ab5bf69beb1c8357bcbfc7b095057bf85bf74434d01d03cafe39bebb32",
+      "production-graph-receipt.py": "0a488e78bc4697150361283144a79573be2227145036078198cfbd300086d7ce"
+    }
+  },
+  "notVerified": [
+    "two providers that disagree about a transfer, on the server"
+  ],
+  "mirror": {
+    "commit": "35bd64f771f5f4f80c92b158d121d57c82ecf2dc",
+    "shorterNoteOnTheSites": true
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "release": "cash-wardrobe-20261228-v1",
+  "releasedAt": "2026-12-27T23:32:24Z",
+  "sourceCommit": "8add154e5ce9bb4d45047dd5790026dcdaf0637e",
+  "baseCommit": "5edeaa151db3b6b0909da85bd4c030f021101a4a",
+  "mergeCommits": {
+    "179": "2dc4cb96b07639eaf397f83c3ed2fe29ff8d2c80",
+    "181": "df64e5d6819f7ddda18c916e708ef897894d1cd5"
+  },
+  "githubActions": {
+    "pullRequests": [
+      179,
+      181,
+      182
+    ],
+    "conclusion": "application-checks, split-checks and rtp-gate passed for every one of them"
+  },
+  "scope": "backend",
+  "image": "sha256:1308538a95d7042c20f1b6c37bf2d8704934b17ecd414dd122bc66aa3437e820",
+  "rollbackImage": "sha256:1c52a433216a844ae263fbed5eb77bf5447dc896869cc4179552ad3671900c5a",
+  "rollbackTag": "royal-game:before-cash-wardrobe-20261228-v1",
+  "backupDirectory": "/opt/royal-backups/cash-wardrobe-20261228-v1",
+  "sha256": {
+    "releaseManifest": "941d0fcd378423f86b53f7708ecf91308736c20d9998cb9b2e59a9c6a1a14646",
+    "installManifest": "ef49f0c1a368b3633b06de5e151b9ed9f720feacd7e8b88efdc461161cde4c9a",
+    "backendProjection": "6703c2c9c34470b7db065c258e3cff50c0b0f5bc63b4539fb48f439876986728",
+    "distServer": {
+      "index.js": "ad58c7b136ff428b670a79b9404fba360959ee443657bbfec903014a38f51ec2"
+    },
+    "financialBackup": "9bbe9c5355fdf46aafd239726508a2858fe85fb85379694a11906bb7e986e217"
+  },
+  "sources": {
+    "server/cash/play.ts": "361e114d11b29357e03f94bd708af1df2477ab665a15889c6799a85a50e41d27",
+    "server/cash/routes.ts": "248b3689ac865423355165d7c1ca02a4fcf52835a49cb26e7f6d1441b5b76350",
+    "server/cash/skins.ts": "0f9150cffc758d6a4e92bccaa849f9367c324a14359960b2426ffa234cdcc172",
+    "server/cash/store.ts": "6173e6119041927192641261bb176c5080a2b5f5cbc578a8d2a54a9af4253993",
+    "server/index.ts": "96caa5fafd975499309cdc29bb805a0911a66558f99ad3d63c56d98a6d3b7020",
+    "server/skinPayments.ts": "21240eefc55206a6ad187ee27aa84b500158107830dc4c29fa14bbef744a6ca0",
+    "server/skinStudioRoutes.ts": "166c0dce36b5bed65bd818451c1ce8876ca7d6ed8365afbdb27ef5f1e5b4b726",
+    "server/support/games.ts": "df7462b224a579272cd5b51b81f11ebc7384da811190b63c2cf5be86d811605e",
+    "src/admin/gameNames.ts": "64e165319dac811004d0e0db922f60f6479af73518d82feaf21832077ad238d5",
+    "src/shared/cashBalance.ts": "41cbd73222cf73ef564164f34ddadcf7fc1d06b4e0fc53faa60e2e3f78318deb",
+    "src/shared/skinStudio.ts": "6ea7e5df9c94490648f1e0a6bf71f2fbbd0b12cb14d6d76975888139c6ec753d"
+  },
+  "migrations": [
+    "royal_game: cash-skin-orders-v1"
+  ],
+  "changedSettings": [],
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "commit": "fd536e2999bfa91b4fa9193fa20f346ce1aad156",
+    "base": "35bd64f771f5f4f80c92b158d121d57c82ecf2dc",
+    "run": 52189363861,
+    "publishedAt": "2026-12-27T23:41:56Z",
+    "mainScript": "main-z7kCiQVW.js",
+    "note": "the version of before with PR 179 only; the preview of promo codes by level (PR 172) stays out, its server part is not published"
+  },
+  "tests": {
+    "cashGames": "72 of 72",
+    "wardrobe": "46 of 46",
+    "cashierPagesRiskSupport": "54 of 54",
+    "wardrobeWindow": "26 of 27 in the full run, the one failure was the clock of the browser and passed when repeated; the 4 tests of an order after the last correction",
+    "removedGuards": "each of nine guards removed in turn was noticed by a test",
+    "rtpProofs": "verified by hash",
+    "builtServer": "the server of before (its bytes equal the running ones), the new one, the server of before, the new one with the cash games off and on again, on one local database; two looks paid, one returned, the drawing service was a stand-in",
+    "knownFailure": "finance-admin.test.ts, the test of paid games in the old Nile projection, fails; this release does not touch that code"
+  },
+  "review": "one independent look; both findings fixed before the release",
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "cashier": "200 ok",
+    "wardrobeWithoutSession": 401,
+    "foreignOrigin": 403,
+    "balances": "the same as before",
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "retention": "completed",
+    "freeBytes": 16616574976
+  },
+  "notVerified": [
+    "a real order in production: it costs money of the cashier and a drawing",
+    "the refund of a look in production: tried on the local stand only"
+  ]
+}
