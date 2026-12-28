@@ -19,9 +19,9 @@ export interface CashSide { active(accountId: string | undefined): boolean; db: 
 type Ledger = PvpLedger & { hasPvpMatch(id: string): Promise<boolean> };
 type Kind = 'cash' | 'play';
 
-/** The answer of the cashier about deposits is good for this long: the stake follows it at once. */
 /** The question of the store for offers of others in the room. */
 const SAME_OFFER = /FROM pvp_matches WHERE room_id=\? AND creator_id<>\? AND status='open'/;
+/** The answer of the cashier about deposits is good for this long: the stake follows it at once. */
 const CHECK_MS = 60_000;
 /** One action asks at several steps: a fresh answer serves them all, and after no answer nobody waits for the next one either. */
 const FRESH_MS = 5_000;
