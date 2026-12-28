@@ -111,13 +111,15 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'provider-down': { role: 'primary', minutes: 7, spare: 1 },
   'provider-spare-bad': { role: 'secondary', detail: 'behind the network' },
   'payout-slow': { payout: PAYOUT, units: '50000000', token: 'USDC', reason: 'retry', minutes: 10, waiting: 1 },
+  'service-restarted': { ending: 'repair', parts: 'payouts,sweeps', times: 1 },
+  'service-failing': { ending: 'repair', parts: 'payouts', times: 3 },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const payoutCard: ChainPayoutNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', enabled: true, block: null, blockDetail: null, treasury: null, signer: 'turnkey',
   risk: null, symbol: 'ETH', stop: null, wait: null, balances: { tokens: [], gasWei: null, lowGasWei: null, checkedAt: null },
   queue: { checking: 0, approval: 0, queued: 0, queuedUnits: '0', inflight: null }, limits: null };
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sanctions-late', 'sanctions-stale', 'sanctions-removed', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'payout-standby', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
+  ({ id: 1, day: '2026-12-13', network: ['service-restarted', 'service-failing', 'dropped', 'sanctions-late', 'sanctions-stale', 'sanctions-removed', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'payout-standby', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
     key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
@@ -204,12 +206,19 @@ test('every alert code and halt kind has a title and advice without placeholders
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'casino-outflow', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'provider-down', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'provider-down', 'review', 'risk-budget-100', 'sanctions-stale', 'service-failing', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
     info: ['casino-cancelled', 'casino-paid', 'payout-cancelled', 'payout-resume', 'provider-back', 'resume', 'sweep-unfrozen'],
     warning: ['balance-credit', 'budget-100', 'budget-80', 'casino-request', 'casino-slow', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-slow', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'provider-spare', 'provider-spare-bad', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-slow', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'provider-spare', 'provider-spare-bad', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'service-restarted', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched', 'writeoff-auto'] });
+  // The service that ended by itself: what hung, that nothing is sent twice, and only when it goes on that somebody is needed.
+  const again = (code: ChainAlertCode, params: Record<string, string | number>) => chainAlertText(alert(code, params), '', money);
+  assert.deepEqual(again('service-restarted', { ending: 'repair', parts: 'payouts,sweeps', times: 1 }), { title: 'Касса зависла и перезапустилась сама.',
+    advice: 'Делать ничего не нужно. Зависло: выводы, сбор. Начатые переводы продолжаются с того же места, второй раз ничего не отправляется.' });
+  assert.equal(again('service-restarted', { ending: 'lost', parts: '', times: 1 }).title, 'Касса неожиданно остановилась и сразу запустилась снова.');
+  assert.equal(again('service-failing', { ending: 'repair', parts: 'events', times: 3 }).title, 'Касса зависает раз за разом: за сутки 3.');
+  assert.match(again('service-failing', { ending: 'lost', parts: '', times: 4 }).advice, /^Перезапуск помогает ненадолго, нужен разработчик/);
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.
   const given = (params: Record<string, string>) => chainAlertText(alert('balance-credit', { player: 'p-1', units: '25000000', ...params }), '', money);
   assert.equal(given({ kind: 'adjust' }).title, 'Игроку начислили 25.00 USD из кабинета.'); assert.equal(given({ kind: 'return' }).title, 'Игроку вернули списанное пополнение: 25.00 USD.');

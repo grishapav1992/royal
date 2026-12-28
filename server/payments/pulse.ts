@@ -1,5 +1,5 @@
 const MINUTE = 60_000;
-/** A loop that finished no step for this long is not working. One step may take minutes while a provider keeps it waiting. */
+/** A loop that finished no step for this long is not working. One step may take minutes while a provider keeps it waiting; the service ends itself later (repair.ts). */
 export const PULSE_SILENCE_MS = 15 * MINUTE;
 
 type Loop = { step(): Promise<void>; stop(): void };
@@ -21,9 +21,9 @@ export class ServicePulse {
   loop<T extends Loop>(part: string, loop: T | undefined): Loop | undefined {
     return loop && { step: this.watch(part, () => loop.step()), stop: () => loop.stop() };
   }
-  /** The loops that finished no step for PULSE_SILENCE_MS. */
-  silent(): string[] {
+  /** The loops that finished no step for so long. */
+  silent(ms = PULSE_SILENCE_MS): string[] {
     const now = this.now();
-    return [...this.last].filter(([, at]) => now - at > PULSE_SILENCE_MS).map(([part]) => part);
+    return [...this.last].filter(([, at]) => now - at > ms).map(([part]) => part);
   }
 }

@@ -20,7 +20,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
   | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst'
   | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid' | 'casino-outflow'
-  | 'provider-spare' | 'provider-back' | 'provider-down' | 'provider-spare-bad' | 'payout-slow';
+  | 'provider-spare' | 'provider-back' | 'provider-down' | 'provider-spare-bad' | 'payout-slow' | 'service-restarted' | 'service-failing';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 /**
@@ -409,6 +409,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
   'casino-request': 'warning', 'casino-cancelled': 'info', 'casino-slow': 'warning', 'casino-paid': 'info', 'casino-outflow': 'critical',
   'provider-spare': 'warning', 'provider-back': 'info', 'provider-down': 'critical', 'provider-spare-bad': 'warning', 'payout-slow': 'warning',
+  'service-restarted': 'warning', 'service-failing': 'critical',
 };
 
 /**
@@ -423,9 +424,13 @@ export const CHAIN_ALERT_TELEGRAM_AFTER: Partial<Record<ChainAlertCode, number>>
 
 /**
  * Alerts that tell one event each: raised again for the same subject, they tell a new one (a payout back to the owner, a signer that failed
- * again after it was resumed or restarted). Every other alert tells a condition that is raised again while it holds.
+ * again after it was resumed or restarted, one more restart of the service). Every other alert tells a condition that is raised again while it holds.
  */
-export const CHAIN_ALERT_EVENTS: readonly ChainAlertCode[] = ['payout-approval', 'payout-signer', 'sweep-signer', 'sanctions-removed'];
+export const CHAIN_ALERT_EVENTS: readonly ChainAlertCode[] = ['payout-approval', 'payout-signer', 'sweep-signer', 'sanctions-removed', 'service-restarted', 'service-failing'];
+
+/** The parts of the payment service that may hang (server/payments/index.ts), for the owner. */
+const CHAIN_SERVICE_PART_TEXT: Record<string, string> = { games: 'перевод денег в игры', events: 'сообщения игровому серверу', deposits: 'поиск пополнений', checks: 'проверка пополнений',
+  journal: 'запись журнала', sweeps: 'сбор', payouts: 'выводы', notices: 'сообщения владельцу', sanctions: 'санкционные списки', casino: 'вывод денег казино' };
 
 export const CHAIN_TELEGRAM_FAULT_TEXT: Record<ChainTelegramFault, string> = {
   network: 'нет связи с Telegram', timeout: 'Telegram не отвечает', server: 'ошибка на стороне Telegram', busy: 'Telegram просит подождать',
@@ -749,6 +754,15 @@ function alertText(alert: ChainAlertRow, networkName: string, money: (units: str
     case 'provider-spare': return { title: `Сеть ${name}: ${node} не отвечает, касса работает через запасной.`,
       advice: 'Делать ничего не нужно: пополнения и выводы идут как обычно, каждый ответ по-прежнему сверяется у двух узлов. Касса сама вернётся к прежнему '
         + 'узлу, когда он ответит. Если это повторяется, проверь у его компании оплату и предел запросов.' };
+    case 'service-restarted': case 'service-failing': {
+      const parts = text('parts').split(',').filter(Boolean).map(part => CHAIN_SERVICE_PART_TEXT[part] ?? part).join(', '), hung = text('ending') === 'repair';
+      const kept = 'Начатые переводы продолжаются с того же места, второй раз ничего не отправляется.';
+      if (alert.code === 'service-restarted') return { title: hung ? 'Касса зависла и перезапустилась сама.' : 'Касса неожиданно остановилась и сразу запустилась снова.',
+        advice: `Делать ничего не нужно. ${hung ? `Зависло: ${parts}.` : 'Так бывает, если программа замерла целиком, ей не хватило памяти или сервер отключился.'} ${kept}` };
+      return { title: `Касса ${hung ? 'зависает' : 'останавливается'} раз за разом: за сутки ${count(p.times)}.`,
+        advice: `${hung ? `Последний раз зависло: ${parts}. ` : ''}Перезапуск помогает ненадолго, нужен разработчик: причина в журнале платёжного сервиса. ${kept} `
+          + 'Если зависнет ещё, сама она перезапустится не раньше чем через 6 часов.' };
+    }
     case 'provider-back': return { title: `Сеть ${name}: ${node} снова отвечает, касса вернулась к нему.`, advice: 'Делать ничего не нужно.' };
     case 'provider-down': return { title: `Сеть ${name}: ${node}${Number(p.spare) ? ' и его запасной не отвечают' : ' не отвечает'} уже ${count(p.minutes)} мин.`,
       advice: 'Пополнения и выводы в этой сети ждут, деньги игроков в резерве и не теряются. Касса повторяет запросы сама. '

@@ -26,6 +26,7 @@ import { USAGE_AGAIN_MIGRATION } from './usage-schema';
 import { TRON_MIGRATION } from './tron-schema';
 import { WATCH_MIGRATION } from './watch-schema';
 import { PAYOUT_ADDRESS_MIGRATION } from './payout-address-schema';
+import { LIFE_MIGRATION } from './life-schema';
 import type { ChainProviders } from './providers';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
@@ -361,6 +362,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, SMALL_CHECKS_MIGRATION))
       // Wallets confirmed for withdrawals with a code from a letter (payout-address-schema.ts).
       .then(() => applySchemaMigration(wallet.db, PAYOUT_ADDRESS_MIGRATION))
+      // The starts and ends of the payment service (life-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, LIFE_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
