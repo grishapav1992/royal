@@ -57,10 +57,21 @@ async function boundedFile(root, path) {
   return bytes;
 }
 
-async function githubSource(commit, path) {
+// The repository is private. The server keeps its own read-only token in a file that only the service account can read.
+export async function githubToken(file = process.env.ROYAL_BRAIN_GITHUB_TOKEN_FILE || '/etc/royal-project-brain/github-token') {
+  let stat;
+  try { stat = await lstat(file); }
+  catch (error) { if (error.code === 'ENOENT') throw Error('The read-only GitHub token of the graph is not installed.'); throw error; }
+  if (!stat.isFile() || stat.size > 1024 || (stat.mode & 0o077) !== 0) throw Error('The GitHub token file must be a private regular file.');
+  const token = (await readFile(file, 'utf8')).trim();
+  if (!/^[A-Za-z0-9_]{20,512}$/.test(token)) throw Error('The GitHub token file has an unexpected format.');
+  return token;
+}
+
+export async function githubSource(commit, path, { request = fetch, readToken = githubToken } = {}) {
   if (!COMMIT.test(commit) || !safeSourcePath(path)) throw Error('Invalid immutable Git source request.');
-  const response = await fetch('https://raw.githubusercontent.com/grishapav1992/royal/' + commit + '/' + path.split('/').map(encodeURIComponent).join('/'),
-    { signal: AbortSignal.timeout(20_000), redirect: 'error' });
+  const response = await request('https://raw.githubusercontent.com/royalpark2026/royal/' + commit + '/' + path.split('/').map(encodeURIComponent).join('/'),
+    { headers: { Authorization: 'Bearer ' + await readToken() }, signal: AbortSignal.timeout(20_000), redirect: 'error' });
   if (!response.ok || Number(response.headers.get('content-length') ?? 0) > FILE_CAP) throw Error('Immutable Git source is unavailable.');
   const chunks = []; let size = 0;
   for await (const chunk of response.body) {

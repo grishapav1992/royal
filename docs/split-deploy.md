@@ -125,7 +125,7 @@ Safari и Firefox блокируют такую cookie по умолчанию. 
 6. Вручную запускается `Publish the mirror bundle`:
 
    ```sh
-   gh workflow run mirror-publish.yml --repo grishapav1992/royal --ref main -f reason="<что публикуется>"
+   gh workflow run mirror-publish.yml --repo royalpark2026/royal --ref main -f reason="<что публикуется>"
    ```
 
    Workflow сам берёт основу из `/opt/royal-mirror/deployed-commit`, собирает бандл, сверяет байты, переключает каталог и дописывает запись о публикации в `deployment/SERVER.md`.

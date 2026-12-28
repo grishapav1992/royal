@@ -54,7 +54,7 @@ docker --version
 Если репозиторий ещё не клонирован:
 
 ```sh
-git clone https://github.com/grishapav1992/royal.git
+git clone https://github.com/royalpark2026/royal.git
 cd royal
 ```
 

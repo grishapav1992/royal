@@ -24,8 +24,10 @@ env:
   ROYAL_API_HOST: stealth-spark-gokmxooi.expresshost.cloud
 
 jobs:
-  prepare:
-    name: Prepare the frontend bundle
+  # One job builds and publishes. The bundle never passes through the artifact storage of GitHub: a private repository
+  # has little of it, and a full storage would stop the publication.
+  publish:
+    name: Build and publish to the mirror host
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -76,59 +78,19 @@ jobs:
           echo "source_commit=$(node -e "console.log(require('./module-build/release-manifest.frontend.json').sourceCommit)")" >> "$GITHUB_OUTPUT"
       - name: Verify the prepared release against origin/main
         run: npm run release:verify -- --github --scope frontend
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mirror-bundle-${{ steps.prepare.outputs.source_commit }}
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            dist
-            module-build/release-manifest.frontend.json
-
-  publish:
-    name: Publish to the mirror host
-    needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      source_commit: ${{ needs.prepare.outputs.source_commit }}
-      base_commit: ${{ needs.prepare.outputs.base_commit }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: source
-      - uses: actions/download-artifact@v7
-        with:
-          name: mirror-bundle-${{ needs.prepare.outputs.source_commit }}
-          path: bundle
-      - name: Install the deploy key
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.MIRROR_DEPLOY_KEY }}" > ~/.ssh/mirror_deploy
-          chmod 600 ~/.ssh/mirror_deploy
-          printf '%s\n' "${{ secrets.MIRROR_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
       - name: Check the production base
         run: |
           live=$(ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
             'cat /opt/royal-mirror/deployed-commit 2>/dev/null || true')
           printf 'живой коммит зеркала: %s\n' "${live:-нет}"
-          printf 'основа публикации:   %s\n' '${{ needs.prepare.outputs.base_commit }}'
-          if [ "$live" != '${{ needs.prepare.outputs.base_commit }}' ]; then
+          printf 'основа публикации:   %s\n' '${{ steps.base.outputs.base_commit }}'
+          if [ "$live" != '${{ steps.base.outputs.base_commit }}' ]; then
             printf 'основа не совпадает с живым коммитом, публикация остановлена\n' >&2
             exit 1
           fi
       # Games are released separately, so the answer may change during the build.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: source/package-lock.json
       - name: Check the live games right before the replacement
-        working-directory: source
-        run: |
-          npm ci
-          npm run check:mirror-games -- "https://$ROYAL_API_HOST"
+        run: npm run check:mirror-games -- "https://$ROYAL_API_HOST"
       - name: Upload the bundle and the mirror configuration
         run: |
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
@@ -136,30 +98,30 @@ jobs:
           # The mirror names the bytes it already serves, so only new and changed files travel.
           # publish-mirror.sh checks every file against the manifest, whichever way it came.
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
-            'cd /opt/royal-mirror && if [ -d dist ]; then find dist -type f -print0 | xargs -0 -r sha256sum; fi' > live.sha256
-          node source/deployment/mirror-proxy/pack-bundle.mjs bundle bundle/module-build/release-manifest.frontend.json \
-            live.sha256 bundle/bundle.tar.gz
+            'cd /opt/royal-mirror && if [ -d dist ]; then find dist -type f -print0 | xargs -0 -r sha256sum; fi' > "$RUNNER_TEMP/live.sha256"
+          node deployment/mirror-proxy/pack-bundle.mjs . module-build/release-manifest.frontend.json \
+            "$RUNNER_TEMP/live.sha256" "$RUNNER_TEMP/bundle.tar.gz"
           scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
-            bundle/bundle.tar.gz \
-            bundle/module-build/release-manifest.frontend.json \
+            "$RUNNER_TEMP/bundle.tar.gz" \
+            module-build/release-manifest.frontend.json \
             root@$MIRROR_HOST:/opt/royal-mirror/.incoming/
           scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
-            source/deployment/mirror-proxy/render-config.sh \
-            source/deployment/mirror-proxy/publish-mirror.sh \
-            source/deployment/mirror-proxy/compose.yaml \
-            source/deployment/mirror-proxy/domains.txt \
+            deployment/mirror-proxy/render-config.sh \
+            deployment/mirror-proxy/publish-mirror.sh \
+            deployment/mirror-proxy/compose.yaml \
+            deployment/mirror-proxy/domains.txt \
             root@$MIRROR_HOST:/opt/royal-mirror/
       - name: Publish and verify
         run: |
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
             "cd /opt/royal-mirror && chmod +x render-config.sh publish-mirror.sh && ROYAL_API_HOST='$ROYAL_API_HOST' ./publish-mirror.sh \
-              .incoming/bundle.tar.gz .incoming/release-manifest.frontend.json '${{ needs.prepare.outputs.source_commit }}'"
+              .incoming/bundle.tar.gz .incoming/release-manifest.frontend.json '${{ steps.prepare.outputs.source_commit }}'"
       - name: Check the published domain
         run: |
           # Домен без A-записи ещё не разрешается. Это не поломка публикации:
           # зеркало уже готово обслуживать его, как только запись появится.
           # Ошибку TLS или ответа показываем, но выпуск не останавливаем.
-          for domain in $(sed 's/[[:space:]]//g' source/deployment/mirror-proxy/domains.txt | grep -v '^#' | grep -v '^$'); do
+          for domain in $(sed 's/[[:space:]]//g' deployment/mirror-proxy/domains.txt | grep -v '^#' | grep -v '^$'); do
             printf '%-32s ' "$domain"
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 25 "https://$domain/" 2>/dev/null || true)
             if [ -z "$code" ] || [ "$code" = "000" ]; then
