@@ -48,6 +48,8 @@ const { cashierWithGames, installCashWallet, installPlayOnly } = await import('.
 const { CashFreeSpins } = await import('../../server/cash/gifts');
 const { CashProgress } = await import('../../server/cash/progress');
 const { cashFines } = await import('../../server/cash/fines');
+const { CashDuels } = await import('../../server/cash/duels');
+const { VirtualPvpLedger } = await import('../../server/pvp/virtual-wallet');
 const { installDragonPathProgress } = await import('../../server/dragonPathProgressRoutes');
 const { installProgression } = await import('../../server/progressionRoutes');
 const { AuthCodes } = await import('../../server/mail/authCodes');
@@ -163,7 +165,8 @@ async function fixture(elsewhere?: Elsewhere, confirmation?: (payments: PaymentC
       'Content-Type': 'application/json', Origin: base.replace('127.0.0.1', 'localhost'), 'x-royal-admin-account': owner.account.id } });
     return { status: response.status, body: await response.json() as any };
   };
-  const f = { wallet, chain, app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
+  const look = async (path: string) => { const answer = await fetch(base + '/api/admin/' + path, { headers: { Cookie: 'royal_session=' + owner.token } }); return { status: answer.status, body: await answer.json() as any }; };
+  const f = { look, wallet, chain, app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
     /** The owner's debit in the cabinet. */
     debit: (p: { id: string }, units: bigint, id = randomUUID(), action = 'adjust') => admin('actions', { id, source: 'payments', action, playerId: p.id,
       ...(action === 'adjust' ? { deltaUnits: String(-units) } : {}), reason: 'Пополнение пропало из сети' }),
@@ -1671,4 +1674,36 @@ test('a stopped account buys no look, a free order of a level needs no balance, 
   const taken = await s.order(q); assert.equal(taken.status, 409, 'the first look is not chosen yet'); assert.equal(await marks(), 2);
   assert.equal((await s.order(other, 'janitor', 'cash', taken.id)).status, 409); await s.work();
   assert.deepEqual([await s.job(taken.id), await other.games(), await s.test(other)], [undefined, 20n * USD, 5000]);
+});
+
+test('money of a deposit that may still disappear is not staked against another player, and the owner sees who hands money to whom', async () => {
+  const f = await fixture(), p = await f.player(30n * USD), q = await f.player(100n * USD), db = accounts.progression.db;
+  // The question goes over HTTP to the real payment service.
+  const duels = new CashDuels({ game: db, ready: accounts.ready, progression: accounts.progression, schema: f.cashDb.schema, cash: f.cash, play: new VirtualPvpLedger(db, accounts.wallet),
+    unsettled: id => f.client.chainUnsettled(id) }); await duels.started;
+  const ROOM = 'cash-room', actors = [p, q].map((one, i) => ({ accountId: one.id, name: 'Игрок ' + i, roomId: ROOM })), [a, b] = actors;
+  await duels.pvp.syncRoom(ROOM, actors.map(one => ({ accountId: one.accountId, name: one.name, connected: true, available: true })), Date.now());
+  const act = (who: typeof a, body: object) => duels.command(who!, { id: randomUUID(), ...body }, Date.now());
+  const ask = async (dollars: bigint) => (await act(a, { action: 'invite', gameId: 'durak', targetId: q.id, stakeUnits: String(dollars * USD) })).active!.id;
+  await safeDeposit(f, p, 20n * USD); await f.move(); assert.equal(await p.games(), 50n * USD);
+  assert.equal(await f.client.chainUnsettled(p.id), 20n * USD); assert.equal(await f.client.chainUnsettled(q.id), 0n);
+  await assert.rejects(ask(40n), (error: any) => error.status === 409 && /подтвер/i.test(error.message));
+  f.cut.payments = async (url, send) => { if (/chain\/unsettled$/.test(url)) throw new Error('down'); return send(); };
+  await new Promise(resolve => setTimeout(resolve, 5)); await assert.rejects(ask(60n)); delete f.cut.payments;
+  assert.equal(await p.games(), 50n * USD);
+  for (let i = 0; i < 5; i++) {
+    const id = await ask(5n); await act(b, { action: 'accept', challengeId: id });
+    for (const who of actors) { for (const one of actors) await duels.check(one.accountId); await act(who, { action: 'duel-ready', challengeId: id, termsRevision: 0 }); }
+    await act(a, { action: 'resign', challengeId: id });
+  }
+  assert.deepEqual([await p.games(), await q.games()], [25n * USD, 122_500_000n]);
+  const pairs = await f.look('duels'); assert.equal(pairs.status, 200, JSON.stringify(pairs.body));
+  const [pair] = pairs.body.pairs, winner = [pair.a, pair.b].find((one: any) => one.id === q.id);
+  assert.deepEqual([pairs.body.pairs.length, pair.games, winner.won, winner.net], [1, 5, 5, 2250]); assert.match(winner.email, /@example\.test$/);
+  // Beside the withdrawal of the winner the owner reads whom the money came from; the loser's has no such word.
+  for (const one of [p, q]) assert.equal((await one.payout(10n * USD)).status, 200);
+  await f.db.exec("UPDATE chain_payouts SET state='approval'");
+  const chain = await f.look('chain'); assert.equal(chain.status, 200, JSON.stringify(chain.body));
+  const waiting = new Map(chain.body.payouts.approvals.map((row: any) => [row.playerId, row]));
+  assert.equal((waiting.get(q.id) as any).duels.games, 5); assert.equal((waiting.get(p.id) as any).duels, undefined);
 });

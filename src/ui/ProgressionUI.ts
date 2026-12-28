@@ -103,9 +103,9 @@ export class ProgressionUI {
       } else if (button.dataset.progressionGrant) {
         const choice = button.closest('article')?.querySelector<HTMLSelectElement>('[data-progression-game]')?.value as RewardGame | undefined;
         this.tab = 'rewards';
-        // The result sits above the packs, so a phone has to scroll up to it.
+        // The result and a refusal sit above the packs, so a phone has to scroll up to them.
         void this.run(() => this.client.spin(button.dataset.progressionGrant!, choice))
-          .then(() => this.find('[data-progression-result]').scrollIntoView({ block: 'nearest' }));
+          .then(() => this.find(this.feedback ? '[data-progression-error]' : '[data-progression-result]').scrollIntoView({ block: 'nearest' }));
       } else if (button.hasAttribute('data-progression-atelier')) {
         // A game under this window closes too. The walk starts after the last close handler unlocks the world.
         const game = document.querySelector<HTMLDialogElement>('#mini-dialog[open]');
