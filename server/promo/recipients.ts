@@ -12,9 +12,9 @@ export function readLevels(value: unknown): PromoLevels {
   return { min: levels.min, max: levels.max };
 }
 
-// The cash schema is absent when the cashier is off. Only its account membership matters, never the balance.
+// The cash schema is absent when the cashier is off. Its players get free spins like everybody, but no percent of a deposit (store.ts).
 function recipients(source: Source, campaign: DatabaseRow, levels: PromoLevels, now: number, ids?: string[]) {
-  const cash = source.cashSchema ? `WHEN EXISTS (SELECT 1 FROM ${identifier(source.cashSchema)}.accounts WHERE id=a.id) THEN 'cash'` : '';
+  const cash = source.cashSchema && campaign.type === 'deposit_bonus' ? `WHEN EXISTS (SELECT 1 FROM ${identifier(source.cashSchema)}.accounts WHERE id=a.id) THEN 'cash'` : '';
   const sql = `WITH candidates AS (
     SELECT a.id, a.name, a.email, coalesce(p.level,1) AS level,
       CASE WHEN f.blocked THEN 'blocked' ${cash}
@@ -39,7 +39,7 @@ export async function previewByLevel(source: Source, value: unknown, now: number
     || typeof request.page !== 'number' || !Number.isSafeInteger(request.page) || request.page < 1 || request.page > 100000000)
     throw new PromoError(400, 'Проверь параметры предпросмотра.');
   const levels = readLevels(request.levels);
-  const campaign = await source.db.prepare("SELECT id,code FROM promo_campaigns WHERE id=? AND state='active' AND valid_until>?")
+  const campaign = await source.db.prepare("SELECT id,code,type FROM promo_campaigns WHERE id=? AND state='active' AND valid_until>?")
     .get(request.campaignId, now);
   if (!campaign) throw new PromoError(409, 'Промокод недоступен. Обнови список.');
   const { sql, args } = recipients(source, campaign, levels, now);

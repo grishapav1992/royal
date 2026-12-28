@@ -2,7 +2,10 @@ import { t, tr } from '../i18n/index';
 import { SKIN_UUID } from '../shared/skinStudio';
 import type { ClubFineRequest, ClubFineResponse, ClubFineStatus, ClubSanction } from '../shared/security';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
+import { FINE_MONEY_CHANGED } from '../shared/cashBalance';
 import { coins, demoWallet } from '../wallet/WalletClient';
+import { followGameLabels } from './GameMoneyLabels';
 import type { PlayerControls } from './PlayerControls';
 import '../i18n/casinoFineLockEn';
 import './club-fine.css';
@@ -85,6 +88,7 @@ export class ClubFineUI {
     this.lockQuote = this.lock.querySelector('.casino-fine-lock-quote')!;
     this.lockPay = this.lock.querySelector('[data-fine-lock="pay"]')!;
     this.catalog?.before(this.lock);
+    followGameLabels(demoWallet, [this.dialog, this.lock]);
 
     const open = () => {
       if (this.dialog.open) return;
@@ -134,8 +138,8 @@ export class ClubFineUI {
   }
 
   private async request(accountId: string, operation?: ClubFineRequest): Promise<unknown> {
-    const response = await fetch(fineUrl, {
-      method: operation ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
+    const response = await fetch(apiUrl(fineUrl), {
+      method: operation ? 'POST' : 'GET', credentials: API_CREDENTIALS, cache: 'no-store',
       headers: { [WALLET_ACCOUNT_HEADER]: accountId, ...(operation ? { 'Content-Type': 'application/json' } : {}) },
       body: operation ? JSON.stringify(operation) : undefined, signal: AbortSignal.timeout(15000),
     });
@@ -208,6 +212,8 @@ export class ClubFineUI {
     } catch (error) {
       if (epoch === this.epoch) this.message = error instanceof FineRequestError && error.message
         ? error.message : t('Ответ по оплате штрафа не подтверждён. Повтори тот же запрос.');
+      // The wallet hears the same and turns the page to the right balance.
+      if (this.message === t(FINE_MONEY_CHANGED)) void demoWallet.refresh();
     } finally {
       if (epoch === this.epoch) {
         this.paying = false;

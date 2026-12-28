@@ -22,8 +22,9 @@ function attribute(element: Element, name: string) {
  * apart from this page. So the page corrects the labels where they are shown, before they are drawn, while the games use the money of the
  * cashier. roots: the game itself and its frame, never the chat, where the words belong to the players.
  * A page that turned back to the test balance shows the old labels again in the next game that is opened.
+ * The answer stops it, for a window that is made anew each time.
  */
-export function followGameLabels(wallet: EventTarget, roots: Element[]) {
+export function followGameLabels(wallet: EventTarget, roots: Element[]): () => void {
   let on = false;
   const observer = new MutationObserver(records => {
     for (const record of records) {
@@ -56,4 +57,5 @@ export function followGameLabels(wallet: EventTarget, roots: Element[]) {
     if (on) roots.forEach(watch); else observer.disconnect();
   };
   wallet.addEventListener('change', follow); follow();
+  return () => { on = false; wallet.removeEventListener('change', follow); observer.disconnect(); };
 }

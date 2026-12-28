@@ -6,7 +6,7 @@ import type { ActivityHostContext } from '../../src/modules/ActivityHostContract
 import type { PlayerView } from '../../src/shared/world';
 import { coins, demoWallet } from '../../src/wallet/WalletClient';
 import { gameAudio } from '../../src/game/GameAudio';
-import { language } from '../../src/i18n/index';
+import { language, t } from '../../src/i18n/index';
 const en=language==='en';
 const text=(ru:string,english:string)=>en?english:ru;
 const counts={"kano":{"blocking":3,"endure":3,"fall":7,"high-kick":7,"high-punch":8,"jumping":6,"stand":9,"walking":9},"subzero":{"blocking":3,"endure":3,"fall":7,"high-kick":7,"high-punch":8,"jumping":6,"stand":9,"walking":9}};
@@ -172,7 +172,7 @@ export class CombatUI {
   ready.disabled=!available||this.assetFailed||![...this.images.values()].every(img=>img.complete&&img.naturalWidth>0)||side<0||s.players.length<2||s.phase!=='waiting'||ownReady;
   ready.textContent=ownReady?text('Ты готов','You are ready'):text('Готов: поставить ','Ready: stake ')+coins(s.stake)+' USDT';
   q('[data-rematch]').hidden=s.phase!=='finished'||side<0;
-  const status=s.phase==='finished'?(s.winner?text('Победил ','Winner: ')+s.winnerName+text('. Выплата: ','. Payout: ')+coins(s.payout)+text(' · Комиссия: ',' · Fee: ')+coins(s.fee):text('Ничья или отмена. Ставки возвращены.','Draw or cancelled. Stakes refunded.')):s.phase==='waiting'?(s.message||(s.players.length<2?text('Ждём второго игрока','Waiting for the second player'):text('Подтвердите одинаковые ставки и готовность','Confirm equal stakes and readiness'))):s.phase==='funding'?text('Проверяем ставки','Checking stakes'):s.phase==='settling'?text('Подтверждаем выплату','Confirming payout'):text('Снизь здоровье соперника до нуля.','Reduce your opponent’s health to zero.');
+  const status=s.phase==='finished'?(s.winner?text('Победил ','Winner: ')+s.winnerName+text('. Выплата: ','. Payout: ')+coins(s.payout)+text(' · Комиссия: ',' · Fee: ')+coins(s.fee):text('Ничья или отмена. Ставки возвращены.','Draw or cancelled. Stakes refunded.')):s.phase==='waiting'?((s.message&&t(s.message))||(s.players.length<2?text('Ждём второго игрока','Waiting for the second player'):text('Подтвердите одинаковые ставки и готовность','Confirm equal stakes and readiness'))):s.phase==='funding'?text('Проверяем ставки','Checking stakes'):s.phase==='settling'?text('Подтверждаем выплату','Confirming payout'):text('Снизь здоровье соперника до нуля.','Reduce your opponent’s health to zero.');
   q('[data-status]').textContent=s.phase==='waiting'&&!available?(demoWallet.pending||demoWallet.externalBusy?text('Сначала проверь предыдущую операцию в кошельке.','Check the previous wallet operation first.'):wallet&&wallet.balance<s.stake?text('Пополни баланс, чтобы подтвердить ставку.','Top up your balance to confirm your stake.'):text('Проверяем общий игровой баланс USDT.','Checking the shared game USDT balance.')):this.assetFailed?text('Не удалось загрузить графику. Переоткрой автомат.','Graphics failed to load. Reopen the cabinet.'):status;
   q('[data-overlay]').textContent=this.callout.until>performance.now()?this.callout.text:s.phase==='countdown'?String(Math.ceil(s.countdown)):s.phase==='waiting'?text('ВЫЗОВ ПРИНЯТ?','ACCEPT THE CHALLENGE?'):s.phase==='finished'?(s.winner?text('ПОБЕДА','VICTORY'):text('НИЧЬЯ','DRAW')):s.phase==='settling'?text('РАСЧЁТ','SETTLING'):'';
   q('[data-timer]').textContent=String(Math.ceil(s.remaining));

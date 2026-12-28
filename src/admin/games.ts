@@ -1,6 +1,8 @@
 import { gameStakeMaximum } from '../shared/gameStakes';
 import { RISK_BRAKE_STEPS, type RiskState } from '../shared/riskLimits';
 import type { FinanceGroup, FinanceReport } from '../shared/financeAdmin';
+import type { DuelPair } from '../shared/cashClub';
+import { duelsView } from './duels';
 import { count, date, fold, gameTitle, h, money, signed, tone } from './format';
 
 type Deps = {
@@ -25,7 +27,7 @@ const NONE = { rounds: 0, stakes: '0', payouts: '0', ggr: '0' };
 /** Раздел «Игры»: банк и предел выигрыша, результат каждой игры за период и её наибольшая ставка. */
 export function createGamesTab(deps: Deps) {
   const { api, notice, modal, active } = deps;
-  let content: HTMLElement, sequence = 0, view: RiskView | undefined, report: FinanceReport | undefined, fault = '';
+  let content: HTMLElement, sequence = 0, view: RiskView | undefined, report: FinanceReport | undefined, pairs: DuelPair[] | undefined, fault = '';
 
   async function load(target: HTMLElement) {
     content = target;
@@ -33,9 +35,11 @@ export function createGamesTab(deps: Deps) {
     const run = ++sequence;
     content.innerHTML = '<div class="loading"><span></span>Загружаем игры…</div>';
     // Банк и результаты приходят отдельно: без одного второе всё равно видно.
-    const [risk, played] = await Promise.allSettled([api('risk'), deps.report()]);
+    const [risk, played, duels] = await Promise.allSettled([api('risk'), deps.report(), api('duels')]);
     if (run !== sequence || !active()) return;
     view = risk.status === 'fulfilled' ? risk.value : undefined; report = played.status === 'fulfilled' ? played.value : undefined;
+    // Without the games on the money of the cashier the server has no such list.
+    pairs = duels.status === 'fulfilled' ? duels.value.pairs : undefined;
     // A server without stake limits has no such part: nothing failed, so nothing is said.
     const absent = risk.status === 'rejected' && risk.reason?.status === 404;
     fault = risk.status === 'rejected' && !absent ? (risk.reason as Error).message : played.status === 'rejected' ? (played.reason as Error).message : '';
@@ -81,7 +85,7 @@ export function createGamesTab(deps: Deps) {
       ${rows.length ? rows.map(({ id, r, limit }) => `<tr class="${r.rounds ? '' : 'idle'}"><td>${r.rounds && !report!.cashPlay ? `<button class="player-link" data-game="${h(id)}"><strong>${h(gameTitle(id))}</strong></button>` : `<strong>${h(gameTitle(id))}</strong>`}</td><td class="number" data-label="Партий">${count(r.rounds)}</td><td class="number" data-label="Ставки">${money(r.stakes)}</td>
         <td class="number" data-label="Выплаты">${money(r.payouts)}</td><td class="number main ${tone(r.ggr)}"><strong>${signed(r.ggr)}</strong></td>${view ? `<td class="number" data-label="Предел">${limit ? cents(Math.min(limit.maxStakeUnits, gameStakeMaximum(id))) : '<span class="muted">нет</span>'}</td>` : ''}</tr>`).join('')
         : '<tr><td colspan="${view ? 6 : 5}"><div class="table-empty">За этот период никто не играл.</div></td></tr>'}</tbody></table></div>
-      ${view ? '<p class="panel-note">Предел ставки считается сам из банка казино.</p>' : ''}</section>` : '') + (view ? journal(view.events) : '');
+      ${view ? '<p class="panel-note">Предел ставки считается сам из банка казино.</p>' : ''}</section>` : '') + (pairs ? duelsView(pairs) : '') + (view ? journal(view.events) : '');
     content.querySelector<HTMLButtonElement>('#risk-edit')?.addEventListener('click', edit);
     content.querySelector<HTMLButtonElement>('#games-retry')?.addEventListener('click', () => void load(content));
   }

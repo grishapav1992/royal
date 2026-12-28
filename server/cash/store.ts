@@ -12,11 +12,13 @@ import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, typ
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceFilters, FinanceReport } from '../../src/shared/financeAdmin';
 import { cashPlay } from './play';
+import { duelPairs } from './pairs';
 import { SkinPurchases } from '../skinPayments';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
-// the test balance (test top-ups, promo codes, level rewards, wins against other players) can ever reach money a player may withdraw.
+// the test balance (test top-ups, a percent of a deposit, wins against its players) can ever reach money a player may withdraw. Besides
+// deposits and wins only the free spins of the club pay into it, up to a sum a day (server/cash/gifts.ts).
 // Money moves between the cashier (the payment service's ledger) and this balance in two ways, each exactly once:
 //   in:  the payment service moves the available balance of a player into the games with the event to-games; deposit() adds it here once
 //        per event id, however often the event is delivered.
@@ -399,12 +401,14 @@ export class CashGames {
     await this.ready;
     const row = (await this.db.prepare(`SELECT coalesce((SELECT sum(balance*100+fraction_units) FROM demo_wallets),0)::text AS balance,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE state='sent'),0)::text AS held,
+      coalesce((SELECT sum(stake_units) FROM virtual_pvp_holds WHERE state='held'),0)::text AS stakes,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE direction='in'),0)::text AS moved_in,
       coalesce((SELECT sum(cents) FROM cash_transfers WHERE direction='out' AND state<>'returned'),0)::text AS moved_out`).get())!;
     const units = (cents: unknown) => BigInt(String(cents)) * UNITS_PER_CENT;
     const players = accountIds.length ? await this.db.prepare(`SELECT account_id,(balance*100+fraction_units)::text AS cents FROM demo_wallets
       WHERE account_id=ANY(?::text[])`).all(accountIds) : [];
-    const games = units(row.balance) + units(row.held);
+    // The stakes of a match that is still played go to one of its players or back to both.
+    const games = units(row.balance) + units(row.held) + units(row.stakes);
     return { gamesUnits: String(games), waitingUnits: String(units(row.held)),
       // What the players together won (above zero) or lost (below zero) in the games.
       wonUnits: String(games + units(row.moved_out) - units(row.held) - units(row.moved_in)),
@@ -424,5 +428,7 @@ export class CashGames {
   }
   /** What was played here, by the filters of the owner's report. */
   async play(filters: Partial<FinanceFilters>) { await this.ready; return cashPlay(this.db, filters); }
+  /** Players who play against each other with this money (all, or the pairs of these players). */
+  async pairs(players?: string[]) { await this.ready; return duelPairs(this.db, this.now(), { players }); }
   async stop() { await this.resolving?.catch(() => {}); await this.db.close(); }
 }

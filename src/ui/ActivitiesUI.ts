@@ -9,6 +9,8 @@ import { PianoAudio } from '../game/PianoAudio';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { ActivityHostContext } from '../modules/ActivityHostContract';
 import { registerGameChatDialog } from './GameChat';
+import { followGameLabels } from './GameMoneyLabels';
+import { demoWallet } from '../wallet/WalletClient';
 
 type ViewState = { hockey: { local: unknown; rendered: unknown[]; puck: unknown; radius: number }; charge: { charging: boolean; power: number }; frames: number };
 
@@ -24,7 +26,7 @@ export class ActivitiesUI {
  private view?:IndependentGameUI;
  private context?:ActivityHostContext;
  private shell?:HTMLDialogElement;
- private chatCleanup?:()=>void;
+ private chatCleanup?:()=>void;private labelCleanup?:()=>void;
  private events=new AbortController();
  private lastView:ViewState={hockey:{local:null,rendered:[undefined,undefined],puck:undefined,radius:HOCKEY_PADDLE_RADIUS},charge:{charging:false,power:550},frames:0};
  private activity=(id:ActivityId,keyboard=false,table?:GameTable)=>this.open(id,false,keyboard,table);
@@ -75,7 +77,7 @@ export class ActivitiesUI {
   const shell=document.createElement('dialog');shell.id='shared-dialog';shell.className='shared-dialog';shell.dataset.activityShell='';shell.dataset.game=id;shell.dataset.wager=String(wager);
   const close=document.createElement('button');close.type='button';close.dataset.activityLoadingClose='';close.textContent='×';close.setAttribute('aria-label',translateText('Вернуться в зал'));close.onclick=()=>this.close();
   const host=document.createElement('div');host.className='activity-module-content';shell.append(close,host);document.body.append(shell);this.shell=shell;
-  this.chatCleanup=registerGameChatDialog(shell);
+  this.chatCleanup=registerGameChatDialog(shell);this.labelCleanup=followGameLabels(demoWallet,[host]);
   shell.addEventListener('close',()=>{if(this.shell===shell)this.close();});
   const context:ActivityHostContext={scene:this.scene,
    // A staked window only shows its own match: after the result it must not take a seat at the hall table.
@@ -87,7 +89,7 @@ export class ActivitiesUI {
   const view=this.view,shell=this.shell;if(!view&&!shell)return;
   this.lastView=(view?.getState() as ViewState|undefined)??this.lastView;
   this.lastView={...this.lastView,charge:{...this.lastView.charge,charging:false}};
-  this.view=undefined;this.context=undefined;this.shell=undefined;view?.destroy();this.chatCleanup?.();this.chatCleanup=undefined;shell?.close();shell?.remove();
+  this.view=undefined;this.context=undefined;this.shell=undefined;view?.destroy();this.chatCleanup?.();this.chatCleanup=undefined;this.labelCleanup?.();this.labelCleanup=undefined;shell?.close();shell?.remove();
   gameAudio.setGame('');this.send({type:'leave'});this.scene.setLocked(Boolean(document.querySelector('dialog[open]')));document.querySelector<HTMLElement>('#game')?.focus({preventScroll:true});
  }
  destroy(){this.close();this.audio.stop();this.events.abort();this.cards.remove();this.mute.remove();if(this.scene.onActivity===this.activity)this.scene.onActivity=()=>{};}

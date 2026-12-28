@@ -2,6 +2,7 @@ import { CHAIN_ALERT_LEVEL,CHAIN_ROLLBACK_RETURN_TEXT,chainRollbackReturnable,ch
 import {AUTO_WRITE_OFF_AFTER_MS,AUTO_WRITE_OFF_BURST,CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView} from '../shared/chainWriteOff';
 import {chainAddress,inNetworkWords,isTronNetwork,shownHash} from '../shared/chainTron';
 import {capital,clock,count,date,fold,h,money,moment,playerLink,plural,shortHash} from './format';
+import {duelHint} from './duels';
 
 const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep','payout','again'];
 const ALERT_LEVEL_TEXT={critical:['failed','Важно'],warning:['review','Предупреждение'],info:['finished','Сведения']} as const;
@@ -203,8 +204,9 @@ function payoutRows(s:ChainGatewayStatus,name:(id:string)=>string):Row[]{
       :waiting?button('approve','Одобрить',tone==='good'?'primary':'secondary')+button('reject','Отклонить')+(markable?button('mark-paid','Отметить выплаченным'):'')
       :r.cancelRequestedAt===null?button('cancel-stuck','Отменить вывод'):`<span class="muted">Отмена запрошена ${h(date(r.cancelRequestedAt))}</span>`;
     const from=waiting?payoutSender(r.deposited):undefined,sender=from?`<span${from.warning?' class="warning"':''}>${h(from.text)}</span>`:'';
+    const duels=waiting&&!found?duelHint(r.playerId,r.duels):'';
     return{id:r.id,kind:'payout',amount:`${money(r.units)} ${h(r.token)}`,what:`Вывод, ${h(name(r.network))}`,player:playerLink(r.playerId,r.playerName),note,tone,
-      hint:!found&&from?.warning?`<small class="decision-hint">${sender}</small>`:'',actions,
+      hint:(!found&&from?.warning?`<small class="decision-hint">${sender}</small>`:'')+(duels?`<small class="decision-hint"><span class="warning">${h(duels)}</span></small>`:''),actions,
       facts:fact('Адрес',`<code class="full-address">${h(r.address)}</code>${sender}`)+fact('Почему ждёт',why.map(t=>`<span>${t}</span>`).join(''))+fact('Проверки',payoutChecks(r.checks,r.review))
         +fact('Заявка',`${h(shortPayout(r.id))}, ${h(date(r.createdAt))}${r.playerEmail?`<span>${h(r.playerEmail)}</span>`:''}`)};
   });

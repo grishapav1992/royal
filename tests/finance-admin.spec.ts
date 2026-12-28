@@ -1477,3 +1477,24 @@ test('owner takes the casino money on TRON: without a wallet the page says where
   }
   await expect(page.locator('body')).not.toContainText('Safe');await expect(page.locator('body')).not.toContainText('\u2014');
 });
+test('owner sees who plays with whom for money, and a pair where one side takes everything, at 1440 and 390',async({page},testInfo)=>{
+  const now=Date.now(),errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  const side=(n:number,name:string,won:number,net:number)=>({id:String(n).repeat(8)+'-2222-4333-8444-555555555555',name,email:`p${n}@example.test`,won,net});
+  let pairs:unknown[]=[];
+  await page.route('**/api/admin/duels',route=>route.fulfill({json:{pairs}}));
+  await page.setViewportSize({width:1440,height:1000});await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();await openTab(page,'games');
+  const panel=page.locator('.duels');await expect(panel).toContainText('За неделю никто не играл с соперником на деньги кассы.');
+  pairs=[{a:side(1,'Анна',9,8550),b:side(2,'Борис',0,-9000),games:9,today:4,stakes:18000,lastAt:now},{a:side(3,'<b>Вера</b>',3,-150),b:side(4,'Глеб',3,-150),games:6,today:0,stakes:6000,lastAt:now-86400000}];
+  await openHome(page);await openTab(page,'games');
+  const rows=panel.locator('tbody tr');await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('Анна');await expect(rows.nth(0)).toContainText('9 : 0');await expect(rows.nth(0)).toContainText('85,50');await expect(rows.nth(0).locator('.badge')).toHaveText('В одни руки');
+  await expect(rows.nth(1)).toContainText('<b>Вера</b>');await expect(rows.nth(1)).toContainText('3 : 3');await expect(rows.nth(1).locator('.badge')).toHaveCount(0);
+  for(const [width,height] of [[1440,1000],[390,844]]){
+    await page.setViewportSize({width,height});await panel.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath(`duels-${width}.png`)});
+  }
+  expect(errors).toEqual([]);
+});

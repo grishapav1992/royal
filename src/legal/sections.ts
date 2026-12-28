@@ -71,21 +71,21 @@ export const sections = [
       <ul>
         <li>Введи код в кошельке или в «Моих наградах». Мгновенные вращения появятся в наградах.</li>
         <li>Для кода с пополнением сначала активируй код, затем проверь минимальную сумму и срок пополнения. Одно пополнение подходит только для одного кода.</li>
-        <li>Для таких кодов учитывается только тестовое пополнение NOWPayments Sandbox. Перевод в кассу не активирует бонус.</li>
+        <li>Код на вращения с условием пополнения принимает пополнение через кассу. Код с процентом к пополнению действует только для тестового баланса.</li>
         <li>Код из приглашения привязан к почте, на которую пришло письмо. Открой ссылку из письма и войди с этой почтой, и вращения появятся в наградах. Если ты зашёл на сайт без ссылки, введи слово из письма в «Моих наградах».</li>
-        <li>Когда ты играешь на деньги кассы, промокоды и бесплатные вращения недоступны.</li>
+        <li>Когда ты играешь на деньги кассы, выигрыш бесплатных вращений приходит на твой баланс, его можно вывести. Клуб разыгрывает такие подарки в пределах суточной суммы на всех игроков. Если она закончилась, вращения сохраняются.</li>
       </ul>
-      <p>Бонус ограничен указанным максимумом и свободным местом на игровом балансе. Для этих промокодов дополнительный отыгрыш не требуется. Зачисление на игровой баланс не даёт возможности вывести деньги.</p>`, `
+      <p>Бонус ограничен указанным максимумом и свободным местом на игровом балансе. Для этих промокодов дополнительный отыгрыш не требуется. Награды на тестовом балансе вывести нельзя.</p>`, `
       <p>A code can be used once, by the account that received it. Check the offer for its expiry, eligible game, spin count and value, or the percentage and maximum bonus.</p>
       <h2>Claiming a reward</h2>
       <ul>
         <li>Enter the code in the wallet or My rewards. Instant spins appear in your rewards.</li>
         <li>For a deposit code, activate the code first and check the minimum and deadline. One deposit can qualify for only one code.</li>
-        <li>Only a simulated NOWPayments Sandbox deposit counts towards these codes. A transfer to the cashier does not activate the bonus.</li>
+        <li>A code for spins that asks for a deposit accepts a deposit through the cashier. A code for a percentage of a deposit works on the test balance only.</li>
         <li>An invitation code belongs to the email address that received it. Open the link in the letter and sign in with that address, and the spins appear in your rewards. If you came to the site without the link, enter the word from the letter in My rewards.</li>
-        <li>Promo codes and free spins are unavailable while you play with cashier money.</li>
+        <li>When you play with cashier money, wins of free spins go to your balance and can be withdrawn. The club gives such prizes within a daily sum for all players. When it runs out, your spins are saved.</li>
       </ul>
-      <p>The bonus is capped by the offer and the room left on the game balance. These codes have no additional wagering requirement. Game balance credits cannot be withdrawn.</p>`),
+      <p>The bonus is capped by the offer and the room left on the game balance. These codes have no additional wagering requirement. Rewards on the test balance cannot be withdrawn.</p>`),
   },
   {
     id: 'verification', title: text('Проверки и безопасность', 'Verification and security'),
