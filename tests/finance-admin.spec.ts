@@ -726,6 +726,59 @@ test('owner sees Base closed by its switch as a choice, not a fault, and a modul
   expect(errors).toEqual([]);
 });
 
+test('owner sees the casino wallets above the withdrawals: enough, little, short and closed, the address to copy, at 1440 and 390',async({page,context},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:'http://127.0.0.1:5194'});
+  const now=Date.now(),usd=(n:number)=>String(n*1e6);let broken=false;
+  await page.route('**/api/admin/chain',async route=>{
+    if(broken){await route.fulfill({status:503,json:{error:'Платёжный сервис не отвечает.'}});return;}
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),s=await response.json(),base=s.payouts.networks.find((n:{id:string})=>n.id==='base-sepolia');
+    const wallet=(id:string,name:string,held:number,rest={})=>({...base,id,name,stop:null,block:null,wait:null,treasury:'0x'+String(held%9+1).repeat(40),
+      balances:{tokens:[{token:'USDC',units:usd(held)}],gasWei:'50000000000000000',lowGasWei:'10000000000000000',checkedAt:now-60000},queue:{checking:0,approval:0,queued:0,queuedUnits:'0',inflight:null},
+      limits:{...base.limits,minUnits:usd(50),maxUnits:usd(500),playerDailyUnits:usd(500),casinoDailyUnits:usd(2000),casinoUsedUnits:'0',casinoSentUnits:'0'},
+      safe:{token:'USDC',safe:'0x'+'5'.repeat(40),module:'0x'+'a'.repeat(40),sender:'0x'+'7'.repeat(40),check:{status:'ok',cause:null,at:now,nextAt:null},view:{payer:null,paused:false,at:now,
+        limits:{minimum:usd(50),maximum:usd(500),playerDay:usd(500),casinoDay:usd(2000),reserve:usd(100),withdrawals:1,singleBps:2000,playerBps:2000,casinoBps:2500},
+        left:{maximum:usd(Math.min(500,held/5)),casinoDay:usd(Math.min(2000,held/4)),casinoLeft:usd(Math.min(2000,held/4)),surplus:usd(held-100)}}},...rest});
+    s.payouts.networks=[wallet('base','Base',8000),wallet('polygon','Polygon',1200),wallet('arbitrum','Arbitrum',400,{queue:{checking:0,approval:1,queued:0,queuedUnits:'0',inflight:null}}),wallet('ethereum','Ethereum',900,{block:'mainnet'})];
+    // Its own request: the tests before this one decide on those of the fixture.
+    s.payouts.approvals=[{id:'7a9b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c49',network:'arbitrum',playerId:'11111111-2222-4333-8444-555555555555',token:'USDC',address:'0x71c7656ec7ab88b098defb751b7401b5f6d8976f',units:usd(300),
+      state:'approval',approval:null,review:['manual'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:3,level:'Low'},checkedAt:now},signed:false,evidence:null,txHash:null,createdAt:now-600000,endedAt:null,endReason:null,cancelRequestedAt:null}];s.payouts.approvalTotal=1;s.payouts.recent=[];
+    await route.fulfill({response,json:s});
+  });
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByRole('button',{name:'Получить код'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await openTab(page,'withdrawals');
+  const panel=page.locator('.wallets'),line=(id:string)=>panel.locator(`[data-wallet="${id}"]`),note=(id:string)=>panel.locator(`[data-wallet="${id}"] + .wallet-note`);
+  await expect(panel.locator('h2')).toHaveText('Кошельки казино');await expect(panel.locator('.section-head')).toContainText(/Всего 10\s500,00 \$/);
+  await expect(line('base').locator('.badge')).toHaveText('Хватает');await expect(note('base')).toHaveCount(0);
+  await expect(line('polygon').locator('.badge')).toHaveText('Мало');await expect(note('polygon')).toContainText(/пополни кошелёк примерно на 1\s300,00/);
+  await expect(line('arbitrum').locator('.badge')).toHaveText('Не хватает');await expect(line('arbitrum')).toContainText('1 заявка');
+  await expect(note('arbitrum')).toContainText('Игроки ждут 300,00, а выплатить сейчас можно 80,00.');
+  await expect(line('ethereum').locator('.badge')).toHaveText('Выплаты закрыты');
+  await expect(page.locator('#results table')).toBeVisible();
+  for(const [width,height] of [[1440,1000],[768,1024],[390,844]]){
+    await page.setViewportSize({width,height});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath(`wallets-${width}.png`)});
+  }
+  // The help stays open while the list below is searched, and copies the address of its own network.
+  await panel.locator('.wallets-help summary').click();
+  await panel.getByRole('button',{name:'Скопировать адрес: Polygon, USDC на выплаты',exact:true}).click();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('0x'+'4'.repeat(40));
+  await panel.getByRole('button',{name:'Скопировать адрес: Polygon, ETH на комиссии',exact:true}).click();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('0x'+'7'.repeat(40));
+  await panel.screenshot({path:testInfo.outputPath('wallets-help-390.png')});
+  const again=page.waitForResponse('**/api/admin/chain');await page.locator('#search').fill('Maria');await again;
+  await expect(panel.locator('.wallets-help')).toHaveAttribute('open','');
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  await panel.getByRole('button',{name:'Открыть сеть'}).click();await expect(page.locator('.networks h2')).toHaveText('Сети');
+  // Without the payment service the list of the operations still opens. Only this list has the panel.
+  broken=true;await openTab(page,'withdrawals');await expect(panel).toContainText('Остатки не загрузились. Платёжный сервис не отвечает.');await expect(page.locator('#results table')).toBeVisible();
+  await openTab(page,'deposits');await expect(page.locator('#results table')).toBeVisible();await expect(panel).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze at 1440 and 390',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
