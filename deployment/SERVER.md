@@ -6589,3 +6589,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 38bfe86768a93f33da5841e8fe7e09347eeaa0f6
+
+- Коммит: 38bfe86768a93f33da5841e8fe7e09347eeaa0f6
+- Основа: fd536e2999bfa91b4fa9193fa20f346ce1aad156
+- Причина: English is the default language of the sites, the cabinet stays Russian (PR 185)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
