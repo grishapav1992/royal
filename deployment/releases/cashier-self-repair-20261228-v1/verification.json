@@ -1,0 +1,76 @@
+{
+  "release": "cashier-self-repair-20261228-v1",
+  "releasedAt": "2026-12-28T15:37:44Z",
+  "sourceCommit": "179fea28b41c242744842434694589d0c527f827",
+  "mergeCommits": {
+    "189": "350a6cb146d9a56e2af9b9bebc50479245511c21",
+    "190": "179fea28b41c242744842434694589d0c527f827"
+  },
+  "githubActions": {
+    "pullRequests": [
+      189,
+      190
+    ],
+    "mainRun": 52327125576,
+    "conclusion": "application-checks, split-checks and rtp-gate passed"
+  },
+  "scope": "payment service",
+  "image": "sha256:d7603c37e1f9e2783d00274323f9b5c326ecee8f8c488cd35f607a4d1300d5b3",
+  "rollbackTag": "royal-payments:before-cashier-self-repair-20261228-v1",
+  "rollbackImage": "sha256:cb17ca2650a5515d983d752cc0a266ab934dbf96704b3db868f80c4ee35b4098",
+  "backupDirectory": "/opt/royal-backups/cashier-self-repair-20261228-v1",
+  "changedSources": 7,
+  "migrations": [
+    "chain-gateway-service-lives-v27"
+  ],
+  "changedSettings": [],
+  "sha256": {
+    "payments.js": "c3a06e458c1d55047ac070e6d5664d33f1e125839379602d6e53d3461c934412",
+    "paymentsProjection": "855828192aecbba5a9295d2bc1613eae5e7578e605d6dd71beb26ea529d6f0ed",
+    "sourceBackup": "fef5f29ed09a68c99615d731d8597dbe1aaaf8e508da63f6c8ddcab7d9a01716",
+    "paymentBackup": "fd3e583e53dae67c61b99e19ac22d92c4998aeb652c1c47495740a892c430d75"
+  },
+  "tests": {
+    "installer": "13 of 13",
+    "projection": "3 of 3",
+    "cashier": "1048 of 1048 before the corrections of the review; the affected files again after them",
+    "restartPoints": "245 deaths of the service in 7 rounds on three local networks: every payout and every transfer of casino money went out once",
+    "repairOfTheBuiltFile": "4 of 4: hung connections, a program that stands still, no database, a failing record of the start",
+    "deliberateBreakages": "every removed guard and both transfers sent before they are saved were noticed",
+    "programs": "the program of before, the new one, the program of before and the new one twice on one local database"
+  },
+  "review": "one independent look; no way to pay twice or to lose money was found, its three findings were fixed before the merge",
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "linesInLog": 0,
+    "loops": {
+      "ok": true,
+      "silent": [],
+      "mute": false
+    },
+    "alertsAfterTheRelease": 0,
+    "haltedNetworks": 0,
+    "queuedTransfers": 0,
+    "serviceLives": "one life, open",
+    "memoryMiB": 51,
+    "acceptedSettings": {
+      "environment": "test",
+      "networks": [
+        "base-sepolia"
+      ],
+      "payoutsOnMainNetworks": false
+    },
+    "gameAndOtherServicesPreserved": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 111.32,
+    "removedEntries": 21,
+    "freeBytes": 16292741120
+  },
+  "notVerified": [
+    "a hang of the cashier on the server",
+    "a death of the service while Turnkey or the reserve signing server signs"
+  ]
+}
