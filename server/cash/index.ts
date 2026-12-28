@@ -1,8 +1,11 @@
 import { accounts } from '../accounts';
 import { PostgresDatabase } from '../database';
 import { CashGames } from './store';
+import { CashDuels } from './duels';
 import { CryptoError } from '../crypto/config';
-import { PLAY_ONLY } from '../../src/shared/cashBalance';
+import { instrumentProgressionPvpLedger } from '../progression/sources';
+import { VirtualPvpLedger } from '../pvp/virtual-wallet';
+import { DUEL_MONEY_CHANGED, type ShownMoney } from '../../src/shared/cashClub';
 
 /** CASH_GAMES_ENABLED=true lets players of the own gateway play the casino games with the money of the cashier. Off by default. */
 export function cashGamesEnabled(env: NodeJS.ProcessEnv = process.env) {
@@ -16,10 +19,23 @@ export function cashGamesEnabled(env: NodeJS.ProcessEnv = process.env) {
 export const cashGames = cashGamesEnabled() ? new CashGames(accounts.cryptoWallet, { db: new PostgresDatabase('royal_cash') }) : undefined;
 if (cashGames) accounts.paymentCredits.useGames((accountId, eventId, units) => cashGames.deposit(accountId, eventId, units));
 
-/** The owner's block of the account, then the balance: stakes of matches against other players use the test balance only. */
-export async function assertPlayMoney(accountId: string) {
+/**
+ * Games against other players on both balances. Also with the cash games switched off: a match that already has the money of the cashier is
+ * then still finished with that money. The hall and the timers of the account store use these in place of the matches on the test balance.
+ */
+export const duels = new CashDuels({ game: accounts.progression.db, ready: accounts.ready, progression: accounts.progression, schema: 'royal_cash', cash: cashGames,
+  play: instrumentProgressionPvpLedger(accounts.progression.db, new VirtualPvpLedger(accounts.progression.db, accounts.wallet), accounts.progression),
+  unsettled: accountId => accounts.cryptoWallet.chainUnsettled(accountId) });
+Object.defineProperties(accounts, { pvp: { configurable: true, value: duels.pvp }, combat: { configurable: true, value: duels.combat } });
+
+/**
+ * Before a stake against another player: the owner's block of the account, the balance the player's page shows, and the deposits that are not
+ * final yet. A page of the other balance would stake money the player does not see; it hears so and turns to the right one.
+ */
+export async function assertDuelMoney(accountId: string, shown: ShownMoney | undefined) {
   await accounts.financeAdmin.assertAllowed(accountId);
-  if (cashGames?.active(accountId)) throw new CryptoError(409, PLAY_ONLY);
+  if (!!cashGames?.active(accountId) !== (shown === 'cash')) throw new CryptoError(409, DUEL_MONEY_CHANGED);
+  await duels.check(accountId);
 }
 
 /** Closes payout transfers that were left without an answer. */

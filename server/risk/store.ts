@@ -45,10 +45,13 @@ export class RiskStore {
     return { bankUnits: Number(row.bank_units), shareBps: Number(row.share_bps), updatedAt: Number(row.updated_at), updatedBy: row.updated_by ?? null, reason: String(row.reason) };
   }
 
-  /** Результат казино с начала суток по Москве: ставки минус выплаты по всем играм общего баланса. Покупка образа не ставка. */
+  /**
+   * Результат казино с начала суток по Москве: ставки минус выплаты по всем играм общего баланса. Покупка образа не ставка.
+   * Игра с соперником не входит: приз платит проигравший, казино на ней потерять не может, а ставки неоконченной партии исказили бы итог.
+   */
   async todayNet(dayStart: number): Promise<number> {
     const row = await this.db.prepare(`SELECT COALESCE(-SUM(amount_units),0)::text AS net FROM demo_ledger
-      WHERE created_at>=? AND entry_type IN ('bet','win','refund','rollback') AND NOT source=ANY(?::text[])`).get(dayStart, Object.values(SKIN_SOURCES));
+      WHERE created_at>=? AND entry_type IN ('bet','win','refund','rollback') AND source NOT LIKE 'pvp:%' AND NOT source=ANY(?::text[])`).get(dayStart, Object.values(SKIN_SOURCES));
     return Number(row?.net ?? 0);
   }
 

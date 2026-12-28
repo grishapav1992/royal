@@ -1,4 +1,5 @@
 import type { RoomScene } from '../game/RoomScene';
+import { clubText } from './clubMoney';
 import { placeInHall, type HallAnchor } from './hallAnchor';
 import './player-menu.css';
 
@@ -40,7 +41,8 @@ export abstract class HallPanel {
   tick() { if (this.isOpen) { if (document.querySelector('dialog[open]')) this.close(); else this.render(); } }
   private follow = () => { if (!this.isOpen) return; placeInHall(this.root, this.anchor()); this.frame = requestAnimationFrame(this.follow); };
   /** Redraws only what changed and keeps the keyboard on the same button. */
-  protected paint(html: string) {
+  protected paint(text: string) {
+    const html = clubText(text);
     if (html === this.shown) return;
     const focused = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement) ? document.activeElement : null;
     const key = focused?.dataset.key;
@@ -48,6 +50,6 @@ export abstract class HallPanel {
     if (focused) (key && this.root.querySelector<HTMLElement>(`[data-key="${key}"]:not(:disabled)`) || this.root.querySelector<HTMLElement>('input,div button:not(:disabled)') || this.root.querySelector<HTMLElement>('[data-close]'))?.focus({ preventScroll: true });
   }
   /** Changes only the line under the field, so the typed text stays. */
-  protected showError(text: string) { const note = this.root.querySelector<HTMLElement>('[data-own-note]'); if (note) { note.textContent = text; note.classList.add('error'); } }
+  protected showError(text: string) { const note = this.root.querySelector<HTMLElement>('[data-own-note]'); if (note) { note.textContent = clubText(text); note.classList.add('error'); } }
   destroy() { this.close(); this.events.abort(); this.root.remove(); }
 }

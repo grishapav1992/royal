@@ -9,7 +9,7 @@ export type CashPlay = { totals: FinanceGroup; games: FinanceGroup[]; players: F
 
 /** What was played and bought by the filters of the report; undefined when they ask for something neither can be. */
 export async function cashPlay(db: PostgresDatabase, f: Partial<FinanceFilters>): Promise<CashPlay | undefined> {
-  if (!['game', 'purchase'].includes(f.kind ?? 'game') || f.mode === 'pvp' || (f.status ?? 'finished') !== 'finished' || f.minUnits !== undefined || f.maxUnits !== undefined) return;
+  if (!['game', 'purchase'].includes(f.kind ?? 'game') || (f.status ?? 'finished') !== 'finished' || f.minUnits !== undefined || f.maxUnits !== undefined) return;
   const clauses = ["x.entry_type IN ('bet','win','refund','rollback')"], args: unknown[] = [];
   const add = (sql: string, value: unknown) => { clauses.push(sql); args.push(value); };
   if (f.from !== undefined) add('x.created_at>=?', f.from);
@@ -19,13 +19,15 @@ export async function cashPlay(db: PostgresDatabase, f: Partial<FinanceFilters>)
   // A look is a purchase, not a game: it has no rounds, and the casino keeps all of its price.
   const shop = Object.values(SKIN_SOURCES);
   if (f.kind === 'game' || f.mode) add('NOT x.source=ANY(?::text[])', shop);
+  // Against another player the casino keeps only its commission: the stakes of both and the prize of one of them are one game.
+  if (f.mode) clauses.push(`x.source ${f.mode === 'pvp' ? '' : 'NOT '}LIKE 'pvp:%'`);
   if (f.kind === 'purchase') add('x.source=ANY(?::text[])', shop);
   // A stake given back is no stake, as in the result of the day (server/risk/store.ts). A paid step inside a round belongs to its round.
   const rows = await db.prepare(`WITH l AS (SELECT x.account_id,CASE WHEN x.source=ANY(?::text[]) THEN '' ELSE x.source END AS source,x.entry_type,x.amount_units,
-      coalesce((SELECT q.session_id FROM demo_casino_requests q WHERE q.account_id=x.account_id AND q.id=x.operation_id),x.operation_id) AS round_id
+      coalesce((SELECT q.session_id FROM demo_casino_requests q WHERE q.account_id=x.account_id AND q.id=x.operation_id),x.operation_id) AS round_id,x.source LIKE 'pvp:%' AS shared
       FROM demo_ledger x WHERE ${clauses.join(' AND ')})
     SELECT GROUPING(source) AS no_game,GROUPING(account_id) AS no_player,source,account_id,
-      count(DISTINCT account_id||':'||round_id) FILTER(WHERE entry_type='bet' AND source<>'')::int AS rounds,
+      count(DISTINCT CASE WHEN shared THEN '' ELSE account_id||':' END||round_id) FILTER(WHERE entry_type='bet' AND source<>'')::int AS rounds,
       coalesce(-sum(amount_units) FILTER(WHERE entry_type<>'win' AND source<>''),0)::text AS stakes,
       coalesce(sum(amount_units) FILTER(WHERE entry_type='win' AND source<>''),0)::text AS payouts,
       coalesce(-sum(amount_units) FILTER(WHERE source=''),0)::text AS purchases

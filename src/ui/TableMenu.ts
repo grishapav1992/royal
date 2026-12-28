@@ -9,6 +9,7 @@ import { stakeText } from './pvpIcons';
 import { GAME_TABLES, gameTable, isTableGame, type GameTable } from '../shared/gameTables';
 import type { TableSign } from '../game/TableSigns';
 import { allBusy, cutName, freeCount, tableSign } from './tableTexts';
+import { MIXED_BALANCES } from '../shared/cashClub';
 import { balanceOf, escapeHtml, panelHead, stakeButtons, stakeHead, typedStake } from './stakeStep';
 
 const SHOWN = 4;
@@ -24,9 +25,11 @@ export class TableMenu extends HallPanel {
   protected anchor() { return this.scene.tableAnchor(this.game, this.table); }
   update(players: PlayerView[], self: string) { this.players = players; this.scene.tableStatus.setPlayers(players, self); this.showSigns(); }
   open(game: PvpGameId, keyboard = false, table?: GameTable) { if (document.querySelector('dialog[open]')) return; this.game = game; this.table = table; this.own = false; this.show(keyboard); }
+  /** The author plays on the other balance, so this player cannot accept the offer. */
+  private other(id: string) { return !!this.client.snapshot?.otherBalance?.includes(id); }
   /** Offers at this table, the longest waiting first. */
   private waiting(game: PvpGameId) {
-    return (this.client.snapshot?.challenges ?? []).filter(c => c.status === 'open' && isTableOffer(c) && c.gameId === game && !c.disconnected.length).sort((a, b) => a.createdAt - b.createdAt);
+    return (this.client.snapshot?.challenges ?? []).filter(c => c.status === 'open' && isTableOffer(c) && c.gameId === game && !c.disconnected.length && !this.other(c.id)).sort((a, b) => a.createdAt - b.createdAt);
   }
   private showSigns() {
     const signs = new Map<string, TableSign>(), status = this.scene.tableStatus;
@@ -77,6 +80,11 @@ export class TableMenu extends HallPanel {
       return true;
     }
     const offer = row?.status === 'open' ? this.client.snapshot?.challenges.find(c => c.id === row.match) : undefined;
+    if (offer && this.other(offer.id)) {
+      this.paint(head + `<h3>${tr`${escapeHtml(cutName(offer.creatorName, 18))} ждёт соперника`}</h3><p>${t(MIXED_BALANCES)}</p>`
+        + (other ? `<div class="player-menu-cards"><button type="button" data-free="${other.id}" data-key="free">${t('К свободному столу')}</button></div>` : ''));
+      return true;
+    }
     if (offer) {
       const poor = BigInt(offer.stakeUnits) > balanceOf(this.client.snapshot);
       this.paint(head + `<h3>${t('Ждёт соперника')}</h3><ul class="table-menu-offers"><li><div><b>${escapeHtml(offer.creatorName)}</b><small>${this.level(offer.creatorId)}</small></div><button type="button" data-play="${offer.id}" data-key="play" ${pending || poor || offer.disconnected.length ? 'disabled' : ''}>${tr`Сыграть за ${stakeText(offer.stakeUnits)}`}</button></li></ul><p>${poor ? t('Недостаточно USDT для ставки.') : t('Ты сядешь напротив. Деньги спишутся, когда за столом будут оба.')}</p>`);

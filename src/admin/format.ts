@@ -1,7 +1,8 @@
 import {gameNames} from './gameNames';
 
 export const h=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export const gameTitle=(id:string)=>gameNames[id]??id;
+/** Sources of the ledger that are not a casino game by their id: games against another player, wins of free spins, the fine of the club. */
+export const gameTitle=(id:string):string=>id.startsWith('pvp:')?gameTitle(id.slice(4))+', с соперником':id.startsWith('reward:')?gameTitle(id.slice(7))+', бесплатные вращения':id==='club-fine'?'Штраф клуба':gameNames[id]??id;
 export const money=(value:string|null|undefined)=>{
   if(value===null||value===undefined)return 'Не подтверждено';
   const n=BigInt(value),abs=n<0n?-n:n,fraction=(abs%1000000n).toString().padStart(6,'0').replace(/0+$/,'').padEnd(2,'0');

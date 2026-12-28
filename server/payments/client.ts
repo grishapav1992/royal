@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { gameAccountId } from '../../src/shared/nileWallet';
+import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import { validCryptoWallet } from '../../src/shared/cryptoWallet';
 import { CryptoError } from '../crypto/config';
 import type { PaymentCredits } from './credits';
@@ -73,6 +73,13 @@ export class PaymentClient {
   chainSearch(id: string, value: unknown) {
     if (!this.config.url) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
     return this.call('chain/search', id, value);
+  }
+  /** Money of the player from deposits that are not final on their network yet, in ledger units (server/cash/duels.ts). */
+  async chainUnsettled(id: string): Promise<bigint> {
+    if (!this.config.url) return 0n;
+    const units = (await this.call('chain/unsettled', id))?.units;
+    if (!nileUnits(units)) throw new CryptoError(503, 'Платежный сервис не подтвердил операцию.');
+    return BigInt(units);
   }
   chainPayouts(id: string) {
     return this.config.url ? this.call('chain/payouts', id) : Promise.resolve({ enabled: false, networks: [], payouts: [] });

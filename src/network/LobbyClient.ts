@@ -10,7 +10,7 @@ import type { ElevatorResult } from '../shared/elevator';
 import { mergeActivities, mergePianoNote, type ActivitiesMessage, type ActivitiesState, type PianoNote } from '../shared/activities';
 import { savedSession, savedRoom, rememberSession, forgetSession } from './sessionRecovery';
 import { configureReconnection, lobbyMatchmakingFetch } from './reconnection';
-import { API_ORIGIN } from './apiBase';
+import { API_ORIGIN, cashGamesShown } from './apiBase';
 import { LOBBY_PLACE_HELD, LOBBY_RECOVERY_WINDOW_MS, LOBBY_TAKEN_OVER } from '../shared/lobbyConnection';
 import type { CabinetPlayResult } from '../shared/cabinetSeating';
 import { parseSnowmanParts, type FireworkEvent, type SnowmanView } from '../shared/streetPlay';
@@ -18,6 +18,7 @@ import type { ToiletActEvent } from '../shared/toiletPlay';
 import type { SnowballFlight } from '../game/StreetPlay';
 import { isChatLocation, ROOM_CHAT_PROTOCOL, type CasinoSummary, type ChatRequest, type ChatResult, type ChatVisit } from '../shared/chat';
 import type { PvpSnapshot } from '../shared/pvp';
+import type { ClubSnapshot, ShownMoney } from '../shared/cashClub';
 import type { PlayerRecoveryResult } from '../shared/playerRecovery';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 /** Refusals in a row before a returning tab accepts that another device holds the place. */
@@ -92,6 +93,7 @@ export class LobbyClient {
       let room: Room<LobbyState> | undefined;
       // A network-error page or direct navigation can discard history.state while the account-bound reservation is still valid.
       // A takeover closes the saved place, so its token has nothing to return to.
+      this.toldMoney = undefined;
       const token = takeover ? undefined : savedSession(accountId, roomId);
       if (token) {
         for(let attempt=0;attempt<5;attempt++){
@@ -113,7 +115,8 @@ export class LobbyClient {
       if (generation !== this.generation) { void room?.leave(); return; }
       const recovered = Boolean(room);
       if (!room) {
-        const options = { activityProtocol: 1, ...(takeover ? { takeover: true } : {}) };
+        const money = cashGamesShown() ? 'cash' : 'play', options = { activityProtocol: 1, money, ...(takeover ? { takeover: true } : {}) };
+        this.toldMoney = money;
         try {
           // A new entry into this tab's previous room joins the fullest room instead. Invitations and recovery keep their room.
           const reuseRoom = roomId && !(returningToRoom && !recovering);
@@ -179,7 +182,7 @@ export class LobbyClient {
           && summary.rooms.every(item => typeof item?.id === 'string' && Number.isSafeInteger(item.number) && Number.isSafeInteger(item.players))) this.events.casino?.(summary);
       });
       onMessage('notice', message => this.events.notice(translateText(String(message))));
-      onMessage('pvp',(value:PvpSnapshot)=>this.events.pvp?.(value));
+      onMessage('pvp',(value:ClubSnapshot)=>{if(value?.money)this.tellMoney();this.events.pvp?.(value);});
       onMessage('table-late',(value:unknown)=>{if(Array.isArray(value)&&value.every(id=>typeof id==='string'))this.events.tableLate?.(value);});
       onMessage('pvp-result',(value:{requestId:string;error:string;rejected:boolean})=>this.events.pvpResult?.(value));
       onMessage('cabinet-play-result', (result: CabinetPlayResult) => {
@@ -303,6 +306,14 @@ export class LobbyClient {
       if (generation === this.generation) this.setStatus('disconnected');
     })().finally(() => { if (this.recovery === recovery) this.recovery = undefined; });
     this.recovery = recovery;
+  }
+  /** The balance of the games on this page as the hall was last told; undefined when this page has not said it yet. */
+  private toldMoney?: ShownMoney;
+  /** The hall takes stakes of the money of the cashier only from a page that shows it. An older hall does not know this word and is never told. */
+  private tellMoney() {
+    const shown = cashGamesShown() ? 'cash' : 'play';
+    if (shown === this.toldMoney) return;
+    this.toldMoney = shown; this.room?.send('shown-money', shown);
   }
   private setStatus(status: ConnectionStatus) {
     this.status = status;

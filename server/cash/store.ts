@@ -12,6 +12,7 @@ import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, typ
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceFilters, FinanceReport } from '../../src/shared/financeAdmin';
 import { cashPlay } from './play';
+import { duelPairs } from './pairs';
 import { SkinPurchases } from '../skinPayments';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
@@ -424,5 +425,7 @@ export class CashGames {
   }
   /** What was played here, by the filters of the owner's report. */
   async play(filters: Partial<FinanceFilters>) { await this.ready; return cashPlay(this.db, filters); }
+  /** Players who play against each other with this money (all, or the pairs of these players). */
+  async pairs(players?: string[]) { await this.ready; return duelPairs(this.db, this.now(), { players }); }
   async stop() { await this.resolving?.catch(() => {}); await this.db.close(); }
 }

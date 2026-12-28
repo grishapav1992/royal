@@ -12,7 +12,8 @@ import { formatNileUnits } from '../shared/nileWallet';
 import { usdtUnits } from '../shared/cryptoWallet';
 import { demoWallet } from '../wallet/WalletClient';
 import { cashGamesShown } from '../network/apiBase';
-import { PLAY_ONLY } from '../shared/cashBalance';
+import { followGameLabels } from './GameMoneyLabels';
+import { clubMoney as money, clubText, clubWallet, largestStake, sameMoney, stakeRange } from './clubMoney';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { RoomScene } from '../game/RoomScene';
 import type { ActivitiesUI } from './ActivitiesUI';
@@ -25,7 +26,6 @@ import { TSU_DUEL_STAKES, TSU_DUEL_DEFAULT_STAKE, tsuDuelPayout } from '../share
 import { t, tr } from '../i18n/index';
 
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const money=(units:string)=>formatNileUnits(units)+' USDT';
 const states:Record<PvpChallenge['status'],string>={open:t('Ожидает соперника'),arriving:t('Встреча за столом'),playing:t('Партия идёт'),finished:t('Партия завершена'),cancelled:t('Ставки возвращены')};
 export class PvpUI {
   readonly client:PvpClient;
@@ -37,7 +37,7 @@ export class PvpUI {
   private travelId='';private routeHall='';private arrivedId='';private openedId='';private message='';
   private packages=new Map<string,'loading'|'ready'|'failed'>();
   private playerMenu:PlayerMenu;private tableMenu:TableMenu;private playing=false;private invites:PlayerInvites;private noticed='';private offered='';
-  private autoOpened='';private autoReady=new Set<string>();private readyAt=-Infinity;private composing=false;
+  private autoOpened='';private autoReady=new Set<string>();private readyAt=-Infinity;private askedAt=-Infinity;private composing=false;
   private tick:ReturnType<typeof setInterval>;
   constructor(private scene:RoomScene,private activities:ActivitiesUI,transport:(value:PvpRequest)=>boolean){
     this.client=new PvpClient(transport);
@@ -81,6 +81,7 @@ export class PvpUI {
     this.invites=new PlayerInvites(scene,this.client,{accept:id=>this.action('accept',id),cancel:id=>this.action('cancel',id),playing:()=>this.playing,
       go:()=>this.goToSeat(),trip:()=>this.trip(),
       resultHost:()=>this.dialog.open&&!this.composing&&['finished','cancelled'].includes(this.client.snapshot?.active?.status??'')?this.body.querySelector<HTMLElement>('[data-answer]'):null});
+    followGameLabels(demoWallet,[this.dialog,this.invites.card,this.invites.pill]);
     this.client.addEventListener('change',()=>this.update());
     window.addEventListener('royal-account',event=>{
       const account=(event as CustomEvent<string|null>).detail;
@@ -104,11 +105,11 @@ export class PvpUI {
   /** With the window closed nothing else would tell the player why an action failed. */
   private noticeError(){
     const text=this.message||this.client.error;if(text===this.noticed)return;this.noticed=text;
-    if(text&&!this.dialog.open)this.scene.onNotice(t(text));
+    if(text&&!this.dialog.open)this.scene.onNotice(clubText(t(text)));
   }
   private opponent(c:PvpChallenge){return c.creatorId===this.client.accountId?c.opponentId:c.creatorId;}
   private rematchButton(c:PvpChallenge){
-    if(c.status!=='finished'||isFreePvp(c)||cashGamesShown()||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
+    if(c.status!=='finished'||isFreePvp(c)||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
     return tr`<button type="button" class="primary-button" data-rematch ${this.client.pending?'disabled':''}>Ещё раз за ${stakeText(c.stakeUnits)}</button> <button type="button" data-hall>В зал</button>`;
   }
   private bindRematch(root:HTMLElement,c:PvpChallenge){
@@ -126,9 +127,9 @@ export class PvpUI {
     this.body.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.stakePreset===stake)));
     if(tsu){const payout=tsuDuelPayout(stake);this.body.querySelector('[data-preview]')!.innerHTML=tr`Победителю <strong>${money(payout.payoutUnits)}</strong> · Комиссия ${money(payout.feeUnits)} (5%).<br>До 2 побед. Одна ставка на матч. Списание после принятия.`;return;}
     try{const stake=usdtUnits(this.body.querySelector<HTMLInputElement>('[name=stake]')!.value.trim().replace(',','.')),payout=pvpPayout(stake);
-      if(!validVirtualPvpStake(stake))throw Error();
+      const most=largestStake();if(!validVirtualPvpStake(stake)||most!==undefined&&BigInt(stake)>most)throw Error();
       this.body.querySelector('[data-preview]')!.textContent=tr`Оба ставят по ${money(stake)}. Банк ${money(payout.potUnits)}. Победителю ${money(payout.payoutUnits)}, казино ${money(payout.feeUnits)}.`;
-    }catch{this.body.querySelector('[data-preview]')!.textContent=t('Ставка от 0,10 до 500 USDT с шагом 0,10 USDT.');}
+    }catch{this.body.querySelector('[data-preview]')!.textContent=stakeRange();}
   }
   private action(action:'accept'|'cancel'|'ready'|'resign',id:string){this.run(()=>this.client.send({id:crypto.randomUUID(),action,challengeId:id}));}
   private update(){
@@ -155,10 +156,11 @@ export class PvpUI {
     this.moduleRoot.hidden=!showModule;
     this.button.hidden=!self;
     this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?t('Мой поединок'):t('Поединки')+`${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?t(' · Есть вызовы'):''}`;
-    // The lobby always sends the test balance. A page that shows the money of the cashier neither takes it over nor offers stakes from it.
-    const cash=cashGamesShown(),wallet=cash?undefined:snapshot?.wallet;
+    // The hall may already count the money of the cashier, or not yet: the page takes over and offers only the balance it shows.
+    const wallet=clubWallet(snapshot);
+    if(self&&snapshot&&!sameMoney(snapshot)&&performance.now()-this.askedAt>5_000){this.askedAt=performance.now();void demoWallet.refresh();}
     if(wallet&&self&&validVirtualPvpWallet(wallet))demoWallet.acceptExternalWallet(self,wallet.wallet);
-    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):cash?t(PLAY_ONLY):t('Кошелёк не подключён');
+    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):snapshot&&!wallet?'…':t('Кошелёк не подключён');
     this.body.querySelector('[data-reserved]')!.textContent=wallet?.state==='assigned'&&wallet.reservedUnits&&wallet.reservedUnits!=='0'?t('В ставках: ')+money(wallet.reservedUnits):'';
     this.body.querySelector('[data-message]')!.textContent=t(this.message||this.client.error)||(!this.client.connected?t('Нет связи с залом. Действия сохраняются до повторной проверки.'):busy?t('Действие отправлено. Дождись подтверждения.'):'');
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.hidden=!busy;
@@ -208,7 +210,7 @@ export class PvpUI {
         }
       }else if(this.module&&(!showModule||!this.dialog.open)){this.module.destroy();this.module=undefined;this.moduleId='';}
     }
-    const invitations=snapshot?.challenges.filter(item=>item.status==='open'&&item.creatorId!==self&&(this.composing||!c||item.id!==this.invites.incoming()?.id))??[];
+    const invitations=snapshot?.challenges.filter(item=>item.status==='open'&&item.creatorId!==self&&!snapshot.otherBalance?.includes(item.id)&&(this.composing||!c||item.id!==this.invites.incoming()?.id))??[];
     const list=this.body.querySelector<HTMLElement>('[data-list]')!,listHtml=invitations.length?invitations.map(item=>tr`<article><div><strong>${escape(t(PVP_GAMES[item.gameId]))}</strong><span>${escape(item.creatorName)}${item.targetId?t(' · Приглашает тебя'):''}</span></div><p>${isFreePvp(item)?t('Бесплатная игра · Без комиссии'):tr`Ставка ${money(item.stakeUnits)} · Победителю ${money(item.payoutUnits)}`}${isDirectPvp(item)?tr` · До ${item.targetWins??3} побед`:''}</p><button type="button" class="primary-button" data-pvp-action="accept" data-id="${item.id}" ${busy?'disabled':''}>Принять приглашение</button>${item.targetId?tr`<button type="button" data-pvp-action="cancel" data-id="${item.id}">Отклонить</button>`:''}</article>`).join(''):t('<p class="pvp-empty">Пока нет открытых вызовов. Создай свой стол или пригласи игрока.</p>');
     if(list.dataset.render!==listHtml){list.innerHTML=listHtml;list.dataset.render=listHtml;}
     this.body.querySelectorAll<HTMLButtonElement>('[data-pvp-action]').forEach(button=>button.onclick=()=>this.action(button.dataset.pvpAction as 'accept'|'cancel'|'ready'|'resign',button.dataset.id!));
