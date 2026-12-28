@@ -118,6 +118,24 @@ scenario('the chest and the codes give free spins, never a percent of a deposit 
   await f.spins.spin(f.a, coins(answer.promo.rewardGrantId!)); assert.equal(await f.money(f.a), 1120);
 }, best);
 
+scenario('a code of a percent that waited for a deposit ends with a reason once the money comes from the cashier', async f => {
+  await f.campaign({ type: 'deposit_bonus', code: 'PERCENT', validUntil: f.now() + 24 * HOUR }, [f.test]);
+  await f.promo.redeem(f.test, 'PERCENT');
+  const code = async () => (await f.promo.list(f.test))[0];
+  assert.equal(await f.promo.processDeposits(), 0); assert.deepEqual([(await code()).status, (await code()).cashClosedAt], ['activated', undefined], 'without the cashier it waits');
+  const play = await f.play(f.test);
+  await f.arrive(f.test, 100);
+  assert.equal(await f.promo.processDeposits(), 0);
+  const closed = await code(); assert.equal(closed.status, 'expired'); assert.ok(Math.abs(closed.cashClosedAt! - f.now()) < 60_000);
+  assert.deepEqual((await f.promo.events(closed.id)).at(-1)!.details, { reason: 'cash_balance' });
+  assert.deepEqual([await f.money(f.test), await f.play(f.test)], [10_000, play], 'nothing is added to the deposit');
+  await assert.rejects(f.promo.redeem(f.test, 'PERCENT'), refused(/процент к пополнению/));
+  // A code whose time ran out stays an ordinary expired code.
+  await f.campaign({ type: 'freespin_after_dep', code: 'LATE' }, [f.a]); await f.promo.redeem(f.a, 'LATE');
+  f.clock.offset += 40 * 24 * HOUR; assert.equal(await f.promo.expire(), 1);
+  assert.deepEqual([(await f.promo.list(f.a))[0].status, (await f.promo.list(f.a))[0].cashClosedAt], ['expired', undefined]);
+});
+
 scenario('a code that asks for a deposit takes one of the cashier, but not a withdrawal that came back', async f => {
   await f.campaign({ type: 'freespin_after_dep' }, [f.a, f.test]);
   const code = async (id: string) => (await f.promo.list(id))[0];

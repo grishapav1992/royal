@@ -92,12 +92,25 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity,seat:p.seat}]:[];
     }),
     seat:(id,seat)=>this.sitAtTable(id,seat),stand:id=>this.stand(id),
-    send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,type==='pvp'?duels.shown(this.playerAccounts.get(id),value as PvpSnapshot):value)},virtualPvpCommand(accounts.pvp,duels));
+    send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,type==='pvp'?duels.shown(this.playerAccounts.get(id),value as PvpSnapshot):value)},virtualPvpCommand(accounts.pvp,{dropChanged:roomId=>duels.dropChanged(roomId),
+      command:(actor,value,now,tables)=>duels.command(actor,value,now,tables,this.shownTo(actor.accountId))}));
   /** The balance a player's page shows, told by the page itself at its entry and after each change; without a word it is the test balance. */
   private shownMoney = new Map<string, ShownMoney>();
   private allowDuelMoney(accountId: string) {
+    return assertDuelMoney(accountId, this.shownTo(accountId));
+  }
+  private shownTo(accountId: string): ShownMoney {
     const session = [...this.playerAccounts].find(([, account]) => account === accountId)?.[0];
-    return assertDuelMoney(accountId, session === undefined ? undefined : this.shownMoney.get(session));
+    return session !== undefined && this.shownMoney.get(session) || 'play';
+  }
+  /** Who was ready for a fight on the other balance confirms the stake again: it is other money now. */
+  private changeShownMoney(id: string, money: ShownMoney) {
+    const changed = (this.shownMoney.get(id) ?? 'play') !== money, fight = this.activities.combat?.state;
+    this.shownMoney.set(id, money);
+    if (!changed || fight?.phase !== 'waiting' || !fight.ready.includes(id)) return;
+    // Choosing the stake takes the readiness back, also when it is the same one.
+    this.activities.handle(id, { type: 'combat-stake', match: fight.id, stake: fight.stake });
+    this.clients.find(c => c.sessionId === id)?.send('notice', 'Баланс для игр сменился. Проверь ставку и подтверди готовность ещё раз.');
   }
   private guards = new Guards(this.state, (id, decision) => {
     if (decision.kind === 'ejecting') this.finishEscort(id);
@@ -408,7 +421,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       if (refusal) { client.send('notice', refusal); client.send('activities', this.activities.snapshot(client.sessionId)); return; }
       this.activities.handle(client.sessionId,value);
     });
-    listen('shown-money', (client, value: unknown) => { if (value === 'cash' || value === 'play') this.shownMoney.set(client.sessionId, value); });
+    listen('shown-money', (client, value: unknown) => { if (value === 'cash' || value === 'play') this.changeShownMoney(client.sessionId, value); });
     listen('pvp',async(client,value:unknown)=>{await this.pvp.command(client.sessionId,value);});
     listen('cat', (client, value: unknown) => {
       const message = this.cat.handle(client.sessionId, value);

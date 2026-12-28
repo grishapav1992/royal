@@ -12,12 +12,13 @@ export function promoSummary(p: PlayerPromo): string {
   if (p.freeSpinCount) parts.push(tr`${p.freeSpinCount} бесплатных спинов по ${formatNileUnits(p.freeSpinStakeUnits!)} USDT`);
   if (p.bonusPercent) parts.push(tr`бонус ${p.bonusPercent}% к депозиту до ${cents(p.maxBonusCents!)} USDT`);
   if (p.type !== 'freespin_instant' && p.minDepositCents) parts.push(tr`депозит от ${cents(p.minDepositCents)} USDT`);
+  if (p.type === 'deposit_bonus') parts.push(t('пополнение через кассу не считается'));
   return parts.join(' · ');
 }
 export function promoState(p: PlayerPromo): string {
   if (p.status === 'activated') return tr`Ждёт пополнения до ${promoDate(p.depositDeadline!)}`;
   if (p.status === 'rewarded') return p.bonusCents ? tr`Бонус ${cents(p.bonusCents)} USDT начислен` : t('Спины в «Моих наградах»');
-  if (p.status === 'expired') return t('Срок истёк');
+  if (p.status === 'expired') return p.cashClosedAt ? t('Закрыт: на деньги кассы процент к пополнению не начисляется') : t('Срок истёк');
   return tr`Введи код до ${promoDate(p.validUntil)}`;
 }
 
@@ -68,7 +69,8 @@ export class PromoCodeField {
     this.status.hidden = !this.status.textContent;
     this.list.replaceChildren();
     // The chest reveals a personal code before redemption; other words still come from the letter.
-    const shown = this.client.promos.filter(p => p.fromChest || p.status === 'activated' || p.status === 'rewarded' && Date.now() - (p.rewardedAt ?? 0) < 7 * 86400000);
+    const lately = (at: number | null | undefined) => Date.now() - (at ?? 0) < 7 * 86400000;
+    const shown = this.client.promos.filter(p => p.fromChest || p.status === 'activated' || p.status === 'rewarded' && lately(p.rewardedAt) || lately(p.cashClosedAt));
     for (const promo of shown.slice(0, 5)) {
       const item = document.createElement('li'); item.dataset.status = promo.status;
       const code = document.createElement('strong'); code.textContent = promo.code;

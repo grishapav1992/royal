@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PostgresDatabase } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { DemoWalletStore } from '../demoWallet';
@@ -9,7 +10,7 @@ import { watchOtherBalance } from '../pvp/balance-watch';
 import { PvpStore, type PvpLedger, type TableChoice } from '../pvp/store';
 import { VirtualPvpLedger } from '../pvp/virtual-wallet';
 import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
-import { CASH_DAY, CASH_DUEL_LOSS, CASH_DUEL_STAKE, MIXED_BALANCES, type ClubSnapshot } from '../../src/shared/cashClub';
+import { CASH_DAY, CASH_DUEL_LOSS, CASH_DUEL_STAKE, DUEL_MONEY_CHANGED, MIXED_BALANCES, type ClubSnapshot, type ShownMoney } from '../../src/shared/cashClub';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import { isDeferredPvp, isFreePvp, type PvpSnapshot } from '../../src/shared/pvp';
 import { cashView } from './view';
@@ -18,6 +19,7 @@ import { cashView } from './view';
 export interface CashSide { active(accountId: string | undefined): boolean; db: PostgresDatabase }
 type Ledger = PvpLedger & { hasPvpMatch(id: string): Promise<boolean> };
 type Kind = 'cash' | 'play';
+type Challenge = PvpSnapshot['challenges'][number];
 
 /** The question of the store for offers of others in the room. */
 const SAME_OFFER = /FROM pvp_matches WHERE room_id=\? AND creator_id<>\? AND status='open'/;
@@ -39,8 +41,12 @@ const refusals = {
     'Пополнение одного из игроков ещё подтверждается сетью. Деньги не списаны, сыграйте чуть позже.'],
   unchecked: ['Касса не успела подтвердить деньги для ставки. Деньги не списаны, повтори.'],
   mixed: [MIXED_BALANCES],
+  changed: [DUEL_MONEY_CHANGED],
   held: ['Сначала заверши текущую ставку.', 'Один из игроков ещё не закончил другую игру. Деньги не списаны.'],
 } as const satisfies Record<string, readonly [string] | readonly [string, string]>;
+const challenge = (row: { payload?: unknown }) => (JSON.parse(String(row.payload)) as { challenge: Challenge }).challenge;
+/** Everybody a match is for: also the invited player before the answer. */
+const players = (c: Challenge) => [...new Set([c.creatorId, c.opponentId, c.targetId].filter((id): id is string => !!id))];
 const refuse = (accountId: string, reason: keyof typeof refusals): never => { const [own, shared] = refusals[reason] as readonly [string, string?]; throw new DuelRefusal(accountId, own, shared); };
 
 /**
@@ -49,6 +55,8 @@ const refuse = (accountId: string, reason: keyof typeof refusals): never => { co
  * - One match has one balance. The first stake chooses it and is written down beside the match in the same transaction, so the end of the match
  *   and every repeat of it find the same money, also after a restart or with the cash games switched off. A player with the other balance is
  *   refused: test money must never be won against real money.
+ * - An offer is for the balance it was made on, and that is written down with it. The first deposit of a player changes their balance: what they
+ *   offered or agreed to before it is taken back, and never becomes a stake of the money that has just arrived.
  * - A stake is at most CASH_DUEL_STAKE, and the losses to other players within 24 hours at most CASH_DUEL_LOSS.
  * - Money of a deposit that is not final on its network yet cannot be staked: it could disappear after another player won it. The casino's
  *   own games take that risk themselves.
@@ -71,6 +79,8 @@ export class CashDuels {
     this.now = options.now ?? Date.now;
     this.ready = Promise.all([options.ready, options.play.ready, cash?.db.ready]).then(() => applySchemaMigration(game, { id: 'cash-pvp-matches-v1', statements: [
       'CREATE TABLE cash_pvp_matches(match_id TEXT PRIMARY KEY,created_at BIGINT NOT NULL)',
+    ] })).then(() => applySchemaMigration(game, { id: 'cash-pvp-offers-v1', statements: [
+      "CREATE TABLE cash_pvp_offers(match_id TEXT PRIMARY KEY,money TEXT NOT NULL CHECK(money IN ('cash','play')),created_at BIGINT NOT NULL)",
     ] })).then(() => {});
     this.ready.catch(() => {});
     this.view = cashView(game, options.schema, cash?.db);
@@ -95,6 +105,7 @@ export class CashDuels {
     });
   }
   private active(accountId: string) { return !!this.options.cash?.active(accountId); }
+  private balance(accountId: string): Kind { return this.active(accountId) ? 'cash' : 'play'; }
 
   /**
    * The store of the matches turns a new offer into an answer when the same game and stake already waits at a table (server/pvp/store.ts,
@@ -105,7 +116,7 @@ export class CashDuels {
       const statement = game.prepare(sql);
       if (!this.options.cash || !SAME_OFFER.test(sql)) return statement;
       return { ...statement, all: async (roomId: string, accountId: string) => (await statement.all(roomId, accountId)).filter(row => {
-        const c = (JSON.parse(String(row.payload)) as { challenge: PvpSnapshot['challenges'][number] }).challenge;
+        const c = challenge(row);
         return isFreePvp(c) || this.active(c.creatorId) === this.active(accountId);
       }) };
     };
@@ -121,6 +132,30 @@ export class CashDuels {
     if (!gameAccountId(matchId)) return undefined;
     if (await this.options.game.prepare('SELECT 1 FROM cash_pvp_matches WHERE match_id=?').get(matchId)) return 'cash';
     return await this.options.play.hasPvpMatch(matchId) ? 'play' : undefined;
+  }
+
+  /** The balance an offer was made on; undefined for a match without an offer, as a fight. */
+  private async offered(matchId: string): Promise<Kind | undefined> {
+    const row = gameAccountId(matchId) && await this.options.game.prepare('SELECT money FROM cash_pvp_offers WHERE match_id=?').get(matchId);
+    return row ? row.money as Kind : undefined;
+  }
+
+  /**
+   * Takes back the offers and the agreed games of a room that a player's first deposit has moved to another balance. No stake was taken for them.
+   * The hall calls it before every look at its matches, so they are gone before anybody can answer.
+   */
+  async dropChanged(roomId: string, now?: number) {
+    if (!this.options.cash) return;
+    await this.pvp.ready;
+    const rows = await this.options.game.prepare(`SELECT m.payload,o.money FROM pvp_matches m JOIN cash_pvp_offers o ON o.match_id=m.id
+      WHERE m.room_id=? AND m.status IN ('open','arriving')`).all(roomId);
+    for (const row of rows) {
+      const c = challenge(row);
+      if (players(c).every(id => this.balance(id) === row.money)) continue;
+      // A match that has ended or begun in the meantime refuses this, and there is nothing to take back.
+      await this.pvp.command({ accountId: c.creatorId, name: c.creatorName, roomId }, { id: randomUUID(), action: 'cancel', challengeId: c.id }, now)
+        .catch(error => { if (!(error instanceof NilePlayError)) throw error; });
+    }
   }
 
   /** Asks the cashier how much of the player's money is not final yet. Called right before a stake, outside the transaction of the match. */
@@ -147,7 +182,9 @@ export class CashDuels {
       const held = async (db: PostgresDatabase, match: string) => !!await db.prepare('SELECT 1 FROM virtual_pvp_holds WHERE account_id=? AND match_id=?').get(accountId, match);
       // A stake sent again keeps its balance, also when the first deposit of the player arrived in between.
       if (kind && await held(kind === 'cash' ? this.view : game, v.matchId)) return (kind === 'cash' ? this.money : play).pvpHold(accountId, value, now);
-      if (kind && (kind === 'cash') !== cash) refuse(accountId, 'mixed');
+      if (kind && kind !== this.balance(accountId)) refuse(accountId, 'mixed');
+      const offered = kind ? undefined : await this.offered(v?.matchId);
+      if (offered && offered !== this.balance(accountId)) refuse(accountId, 'changed');
       // Each balance checks only its own stakes.
       if (this.options.cash && await other.prepare("SELECT 1 FROM virtual_pvp_holds WHERE account_id=? AND state='held' LIMIT 1").get(accountId)) refuse(accountId, 'held');
       if (!cash) return play.pvpHold(accountId, value, now);
@@ -178,8 +215,9 @@ export class CashDuels {
   /**
    * An action of a player. An offer or an answer that could not be paid later is refused at once: nobody walks to a table for nothing.
    * The checks look at the match the action made, in its own transaction, so a refusal leaves no trace of it.
+   * shown: the balance the player's page shows. An offer from a page that still shows the other one is not what the player meant.
    */
-  async command(actor: { accountId: string; name: string; roomId: string }, value: unknown, now?: number, tables?: readonly TableChoice[]): Promise<PvpSnapshot> {
+  async command(actor: { accountId: string; name: string; roomId: string }, value: unknown, now?: number, tables?: readonly TableChoice[], shown?: ShownMoney): Promise<PvpSnapshot> {
     const cash = this.active(actor.accountId), offers = ['invite', 'create', 'accept', 'terms'].includes((value as { action: string })?.action);
     // Without an answer of the cashier a paid match is refused below; a free one needs none.
     if (cash && offers) await this.check(actor.accountId).catch(() => {});
@@ -187,7 +225,13 @@ export class CashDuels {
       return await this.options.game.transaction(async () => {
         const snapshot = await this.pvp.command(actor, value, now, tables), c = snapshot.active;
         if (!offers || !c || isFreePvp(c) || !['open', 'arriving'].includes(c.status)) return snapshot;
-        if ([c.creatorId, c.opponentId, c.targetId].some(id => id && this.active(id) !== cash)) refuse(actor.accountId, 'mixed');
+        const own = this.balance(actor.accountId);
+        if (this.options.cash && shown && shown !== own) refuse(actor.accountId, 'changed');
+        if (players(c).some(id => this.balance(id) !== own)) refuse(actor.accountId, 'mixed');
+        if (this.options.cash && isDeferredPvp(c)) {
+          await this.options.game.prepare('INSERT INTO cash_pvp_offers(match_id,money,created_at) VALUES(?,?,?) ON CONFLICT(match_id) DO NOTHING').run(c.id, own, now ?? this.now());
+          if (await this.offered(c.id) !== own) refuse(actor.accountId, 'changed');
+        }
         // Without a waiting period the stake is already taken, and was checked then.
         if (cash && isDeferredPvp(c)) await this.limits(actor.accountId, c.stakeUnits, now ?? this.now());
         return snapshot;

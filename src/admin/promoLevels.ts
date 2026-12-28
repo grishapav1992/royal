@@ -1,5 +1,6 @@
 import { count, h, money, plural } from './format';
 import { gradeLevels, gradeOf, LAST_GRADE, span } from './grades';
+import { CASH_GIFT_DAY } from '../shared/cashClub';
 import { PROMO_MAX_ISSUE_PLAYERS as limit, PROMO_PREVIEW_PAGE_SIZE as pageSize,
   type PromoCampaign, type PromoIssueRequest, type PromoIssueResult, type PromoLevels, type PromoPreview, type PromoRecipient } from '../shared/promoContract';
 
@@ -150,7 +151,9 @@ export function setupLevelIssue(manual: HTMLFormElement, campaign: PromoCampaign
       <dl class="details">${byGrade ? `<div><dt>Грейд</dt><dd>${span(gradeOf(levels.min), gradeOf(levels.max))}</dd></div>` : ''}
       <div><dt>Уровни</dt><dd>${span(levels.min, levels.max)}</dd></div>
       <div><dt>Получателей</dt><dd>${n}</dd></div>${totals(campaign, n)}</dl>
-      <small>Только для тестового баланса. ${campaign.freeSpinCount ? 'Номинал не равен фактической выплате.' : 'Бонус зависит от суммы депозита.'}</small>
+      <small>${campaign.freeSpinCount
+        ? `У игроков с деньгами кассы выигрыш настоящий, его можно вывести: до ${CASH_GIFT_DAY / 100} $ в сутки на всех вместе. У остальных выигрыш идёт на тестовый баланс. Номинал не равен фактической выплате.`
+        : 'Процент начисляется только на тестовый баланс. Пополнение через кассу не считается: с ним код закрывается. Бонус зависит от суммы депозита.'}</small>
       <div class="level-actions"><button class="secondary">Назад к списку</button><button class="primary">Подтвердить выдачу</button></div>`;
     const back = confirm.querySelector<HTMLButtonElement>('.secondary')!, submit = confirm.querySelector<HTMLButtonElement>('.primary')!;
     back.focus();
