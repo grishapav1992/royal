@@ -6679,3 +6679,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 2bb0fbc2ee8feee33847729d9193df51fba8c7ed
+
+- Коммит: 2bb0fbc2ee8feee33847729d9193df51fba8c7ed
+- Основа: d04d0ca15ff92a805876ca7fad2a79e8dfa144e4
+- Причина: Matches with an opponent, gifts, experience and the club fine on the money of the cashier; casino wallets and grades in the cabinet
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
