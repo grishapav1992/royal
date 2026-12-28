@@ -1,5 +1,5 @@
-import { defineConfig } from '@playwright/test';
-export default defineConfig({testDir:'./tests',testMatch:'casino-expansion.spec.ts',timeout:240000,workers:1,
+import { russianPages } from './tests/russianPages';
+export default russianPages({testDir:'./tests',testMatch:'casino-expansion.spec.ts',timeout:240000,workers:1,
   outputDir:'artifacts/casino-wave2/test-results',
   use:{baseURL:process.env.ROYAL_EXPANSION_URL||'http://127.0.0.1:5198',channel:'chrome',viewport:{width:1440,height:1000},screenshot:'only-on-failure'},
   webServer:process.env.ROYAL_EXPANSION_URL?undefined:[

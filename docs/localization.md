@@ -1,6 +1,10 @@
 # Languages
 
-The service supports Russian and English. Russian is the default. Choose a language in the header, login dialog or player settings. The choice is saved as `royal-language` in local storage. `?lang=en` and `?lang=ru` take precedence over the saved choice and also work when browser storage is unavailable.
+The service supports Russian and English. English is the default. Choose a language in the header, login dialog or player settings. Only a choice is saved, as `royal-language-choice` in local storage: the switcher or a link with `?lang=`. The former key `royal-language` was written on every visit and is not read. `?lang=en` and `?lang=ru` take precedence over the saved choice and also work when browser storage is unavailable.
+
+The cabinet of the administrators is Russian only. `admin.html` says so with `data-language="ru"`: neither the choice of a player nor the address changes it, and the cabinet does not change the language of the club.
+
+The source texts stay Russian. Browser suites that check them use `russianPages` from `tests/russianPages.ts` in their settings; `tests/default-language.spec.ts` checks a visitor without a choice.
 
 Switching languages reloads the page. The current room query and history state are preserved so the existing lobby recovery path can restore the connection. Accepted bets, pending operation IDs and saved bonus rounds use their existing storage and server logic.
 

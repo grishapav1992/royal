@@ -1,9 +1,9 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 const api = 'http://127.0.0.1:2587';
 const web = 'http://127.0.0.1:5187';
 // Run under scripts/database-test.ts so the real backend only sees a temporary database.
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'lobby-takeover.spec.ts', timeout: 90000, workers: 1, reporter: 'list',
   outputDir: 'artifacts/work/lobby-takeover/results',
   use: { baseURL: web, channel: 'chrome', serviceWorkers: 'block' },

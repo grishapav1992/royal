@@ -1,8 +1,8 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 
 process.env.TEST_BASE_URL = process.env.THEMED_BASE_URL || 'http://127.0.0.1:2618';
 
-export default defineConfig({
+export default russianPages({
   testDir: './tests',
   testMatch: ['themed-games.spec.ts', 'own-cabinets.spec.ts', 'themed-account-security.spec.ts'],
   timeout: 90000,

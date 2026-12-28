@@ -873,7 +873,7 @@ for (const width of [1440, 390]) test(`a network that is gone at ${width}px: wha
 });
 
 async function english(page: Page) {
-  await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
+  await page.evaluate(() => localStorage.setItem('royal-language-choice', 'en'));
   await page.goto('/?lang=en');
   await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });

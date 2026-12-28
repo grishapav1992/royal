@@ -1,7 +1,7 @@
-import { defineConfig } from '@playwright/test';
+import { russianPages } from './tests/russianPages';
 // Run through scripts/database-test.ts: it provides the disposable database.
 const site = 'http://127.0.0.1:5193', api = 'http://127.0.0.1:25693';
-export default defineConfig({
+export default russianPages({
   testDir: './tests', testMatch: 'mail-subscription.spec.ts', timeout: 60000, workers: 1,
   outputDir: 'artifacts/work/mail-subscription/results',
   use: { baseURL: site, channel: 'chrome', viewport: { width: 1440, height: 900 } },
